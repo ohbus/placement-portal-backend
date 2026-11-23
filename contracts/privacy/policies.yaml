@@ -1,0 +1,79 @@
+version: 1
+defaultInstallationRegion: IN
+missingPolicyAction: deny
+superAdmin:
+  role: platform-super-admin
+  mfa: required
+  reason: required-for-approval-and-global-access
+  immutableAudit: true
+retentionClasses:
+  operational-short:
+    durationDays: 90
+    deleteMode: DELETE
+    holdBlocksDestruction: true
+    legalReviewRequired: true
+  academic-record:
+    durationDays: 3650
+    deleteMode: ANONYMIZE
+    holdBlocksDestruction: true
+    legalReviewRequired: true
+  finance-record:
+    durationDays: 2555
+    deleteMode: ANONYMIZE
+    holdBlocksDestruction: true
+    legalReviewRequired: true
+  audit-evidence:
+    durationDays: 6570
+    deleteMode: ANONYMIZE
+    holdBlocksDestruction: true
+    legalReviewRequired: true
+policies:
+  - id: admissions-processing-v1
+    owners: [admissions-student-service, document-service]
+    purposes: [admissions, enrolment]
+    jurisdictions: [IN_DPDP, EU_GDPR]
+    legalBases: [contract, legal-obligation]
+    noticeVersion: admissions-privacy-v1
+    retentionClass: operational-short
+    consentRequired: false
+  - id: operational-access-v1
+    owners: [gateway-service]
+    purposes: [api-access, rate-limiting]
+    jurisdictions: [IN_DPDP, EU_GDPR]
+    legalBases: [legitimate-interest]
+    noticeVersion: operations-privacy-v1
+    retentionClass: operational-short
+    consentRequired: false
+  - id: audit-evidence-v1
+    owners: [platform-access-service, audit-service]
+    purposes: [identity, authorization, audit, privacy-operations]
+    jurisdictions: [IN_DPDP, EU_GDPR]
+    legalBases: [legal-obligation, legitimate-interest]
+    noticeVersion: operations-privacy-v1
+    retentionClass: audit-evidence
+    consentRequired: false
+  - id: academic-record-v1
+    owners: [academics-attendance-service, assessment-result-service]
+    purposes: [academic-delivery, transcript]
+    jurisdictions: [IN_DPDP, EU_GDPR]
+    legalBases: [contract, legal-obligation]
+    noticeVersion: academic-privacy-v1
+    retentionClass: academic-record
+    consentRequired: false
+  - id: finance-record-v1
+    owners: [finance-service]
+    purposes: [fees, receipts, reconciliation]
+    jurisdictions: [IN_DPDP, EU_GDPR]
+    legalBases: [legal-obligation, contract]
+    noticeVersion: finance-privacy-v1
+    retentionClass: finance-record
+    consentRequired: false
+  - id: optional-communications-v1
+    owners: [communication-service, analytics-service]
+    purposes: [optional-communications, optional-analytics]
+    jurisdictions: [IN_DPDP, EU_GDPR]
+    legalBases: [consent]
+    noticeVersion: communications-privacy-v1
+    retentionClass: operational-short
+    consentRequired: true
+rights: [ACCESS, RECTIFICATION, ERASURE, RESTRICTION, PORTABILITY, OBJECTION, CONSENT_WITHDRAWAL]

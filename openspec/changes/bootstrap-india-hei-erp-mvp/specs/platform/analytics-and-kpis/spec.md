@@ -1,0 +1,47 @@
+# Spec Delta
+
+## Purpose
+
+Defines event-fed, non-PII operational analytics for institution and provider decisions without making the analytics service authoritative for academic transactions.
+
+## ADDED Requirements
+
+### Requirement: KPI projections cover the MVP lifecycle
+The system SHALL project application conversion, enrolment totals, registration completion, attendance shortage, fees demanded/collected/outstanding, marks completion, and results published from versioned events.
+
+#### Scenario: Update a KPI
+- **WHEN** an accepted enrolment or collected payment event is consumed
+- **THEN** the applicable institution KPI projection updates with event time and freshness metadata
+
+#### Scenario: Ignore invalid event
+- **WHEN** a malformed or unknown-scope event arrives
+- **THEN** the projection rejects it, records a metric and auditable failure, and does not alter KPI values
+
+### Requirement: Analytics queries enforce scope
+The system SHALL return KPI views only for the caller's institution or approved provider scope and SHALL avoid returning PII or document contents.
+
+#### Scenario: Institution KPI query
+- **WHEN** an institution operator queries a supported time range
+- **THEN** only that institution's aggregate values and freshness state are returned
+
+#### Scenario: Provider global query
+- **WHEN** a super-admin with MFA requests a cross-institution KPI export with a reason
+- **THEN** the aggregate export is permitted and audited; without the reason it is denied
+
+### Requirement: Projections are idempotent and recoverable
+The system SHALL deduplicate events, track projection offsets and freshness, retry transient failures, and support controlled rebuilds without duplicating aggregate values.
+
+#### Scenario: Duplicate event
+- **WHEN** the same payment event is delivered twice
+- **THEN** the collected total changes once and the duplicate is acknowledged
+
+#### Scenario: Rebuild after outage
+- **WHEN** a projection is rebuilt after consumer failure
+- **THEN** it converges to the event history, exposes lag during rebuild, and preserves query scope
+
+### Requirement: Analytics is observable and compatible
+The system SHALL expose projection lag, freshness, query latency, and failure metrics with W3C traces, structured logs without PII, audit exports, and schema compatibility results.
+
+#### Scenario: Stale KPI
+- **WHEN** an upstream outage makes a KPI older than its freshness target
+- **THEN** the response marks it stale, monitoring receives an alert signal, and no stale value is presented as current

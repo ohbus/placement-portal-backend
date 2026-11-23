@@ -1,0 +1,33 @@
+{
+  "synthetic": true,
+  "standaloneUniversity": { "institutionId": "00000000-0000-0000-0000-000000000001", "type": "UNIVERSITY" },
+  "affiliatedNetwork": {
+    "awardingInstitutionId": "00000000-0000-0000-0000-000000000002",
+    "collegeIds": ["00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004"]
+  },
+  "security": {
+    "crossTenantDecision": "DENY",
+    "superAdminMfa": "REQUIRED",
+    "exportReason": "synthetic acceptance verification"
+  },
+  "idempotency": {
+    "duplicateCommand": "ONE_BUSINESS_EFFECT",
+    "duplicateEvent": "ONE_PROJECTION_EFFECT"
+  },
+  "recovery": {
+    "dependencyFailure": "DURABLE_RETRY",
+    "poisonedMessage": "DLQ",
+    "replay": "AUDITED_IDEMPOTENT"
+  },
+  "publishedResult": {
+    "initialState": "PUBLISHED",
+    "correction": "NEW_AUDITED_VERSION",
+    "priorVersion": "RETAINED"
+  },
+  "expected": {
+    "tenantIsolation": "DENY",
+    "superAdminMfa": "REQUIRED",
+    "duplicateDelivery": "ONE_EFFECT",
+    "recovery": "AUDITED_IDEMPOTENT"
+  }
+}

@@ -1,0 +1,29 @@
+version: 1
+delivery: at-least-once
+idempotency:
+  header: Idempotency-Key
+  minLength: 8
+  maxLength: 128
+  equivalentCommand: return-original-result
+  differentIntent: conflict
+outbox:
+  transactionBoundary: business-state-and-outbox-row
+inbox:
+  deduplicationKey: event-id
+  acknowledgeAfter: local-transaction-commit
+retry:
+  maxAttempts: 5
+  backoff: exponential
+  initialDelaySeconds: 1
+  maxDelaySeconds: 60
+  deadLetterAfterExhaustion: true
+dlq:
+  naming: "<service>.<event>.v1.dlq"
+  requiredMetadata: [eventId, originalTopic, partition, offset, attempts, failedAt, errorCode, correlationId]
+replay:
+  authorization: platform-super-admin
+  mfa: required
+  reasonRequired: true
+ordering:
+  key: aggregate-id
+  requiredFor: [lifecycle-state, published-result, payment-balance]

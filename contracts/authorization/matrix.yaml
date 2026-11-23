@@ -1,0 +1,36 @@
+version: 1
+roles:
+  platform-super-admin:
+    mfa: required
+    scope: global
+  institution-operator:
+    mfa: configured-by-provider
+    scope: institution
+  faculty:
+    mfa: configured-by-provider
+    scope: assigned-academic
+  student:
+    mfa: optional
+    scope: self
+rules:
+  institutionScope:
+    tenantOwnedOperation: required
+    missingScope: deny
+    ambiguousScope: deny
+  crossTenantRead:
+    platform-super-admin: reason-required
+    institution-operator: denied
+    faculty: denied
+    student: denied
+  crossTenantMutation:
+    platform-super-admin: reason-and-mfa-required
+    institution-operator: denied
+    faculty: denied
+    student: denied
+  publishedResultCorrection:
+    platform-super-admin: mfa-and-reason-required
+    institution-operator: authorized-with-reason
+    faculty: denied
+    student: denied
+audit:
+  requiredFor: [crossTenantRead, crossTenantMutation, publishedResultCorrection, dlqReplay, export]

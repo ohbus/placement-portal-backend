@@ -1,0 +1,58 @@
+version: 1
+defaults:
+  institutionScope: required
+  idempotency: required-for-retriable-commands
+  problemResponse: rfc9457
+commands:
+  - id: topology.create-institution
+    owner: platform-access-service
+    path: /api/v1/topology/institutions
+    method: POST
+  - id: admissions.submit-application
+    owner: admissions-student-service
+    path: /api/v1/applications
+    method: POST
+  - id: admissions.enrol
+    owner: admissions-student-service
+    path: /api/v1/enrolments
+    method: POST
+  - id: academics.register-course
+    owner: academics-attendance-service
+    path: /api/v1/registrations
+    method: POST
+  - id: academics.mark-attendance
+    owner: academics-attendance-service
+    path: /api/v1/attendance/marks
+    method: POST
+  - id: finance.create-demand
+    owner: finance-service
+    path: /api/v1/fee-demands
+    method: POST
+  - id: finance.record-payment
+    owner: finance-service
+    path: /api/v1/payments
+    method: POST
+  - id: assessment.publish-result
+    owner: assessment-result-service
+    path: /api/v1/results/{resultId}/publish
+    method: POST
+  - id: assessment.correct-result
+    owner: assessment-result-service
+    path: /api/v1/results/{resultId}/corrections
+    method: POST
+  - id: documents.upload
+    owner: document-service
+    path: /api/v1/documents
+    method: POST
+  - id: communications.send-notice
+    owner: communication-service
+    path: /api/v1/notices
+    method: POST
+  - id: privacy.submit-request
+    owner: audit-service
+    path: /api/v1/privacy/requests
+    method: POST
+  - id: privacy.replay-dlq
+    owner: audit-service
+    path: /api/v1/admin/reliability/replay
+    method: POST

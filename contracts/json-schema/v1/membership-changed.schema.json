@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/membership-changed.schema.json",
+  "title": "Membership projection change",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "subject", "schemaVersion", "aggregateId", "institutionId", "actorId", "correlationId", "causationId", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "type": { "const": "identity.membership.changed" },
+    "source": { "type": "string", "minLength": 1 },
+    "time": { "type": "string", "format": "date-time" },
+    "subject": { "const": "membership" },
+    "schemaVersion": { "const": "v1" },
+    "aggregateId": { "type": "string", "format": "uuid" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "actorId": { "type": "string", "minLength": 1 },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "causationId": { "type": "string", "format": "uuid" },
+    "datacontenttype": { "const": "application/json" },
+    "traceparent": { "type": "string", "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" },
+    "data": {
+      "type": "object",
+      "required": ["principalId", "institutionId", "roleId", "active"],
+      "properties": {
+        "principalId": { "type": "string", "format": "uuid" },
+        "institutionId": { "type": "string", "format": "uuid" },
+        "roleId": { "type": "string", "format": "uuid" },
+        "active": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

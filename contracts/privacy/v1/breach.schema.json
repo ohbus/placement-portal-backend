@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/breach.schema.json",
+  "title": "Breach register entry",
+  "type": "object",
+  "required": ["breachId", "discoveredAt", "risk", "affectedScope", "notificationDeadline", "notificationDecision", "approval", "evidenceRefs"],
+  "properties": {
+    "breachId": { "type": "string", "format": "uuid" },
+    "discoveredAt": { "type": "string", "format": "date-time" },
+    "risk": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+    "affectedScope": { "type": "string", "minLength": 1 },
+    "notificationDeadline": { "type": "string", "format": "date-time" },
+    "notificationDecision": { "type": "string", "enum": ["NOT_REQUIRED", "PREPARE_MANUAL_NOTICE", "APPROVED_MANUAL_NOTICE"] },
+    "approval": { "type": "string", "minLength": 1 },
+    "evidenceRefs": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

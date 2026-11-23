@@ -1,0 +1,263 @@
+# Local-only stack. Core services are unprofiled; observability is opt-in via
+# the telemetry profile and is started through `make infra-up-telemetry`.
+# Image tags are pinned to the tested mirrors; platform-specific images may
+# require Docker emulation on hosts with a different CPU architecture.
+name: placement-portal
+
+services:
+  gateway-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/gateway.Dockerfile
+    environment:
+      PORT: 8080
+      PLATFORM_ACCESS_URL: http://platform-access-service:8081
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/placement-portal-local
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
+    depends_on:
+      platform-access-service: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    ports: ["8080:8080"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c '</dev/tcp/127.0.0.1/8080' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  platform-access-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/platform-access.Dockerfile
+    environment:
+      PORT: 8081
+      DB_URL: jdbc:postgresql://postgres:5432/platform_access
+      DB_USERNAME: platform_access
+      DB_PASSWORD: ${PLATFORM_ACCESS_DB_PASSWORD:-example-only-change-me}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/placement-portal-local
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+    ports: ["8081:8081"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c '</dev/tcp/127.0.0.1/8081' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: postgres:18.1
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-placement}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-example-only-change-me}
+      POSTGRES_DB: placement
+      PLATFORM_ACCESS_DB_PASSWORD: ${PLATFORM_ACCESS_DB_PASSWORD:-example-only-change-me}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=none"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: [CMD-SHELL, "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  kafka-init:
+    # One-shot topic creation; make infra-health expects successful exit 0.
+    image: apache/kafka:4.4.0
+    depends_on: { kafka: { condition: service_healthy } }
+    volumes: [../kafka/create-topics.sh:/create-topics.sh:ro]
+    entrypoint: ["/bin/bash", "/create-topics.sh"]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.2
+    command: [start-dev, --import-realm]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-example-only-change-me}
+    volumes: [../keycloak/realm-export.json:/opt/keycloak/data/import/placement-portal-local-realm.json:ro]
+    healthcheck:
+      test: [CMD-SHELL, "timeout 5 bash -c '</dev/tcp/localhost/8080'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+    command: [server, /data, --console-address, ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-example-only-change-me}
+    volumes: [minio-data:/data]
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  minio-init:
+    # One-shot private bucket creation; make infra-health expects successful exit 0.
+    image: bitnamilegacy/minio-client:2025.7.21-debian-12-r3
+    depends_on: { minio: { condition: service_healthy } }
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-example-only-change-me}
+    volumes: [../minio/create-buckets.sh:/create-buckets.sh:ro]
+    entrypoint: [/bin/sh, /create-buckets.sh]
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O - http://localhost:8025/api/v1/info >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:1.5.4-debian13-slim
+    volumes: [clamav-data:/var/lib/clamav]
+    healthcheck:
+      test: [CMD-SHELL, "clamdscan --ping 2 >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    profiles: [telemetry]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d]
+    volumes: [../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro, prometheus-data:/prometheus]
+    depends_on: { postgres-exporter: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:9090/-/ready]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    profiles: [telemetry]
+    environment: [GF_AUTH_ANONYMOUS_ENABLED=true, GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus: { condition: service_healthy }
+      tempo: { condition: service_healthy }
+      loki: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:3000/api/health]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  tempo:
+    image: grafana/tempo:2.9.0
+    profiles: [telemetry]
+    command: [-config.file=/etc/tempo/tempo.yml]
+    volumes: [../observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro, tempo-data:/var/tempo]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:3200/ready]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  loki:
+    image: grafana/loki:3.5.7
+    profiles: [telemetry]
+    command: [-config.file=/etc/loki/loki.yml]
+    volumes: [../observability/loki/loki.yml:/etc/loki/loki.yml:ro, loki-data:/loki]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:3100/ready]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  alloy:
+    image: grafana/alloy:v1.12.1
+    profiles: [telemetry]
+    command: [run, /etc/alloy/config.alloy]
+    volumes:
+      - ../observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      tempo: { condition: service_healthy }
+      loki: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - perl
+        - -MIO::Socket::INET
+        - -e
+        - >-
+          $$s=IO::Socket::INET->new(PeerAddr=>"127.0.0.1",PeerPort=>12345,Proto=>"tcp",Timeout=>5) or exit 1;
+          print $$s "GET /-/healthy HTTP/1.0\r\nHost: localhost\r\n\r\n";
+          $$r=<$$s>;
+          exit($$r =~ / 200 / ? 0 : 1)
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  alertmanager:
+    image: prom/alertmanager:v0.29.0
+    profiles: [telemetry]
+    command: [--config.file=/etc/alertmanager/alertmanager.yml]
+    volumes: [../observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro, alertmanager-data:/alertmanager]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:9093/-/ready]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.18.1
+    profiles: [telemetry]
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-placement}:${POSTGRES_EXPORTER_PASSWORD:-example-only-change-me}@postgres:5432/placement?sslmode=disable
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:9187/metrics]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  # Project-private named volumes persist across `make infra-down`.
+  postgres-data:
+  kafka-data:
+  minio-data:
+  clamav-data:
+  prometheus-data:
+  grafana-data:
+  tempo-data:
+  loki-data:
+  alertmanager-data:

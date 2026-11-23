@@ -1,0 +1,67 @@
+version: 1
+sourceOfTruth: audit-service
+requiredWorkflowFields: [purpose, jurisdiction, legalBasis, noticeVersion, retentionClass, institutionId, installationRegion, dataSubjectRef]
+owners:
+  - service: admissions-student-service
+    activities: [applications, enrolment, student-registry]
+    dataCategories: [identity-reference, application-data, document-reference]
+    subjects: [applicant, student]
+    policy: admissions-processing-v1
+    rightsHooks: [access, rectification, erasure, portability, restriction]
+  - service: academics-attendance-service
+    activities: [registration, attendance]
+    dataCategories: [student-reference, academic-participation]
+    subjects: [student, faculty]
+    policy: academic-record-v1
+    rightsHooks: [access, rectification, restriction, objection, erasure-anonymization]
+  - service: finance-service
+    activities: [fee-demand, payment, receipt, reconciliation]
+    dataCategories: [student-reference, financial-record]
+    subjects: [student, payer]
+    policy: finance-record-v1
+    rightsHooks: [access, rectification, erasure-anonymization, restriction]
+  - service: assessment-result-service
+    activities: [marks, results, transcript]
+    dataCategories: [student-reference, academic-record, document-reference]
+    subjects: [student]
+    policy: academic-record-v1
+    rightsHooks: [access, rectification, portability, erasure-anonymization]
+  - service: communication-service
+    activities: [notice-delivery, optional-communication]
+    dataCategories: [recipient-reference, delivery-metadata]
+    subjects: [applicant, student, faculty, staff]
+    policy: optional-communications-v1
+    rightsHooks: [restriction, objection, consent-withdrawal, erasure]
+  - service: document-service
+    activities: [document-metadata, private-download]
+    dataCategories: [document-reference, checksum, scan-status]
+    subjects: [applicant, student, faculty, staff]
+    policy: admissions-processing-v1
+    rightsHooks: [access, erasure, restriction]
+  - service: analytics-service
+    activities: [non-pii-kpi-projection]
+    dataCategories: [aggregate-kpi, event-reference]
+    subjects: []
+    policy: optional-communications-v1
+    rightsHooks: [restriction, objection, consent-withdrawal, rebuild]
+  - service: platform-access-service
+    activities: [identity-mapping, authorization]
+    dataCategories: [issuer-subject, membership-reference, audit-reference]
+    subjects: [user, administrator]
+    policy: audit-evidence-v1
+    rightsHooks: [access, rectification, restriction, erasure-anonymization]
+  - service: gateway-service
+    activities: [api-access, rate-limiting]
+    dataCategories: [actor-reference, correlation-reference]
+    subjects: [user, administrator]
+    policy: operational-access-v1
+    rightsHooks: [access, erasure]
+  - service: audit-service
+    activities: [audit, privacy-request, breach, transfer]
+    dataCategories: [actor-reference, subject-reference, evidence-reference]
+    subjects: [all]
+    policy: audit-evidence-v1
+    rightsHooks: [access, rectification, restriction, erasure-anonymization, portability]
+telemetry:
+  prohibited: [email, phone, aadhaar, apaar, roll-number, raw-personal-values, document-content, secret, token, query-text]
+  allowed: [event-id, aggregate-id, institution-id, actor-id, data-subject-reference, correlation-id, trace-id]

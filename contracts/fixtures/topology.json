@@ -1,0 +1,10 @@
+{
+  "fixture": "standalone-and-affiliated-topology",
+  "synthetic": true,
+  "institutions": [
+    { "id": "00000000-0000-0000-0000-000000000001", "type": "UNIVERSITY", "awardingAuthority": true },
+    { "id": "00000000-0000-0000-0000-000000000003", "type": "COLLEGE", "awardingInstitutionId": "00000000-0000-0000-0000-000000000002" },
+    { "id": "00000000-0000-0000-0000-000000000004", "type": "COLLEGE", "awardingInstitutionId": "00000000-0000-0000-0000-000000000002" }
+  ],
+  "expected": { "duplicateCommand": "ONE_RESULT", "invalidRelationship": "DENY" }
+}

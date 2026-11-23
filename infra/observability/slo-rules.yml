@@ -1,0 +1,22 @@
+version: 1
+retention:
+  localDays: 7
+  securityAuditDays: 180
+rules:
+  - name: api-p95
+    target: 500ms
+    alertWindow: 15m
+  - name: http-5xx
+    target: 1%
+    alertWindow: 15m
+  - name: event-propagation-p95
+    target: 60s
+    alertWindow: 15m
+  - name: outbox-oldest
+    target: 60s
+    alertWindow: 15m
+  - name: dlq-growth
+    target: zero-sustained-growth
+    alertWindow: 15m
+  - name: monthly-availability
+    target: 99.5%

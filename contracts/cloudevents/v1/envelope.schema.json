@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/cloudevents/v1/envelope.schema.json",
+  "title": "Placement Portal CloudEvents envelope",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "subject", "schemaVersion", "aggregateId", "institutionId", "actorId", "correlationId", "causationId", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "type": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "minLength": 1 },
+    "time": { "type": "string", "format": "date-time" },
+    "subject": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "type": "string", "pattern": "^v[0-9]+$" },
+    "aggregateId": { "type": "string", "format": "uuid" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "actorId": { "type": "string", "minLength": 1 },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "causationId": { "type": "string", "format": "uuid" },
+    "datacontenttype": { "const": "application/json" },
+    "dataschema": { "type": "string", "format": "uri" },
+    "data": { "type": "object" },
+    "privacy": { "$ref": "../../privacy/v1/privacy-envelope.schema.json" }
+  },
+  "additionalProperties": false
+}

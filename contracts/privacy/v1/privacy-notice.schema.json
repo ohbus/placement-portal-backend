@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/privacy-notice.schema.json",
+  "title": "Versioned privacy notice",
+  "type": "object",
+  "required": ["noticeId", "version", "jurisdictions", "purposes", "effectiveAt", "publishedBy"],
+  "properties": {
+    "noticeId": { "type": "string" },
+    "version": { "type": "string" },
+    "jurisdictions": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["IN_DPDP", "EU_GDPR"] } },
+    "purposes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "effectiveAt": { "type": "string", "format": "date-time" },
+    "publishedBy": { "type": "string" },
+    "contentReference": { "type": "string" }
+  },
+  "additionalProperties": false
+}

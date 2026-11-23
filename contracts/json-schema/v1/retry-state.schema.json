@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/retry-state.schema.json",
+  "title": "Bounded event retry state",
+  "type": "object",
+  "required": ["attempt", "maxAttempts", "nextAttemptAt"],
+  "properties": {
+    "attempt": { "type": "integer", "minimum": 0 },
+    "maxAttempts": { "type": "integer", "minimum": 1 },
+    "nextAttemptAt": { "type": "string", "format": "date-time" },
+    "lastErrorCode": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

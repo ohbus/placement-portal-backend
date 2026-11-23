@@ -1,0 +1,47 @@
+version: 1
+events:
+  - type: topology.institution.created
+    owner: platform-access-service
+    topic: topology.institution.v1
+  - type: identity.membership.changed
+    owner: platform-access-service
+    topic: identity.membership.v1
+  - type: identity.role.changed
+    owner: platform-access-service
+    topic: identity.role.v1
+  - type: identity.permission.changed
+    owner: platform-access-service
+    topic: identity.permission.v1
+  - type: student.application.submitted
+    owner: admissions-student-service
+    topic: student.application.v1
+  - type: student.enrolled
+    owner: admissions-student-service
+    topic: student.enrolled.v1
+  - type: academics.registration.completed
+    owner: academics-attendance-service
+    topic: academics.registration.v1
+  - type: attendance.marked
+    owner: academics-attendance-service
+    topic: attendance.marked.v1
+  - type: finance.payment.updated
+    owner: finance-service
+    topic: finance.payment.v1
+  - type: assessment.result.published
+    owner: assessment-result-service
+    topic: assessment.result.published.v1
+  - type: assessment.result.corrected
+    owner: assessment-result-service
+    topic: assessment.result.corrected.v1
+  - type: document.scan.completed
+    owner: document-service
+    topic: document.scan.completed.v1
+  - type: communication.notice.delivered
+    owner: communication-service
+    topic: communication.notice.delivered.v1
+  - type: audit.recorded
+    owner: audit-service
+    topic: audit.recorded.v1
+  - type: analytics.kpi.updated
+    owner: analytics-service
+    topic: analytics.kpi.updated.v1

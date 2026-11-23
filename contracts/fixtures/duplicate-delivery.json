@@ -1,0 +1,7 @@
+{
+  "fixture": "duplicate-command-and-event-delivery",
+  "synthetic": true,
+  "command": { "idempotencyKey": "synthetic-command-001", "intentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+  "event": { "eventId": "00000000-0000-0000-0000-000000000010", "aggregateId": "00000000-0000-0000-0000-000000000011" },
+  "expected": { "commandEffects": 1, "projectionEffects": 1, "differentIntent": "CONFLICT" }
+}

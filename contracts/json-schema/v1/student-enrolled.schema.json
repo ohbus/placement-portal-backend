@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/student-enrolled.schema.json",
+  "title": "Student enrolled event data",
+  "type": "object",
+  "required": ["studentId", "institutionId", "applicationId"],
+  "properties": {
+    "studentId": { "type": "string", "format": "uuid" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "applicationId": { "type": "string", "format": "uuid" }
+  },
+  "additionalProperties": false
+}

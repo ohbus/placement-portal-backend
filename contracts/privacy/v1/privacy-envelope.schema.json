@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/privacy-envelope.schema.json",
+  "title": "Personal-data privacy envelope",
+  "type": "object",
+  "required": ["purpose", "jurisdiction", "legalBasis", "noticeVersion", "retentionClass", "institutionId", "installationRegion", "dataSubjectRef"],
+  "properties": {
+    "purpose": { "type": "string", "minLength": 1 },
+    "jurisdiction": { "type": "string", "enum": ["IN_DPDP", "EU_GDPR", "IN_AND_EU"] },
+    "legalBasis": { "type": "string", "minLength": 1 },
+    "noticeVersion": { "type": "string", "minLength": 1 },
+    "consentReference": { "type": "string", "format": "uuid" },
+    "retentionClass": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "installationRegion": { "type": "string", "enum": ["IN", "EU"] },
+    "dataSubjectRef": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+    "processingRestriction": { "type": "string", "enum": ["NONE", "RESTRICTED", "OBJECTED"] }
+  },
+  "allOf": [
+    { "if": { "properties": { "legalBasis": { "const": "consent" } } }, "then": { "required": ["consentReference"] } }
+  ],
+  "additionalProperties": false
+}

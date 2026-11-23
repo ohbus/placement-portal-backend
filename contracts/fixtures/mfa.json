@@ -1,0 +1,6 @@
+{
+  "fixture": "provider-super-admin-mfa",
+  "synthetic": true,
+  "actor": { "role": "platform-super-admin", "mfaAssurance": "MFA_RECENT", "reason": "synthetic acceptance verification" },
+  "expected": { "globalRead": "ALLOW_WITH_REASON", "globalMutation": "ALLOW_WITH_MFA_AND_REASON", "withoutMfa": "DENY" }
+}

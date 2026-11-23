@@ -1,0 +1,34 @@
+version: 1
+scope: institution-or-global-provider
+freshness:
+  targetSeconds: 60
+  staleAfterSeconds: 300
+  rebuild: controlled-and-audited
+kpis:
+  - id: application-conversion
+    source: admissions-student-service
+    pii: false
+  - id: enrolment-total
+    source: admissions-student-service
+    pii: false
+  - id: registration-completion
+    source: academics-attendance-service
+    pii: false
+  - id: attendance-shortage
+    source: academics-attendance-service
+    pii: false
+  - id: fees-demanded-collected-outstanding
+    source: finance-service
+    pii: false
+  - id: marks-completion
+    source: assessment-result-service
+    pii: false
+  - id: results-published
+    source: assessment-result-service
+    pii: false
+  - id: notices-delivered
+    source: communication-service
+    pii: false
+  - id: privacy-requests-completed
+    source: audit-service
+    pii: false

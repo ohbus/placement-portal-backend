@@ -1,0 +1,7 @@
+{
+  "fixture": "dependency-recovery-and-dlq-replay",
+  "synthetic": true,
+  "retry": { "maxAttempts": 5, "deadLetterAfterExhaustion": true },
+  "replay": { "actorRole": "platform-super-admin", "mfaAssurance": "MFA_RECENT", "reason": "replay synthetic poisoned event" },
+  "expected": { "dependencyFailure": "DURABLE_RETRY", "poisonedMessage": "DLQ", "replay": "AUDITED_IDEMPOTENT" }
+}

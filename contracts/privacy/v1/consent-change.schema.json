@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/consent-change.schema.json",
+  "title": "Consent grant or withdrawal",
+  "type": "object",
+  "required": ["eventId", "subjectRef", "institutionId", "purpose", "status", "effectiveAt", "privacy"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "subjectRef": { "type": "string" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "purpose": { "type": "string" },
+    "status": { "type": "string", "enum": ["GRANTED", "WITHDRAWN", "EXPIRED"] },
+    "effectiveAt": { "type": "string", "format": "date-time" },
+    "privacy": { "$ref": "privacy-envelope.schema.json" }
+  },
+  "additionalProperties": false
+}

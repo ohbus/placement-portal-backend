@@ -1,0 +1,16 @@
+micronaut:
+  application: { name: communication-service }
+  server: { port: ${PORT:8086} }
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/communication}
+    username: ${DB_USERNAME:communication}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true

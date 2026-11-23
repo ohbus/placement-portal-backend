@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/problem.schema.json",
+  "title": "RFC 9457 problem",
+  "type": "object",
+  "required": ["type", "title", "status"],
+  "properties": {
+    "type": { "type": "string", "format": "uri" },
+    "title": { "type": "string", "minLength": 1 },
+    "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+    "detail": { "type": "string" },
+    "instance": { "type": "string", "format": "uri-reference" },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "errors": { "type": "array", "items": { "type": "object" } }
+  },
+  "additionalProperties": false
+}

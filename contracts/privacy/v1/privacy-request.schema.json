@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/privacy-request.schema.json",
+  "title": "Data-subject privacy request",
+  "type": "object",
+  "required": ["requestId", "idempotencyKey", "type", "institutionId", "subjectRef", "verification", "status", "createdAt"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+    "type": { "type": "string", "enum": ["ACCESS", "RECTIFICATION", "ERASURE", "RESTRICTION", "PORTABILITY", "OBJECTION", "CONSENT_WITHDRAWAL"] },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "subjectRef": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+    "verification": { "type": "string", "enum": ["SUBJECT_VERIFIED", "ADMIN_VERIFIED"] },
+    "status": { "type": "string", "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED", "IN_PROGRESS", "COMPLETED", "BLOCKED", "FAILED"] },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "completedAt": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+  },
+  "additionalProperties": false
+}

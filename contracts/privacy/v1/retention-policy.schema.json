@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/retention-policy.schema.json",
+  "title": "Retention policy",
+  "type": "object",
+  "required": ["retentionClass", "durationDays", "deleteMode", "holdBlocksDestruction", "legalReviewRequired"],
+  "properties": {
+    "retentionClass": { "type": "string" },
+    "durationDays": { "type": "integer", "minimum": 1 },
+    "deleteMode": { "type": "string", "enum": ["DELETE", "ANONYMIZE", "MIXED"] },
+    "holdBlocksDestruction": { "const": true },
+    "legalReviewRequired": { "const": true }
+  },
+  "additionalProperties": false
+}

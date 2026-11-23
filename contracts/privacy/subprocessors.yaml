@@ -1,0 +1,19 @@
+version: 1
+registerOwner: audit-service
+entries:
+  - subprocessorId: local-object-storage
+    name: MinIO
+    service: private-document-storage
+    regions: [IN, EU]
+    dataCategories: [document-reference, checksum, scan-status]
+    safeguards: [private-bucket, encryption-at-rest, access-audit]
+    status: ACTIVE
+    reviewedAt: 2026-01-01T00:00:00Z
+  - subprocessorId: local-message-broker
+    name: Apache Kafka
+    service: event-transport
+    regions: [IN, EU]
+    dataCategories: [event-reference, privacy-envelope]
+    safeguards: [region-pinned-cluster, topic-acls, retention-policy]
+    status: ACTIVE
+    reviewedAt: 2026-01-01T00:00:00Z

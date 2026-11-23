@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/audit-event.schema.json",
+  "title": "Append-only audit event",
+  "type": "object",
+  "required": ["eventId", "actorId", "institutionId", "action", "targetId", "outcome", "occurredAt", "correlationId"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "actorId": { "type": "string", "minLength": 1 },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "action": { "type": "string", "minLength": 1 },
+    "targetId": { "type": "string", "minLength": 1 },
+    "outcome": { "type": "string", "enum": ["accepted", "completed", "denied", "failed", "blocked"] },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "reason": { "type": "string", "maxLength": 500 },
+    "safeDetails": { "type": "object", "additionalProperties": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

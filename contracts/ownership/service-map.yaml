@@ -1,0 +1,46 @@
+version: 1
+services:
+  gateway-service:
+    owns: [ingress, routing, correlation, rate-limiting]
+    database: none
+    contract: openapi/v1/openapi.yaml
+  platform-access-service:
+    owns: [institution-topology, identity-mapping, memberships, authorization-projections]
+    tenantScope: institution-and-global-provider
+    contract: openapi/v1/openapi.yaml
+  admissions-student-service:
+    owns: [applications, admissions, enrolment, students]
+    tenantScope: institution
+    contract: openapi/v1/openapi.yaml
+  academics-attendance-service:
+    owns: [programmes, curricula, courses, offerings, registration, attendance]
+    tenantScope: institution
+    contract: openapi/v1/openapi.yaml
+  finance-service:
+    owns: [fees, demands, payments, receipts, reconciliation]
+    tenantScope: institution
+    contract: openapi/v1/openapi.yaml
+  assessment-result-service:
+    owns: [assessment, examinations, marks, results, grading, transcripts]
+    tenantScope: institution
+    contract: openapi/v1/openapi.yaml
+  communication-service:
+    owns: [notices, templates, recipient-resolution, delivery]
+    tenantScope: institution
+    contract: openapi/v1/openapi.yaml
+  document-service:
+    owns: [document-metadata, scanning, private-storage, download-authorization]
+    tenantScope: institution
+    contract: openapi/v1/openapi.yaml
+  audit-service:
+    owns: [append-only-audit, privacy, consent, retention, data-requests, processing-records, dpia, breach-register, transfer-register, expiring-exports]
+    tenantScope: institution-and-global-provider
+    contract: openapi/v1/openapi.yaml
+  analytics-service:
+    owns: [non-pii-kpi-projections, analytics-queries]
+    tenantScope: institution-and-global-provider
+    contract: openapi/v1/openapi.yaml
+  admin-service:
+    owns: [provider-bff, control-plane-ui]
+    database: none
+    contract: openapi/v1/openapi.yaml

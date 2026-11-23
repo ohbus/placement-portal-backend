@@ -1,0 +1,20 @@
+.gradle/
+build/
+**/build/
+.idea/
+*.iml
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+out/
+*.log
+
+# Local credentials and state
+infra/**/data/
+infra/**/secrets/
+*.p12
+*.jks

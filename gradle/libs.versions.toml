@@ -1,0 +1,39 @@
+[versions]
+gradle = "9.9.1"
+java = "25"
+kotlin = "2.4.21"
+micronaut-platform = "5.2.7"
+micronaut = "5.2.7"
+micronaut-core = "5.2.25"
+micrometer = "1.16.1"
+opentelemetry = "1.56.0"
+prometheus = "1.16.0"
+testcontainers = "1.21.3"
+micronaut-data = "5.2.5"
+
+[libraries]
+micronaut-bom = { module = "io.micronaut.platform:micronaut-platform", version.ref = "micronaut-platform" }
+micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
+micronaut-http-server-netty = { module = "io.micronaut:micronaut-http-server-netty" }
+micronaut-http-client = { module = "io.micronaut:micronaut-http-client" }
+micronaut-jackson-databind = { module = "io.micronaut:micronaut-jackson-databind" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
+micronaut-runtime = { module = "io.micronaut:micronaut-runtime" }
+micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java", version.ref = "micronaut-core" }
+micronaut-security-jwt = { module = "io.micronaut.security:micronaut-security-jwt" }
+micronaut-validation = { module = "io.micronaut.validation:micronaut-validation" }
+micronaut-data-jdbc = { module = "io.micronaut.data:micronaut-data-jdbc" }
+micronaut-data-processor = { module = "io.micronaut.data:micronaut-data-processor", version.ref = "micronaut-data" }
+micronaut-jdbc-hikari = { module = "io.micronaut.sql:micronaut-jdbc-hikari" }
+micronaut-flyway = { module = "io.micronaut.flyway:micronaut-flyway" }
+micronaut-kafka = { module = "io.micronaut.kafka:micronaut-kafka" }
+postgresql = { module = "org.postgresql:postgresql" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+micronaut-test-junit5 = { module = "io.micronaut.test:micronaut-test-junit5" }
+testcontainers-postgresql = { module = "org.testcontainers:postgresql", version.ref = "testcontainers" }
+testcontainers-kafka = { module = "org.testcontainers:kafka", version.ref = "testcontainers" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

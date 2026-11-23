@@ -1,0 +1,16 @@
+micronaut:
+  application: { name: document-service }
+  server: { port: ${PORT:8087} }
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/document}
+    username: ${DB_USERNAME:document}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true

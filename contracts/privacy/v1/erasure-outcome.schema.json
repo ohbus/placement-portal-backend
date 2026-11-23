@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/erasure-outcome.schema.json",
+  "title": "Policy-driven erasure outcome",
+  "type": "object",
+  "required": ["requestId", "status", "deletedOwners", "anonymizedOwners", "blockedOwners", "tombstoneIds"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "status": { "type": "string", "enum": ["COMPLETED", "BLOCKED", "PARTIAL"] },
+    "deletedOwners": { "type": "array", "items": { "type": "string" } },
+    "anonymizedOwners": { "type": "array", "items": { "type": "string" } },
+    "blockedOwners": { "type": "array", "items": { "type": "string" } },
+    "tombstoneIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+  },
+  "additionalProperties": false
+}

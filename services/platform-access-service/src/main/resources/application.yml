@@ -1,0 +1,41 @@
+micronaut:
+  application: { name: platform-access-service }
+  server: { port: ${PORT:8081} }
+  security:
+    enabled: true
+    authentication: bearer
+    intercept-url-map:
+      - pattern: /api/v1/health
+        access: [isAnonymous()]
+    token:
+      jwt:
+        claims-validators:
+          issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/placement-portal-local}
+        signatures:
+          jwks:
+            keycloak:
+              url: ${KEYCLOAK_JWKS_URL:http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs}
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/platform_access}
+    username: ${DB_USERNAME:platform_access}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true
+  outbox:
+    poll-interval: ${OUTBOX_POLL_INTERVAL:1s}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  telemetry:
+    metrics-enabled: ${METRICS_ENABLED:true}
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+    json-logging: ${JSON_LOGGING:true}
+kafka:
+  bootstrap:
+    servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}

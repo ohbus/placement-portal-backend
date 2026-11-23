@@ -1,0 +1,16 @@
+micronaut:
+  application: { name: finance-service }
+  server: { port: ${PORT:8084} }
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/finance}
+    username: ${DB_USERNAME:finance}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true

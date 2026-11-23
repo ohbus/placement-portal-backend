@@ -1,0 +1,39 @@
+version: 1
+installationRegion: IN
+# These are pinned image mirrors for local development only. Replace through
+# this metadata when a host platform cannot run one of the declared images.
+images:
+  postgres: postgres:18.1
+  kafka: apache/kafka:4.4.0
+  keycloak: quay.io/keycloak/keycloak:26.4.2
+  minio: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+  minioClient: bitnamilegacy/minio-client:2025.7.21-debian-12-r3
+  mailpit: axllent/mailpit:v1.27.8
+  clamav: clamav/clamav:1.5.4-debian13-slim
+  prometheus: prom/prometheus:v3.8.0
+  grafana: grafana/grafana:12.3.1
+  tempo: grafana/tempo:2.9.0
+  loki: grafana/loki:3.5.7
+  alloy: grafana/alloy:v1.12.1
+  alertmanager: prom/alertmanager:v0.29.0
+  postgresExporter: prometheuscommunity/postgres-exporter:v0.18.1
+topics:
+  - topology.institution.v1
+  - identity.membership.v1
+  - identity.role.v1
+  - identity.permission.v1
+  - student.application.v1
+  - student.enrolled.v1
+  - academics.registration.v1
+  - attendance.marked.v1
+  - finance.payment.v1
+  - assessment.result.published.v1
+  - assessment.result.corrected.v1
+  - document.scan.completed.v1
+  - communication.notice.delivered.v1
+  - audit.recorded.v1
+  - analytics.kpi.updated.v1
+  - platform.events.v1.dlq
+buckets: [portal-documents, portal-exports]
+# Credentials are examples supplied by the local environment, never production secrets.
+credentials: example-only-from-environment

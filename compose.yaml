@@ -1,0 +1,4 @@
+# Root Compose entrypoint used by the Makefile. Core services start by default;
+# telemetry is opt-in with `make infra-up-telemetry`.
+include:
+  - infra/compose/docker-compose.yml

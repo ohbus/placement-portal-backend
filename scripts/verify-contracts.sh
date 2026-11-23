@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Internal implementation of `make contracts`; invoke the Make target for repository workflow.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+
+find "$repo_root/contracts" -name '*.json' -print0 |
+  while IFS= read -r -d '' file; do
+    node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$file"
+  done
+
+ruby -e 'require "yaml"; ARGV.each { |file| YAML.load_file(file) }' \
+  $(find "$repo_root/contracts" -name '*.yaml' -print)
+
+python3 "$repo_root/scripts/check-contracts.py" "$repo_root/contracts"
+python3 "$repo_root/scripts/check-contract-compatibility.py" "$repo_root/contracts"
+ruby "$repo_root/scripts/check-ownership.rb" "$repo_root/contracts"
+
+echo "contract syntax checks passed"

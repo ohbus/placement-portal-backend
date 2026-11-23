@@ -1,0 +1,121 @@
+asyncapi: 3.0.0
+info:
+  title: Placement Portal Events
+  version: 1.0.0
+  description: Versioned Kafka event boundary for state propagation, audit, and projections.
+servers:
+  local:
+    host: localhost:9092
+    protocol: kafka
+    description: Local Apache Kafka 4.4 KRaft broker
+channels:
+  institutionCreated:
+    address: topology.institution.v1
+    messages: { institutionCreated: { $ref: '#/components/messages/InstitutionCreated' } }
+  membershipChanged:
+    address: identity.membership.v1
+    messages: { membershipChanged: { $ref: '#/components/messages/MembershipChanged' } }
+  roleChanged:
+    address: identity.role.v1
+    messages: { roleChanged: { $ref: '#/components/messages/RoleChanged' } }
+  permissionChanged:
+    address: identity.permission.v1
+    messages: { permissionChanged: { $ref: '#/components/messages/PermissionChanged' } }
+  applicationSubmitted:
+    address: student.application.v1
+    messages: { applicationSubmitted: { $ref: '#/components/messages/ApplicationSubmitted' } }
+  studentEnrolled:
+    address: student.enrolled.v1
+    messages: { studentEnrolled: { $ref: '#/components/messages/StudentEnrolled' } }
+  registrationCompleted:
+    address: academics.registration.v1
+    messages: { registrationCompleted: { $ref: '#/components/messages/RegistrationCompleted' } }
+  attendanceMarked:
+    address: attendance.marked.v1
+    messages: { attendanceMarked: { $ref: '#/components/messages/AttendanceMarked' } }
+  paymentUpdated:
+    address: finance.payment.v1
+    messages: { paymentUpdated: { $ref: '#/components/messages/PaymentUpdated' } }
+  resultPublished:
+    address: assessment.result.published.v1
+    messages: { resultPublished: { $ref: '#/components/messages/ResultPublished' } }
+  resultCorrected:
+    address: assessment.result.corrected.v1
+    messages: { resultCorrected: { $ref: '#/components/messages/ResultCorrected' } }
+  documentScanCompleted:
+    address: document.scan.completed.v1
+    messages: { documentScanCompleted: { $ref: '#/components/messages/DocumentScanCompleted' } }
+  noticeDelivered:
+    address: communication.notice.delivered.v1
+    messages: { noticeDelivered: { $ref: '#/components/messages/NoticeDelivered' } }
+  auditRecorded:
+    address: audit.recorded.v1
+    messages: { auditRecorded: { $ref: '#/components/messages/AuditRecorded' } }
+  kpiUpdated:
+    address: analytics.kpi.updated.v1
+    messages: { kpiUpdated: { $ref: '#/components/messages/KpiUpdated' } }
+  privacyRequest:
+    address: privacy.request.v1
+    messages: { privacyRequest: { $ref: '#/components/messages/PrivacyRequest' } }
+  consentChanged:
+    address: privacy.consent.changed.v1
+    messages: { consentChanged: { $ref: '#/components/messages/ConsentChanged' } }
+  erasureOutcome:
+    address: privacy.erasure.outcome.v1
+    messages: { erasureOutcome: { $ref: '#/components/messages/ErasureOutcome' } }
+  deadLetter:
+    address: platform.events.v1.dlq
+    messages: { deadLetter: { $ref: '#/components/messages/DeadLetter' } }
+operations:
+  publishInstitutionCreated: { action: send, channel: { $ref: '#/channels/institutionCreated' }, messages: [{ $ref: '#/channels/institutionCreated/messages/institutionCreated' }] }
+  publishMembershipChanged: { action: send, channel: { $ref: '#/channels/membershipChanged' }, messages: [{ $ref: '#/channels/membershipChanged/messages/membershipChanged' }] }
+  publishRoleChanged: { action: send, channel: { $ref: '#/channels/roleChanged' }, messages: [{ $ref: '#/channels/roleChanged/messages/roleChanged' }] }
+  publishPermissionChanged: { action: send, channel: { $ref: '#/channels/permissionChanged' }, messages: [{ $ref: '#/channels/permissionChanged/messages/permissionChanged' }] }
+  publishApplicationSubmitted: { action: send, channel: { $ref: '#/channels/applicationSubmitted' }, messages: [{ $ref: '#/channels/applicationSubmitted/messages/applicationSubmitted' }] }
+  publishStudentEnrolled: { action: send, channel: { $ref: '#/channels/studentEnrolled' }, messages: [{ $ref: '#/channels/studentEnrolled/messages/studentEnrolled' }] }
+  publishRegistrationCompleted: { action: send, channel: { $ref: '#/channels/registrationCompleted' }, messages: [{ $ref: '#/channels/registrationCompleted/messages/registrationCompleted' }] }
+  publishAttendanceMarked: { action: send, channel: { $ref: '#/channels/attendanceMarked' }, messages: [{ $ref: '#/channels/attendanceMarked/messages/attendanceMarked' }] }
+  publishPaymentUpdated: { action: send, channel: { $ref: '#/channels/paymentUpdated' }, messages: [{ $ref: '#/channels/paymentUpdated/messages/paymentUpdated' }] }
+  publishResultPublished: { action: send, channel: { $ref: '#/channels/resultPublished' }, messages: [{ $ref: '#/channels/resultPublished/messages/resultPublished' }] }
+  publishResultCorrected: { action: send, channel: { $ref: '#/channels/resultCorrected' }, messages: [{ $ref: '#/channels/resultCorrected/messages/resultCorrected' }] }
+  publishDocumentScanCompleted: { action: send, channel: { $ref: '#/channels/documentScanCompleted' }, messages: [{ $ref: '#/channels/documentScanCompleted/messages/documentScanCompleted' }] }
+  publishNoticeDelivered: { action: send, channel: { $ref: '#/channels/noticeDelivered' }, messages: [{ $ref: '#/channels/noticeDelivered/messages/noticeDelivered' }] }
+  publishAuditRecorded: { action: send, channel: { $ref: '#/channels/auditRecorded' }, messages: [{ $ref: '#/channels/auditRecorded/messages/auditRecorded' }] }
+  publishKpiUpdated: { action: send, channel: { $ref: '#/channels/kpiUpdated' }, messages: [{ $ref: '#/channels/kpiUpdated/messages/kpiUpdated' }] }
+  publishPrivacyRequest: { action: send, channel: { $ref: '#/channels/privacyRequest' }, messages: [{ $ref: '#/channels/privacyRequest/messages/privacyRequest' }] }
+  publishConsentChanged: { action: send, channel: { $ref: '#/channels/consentChanged' }, messages: [{ $ref: '#/channels/consentChanged/messages/consentChanged' }] }
+  publishErasureOutcome: { action: send, channel: { $ref: '#/channels/erasureOutcome' }, messages: [{ $ref: '#/channels/erasureOutcome/messages/erasureOutcome' }] }
+  consumeDeadLetter: { action: receive, channel: { $ref: '#/channels/deadLetter' }, messages: [{ $ref: '#/channels/deadLetter/messages/deadLetter' }] }
+components:
+  messages:
+    InstitutionCreated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    MembershipChanged: { payload: { $ref: '../../json-schema/v1/membership-changed.schema.json' } }
+    RoleChanged: { payload: { $ref: '../../json-schema/v1/role-changed.schema.json' } }
+    PermissionChanged: { payload: { $ref: '../../json-schema/v1/permission-changed.schema.json' } }
+    ApplicationSubmitted: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    StudentEnrolled: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    RegistrationCompleted: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    AttendanceMarked: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    PaymentUpdated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    ResultPublished: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    ResultCorrected: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    DocumentScanCompleted: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    NoticeDelivered: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    AuditRecorded: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    KpiUpdated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    PrivacyRequest: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    ConsentChanged: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    ErasureOutcome: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    DeadLetter:
+      payload:
+        type: object
+        required: [eventId, originalTopic, attempts, failedAt, errorCode, correlationId]
+        properties:
+          eventId: { type: string, format: uuid }
+          originalTopic: { type: string }
+          partition: { type: integer, minimum: 0 }
+          offset: { type: integer, minimum: 0 }
+          attempts: { type: integer, minimum: 1, maximum: 5 }
+          failedAt: { type: string, format: date-time }
+          errorCode: { type: string }
+          correlationId: { type: string, format: uuid }

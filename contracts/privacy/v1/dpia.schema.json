@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/dpia.schema.json",
+  "title": "Data protection impact assessment",
+  "type": "object",
+  "required": ["dpiaId", "activityId", "riskLevel", "risks", "mitigations", "decision", "approvedBy", "reviewAt"],
+  "properties": {
+    "dpiaId": { "type": "string", "format": "uuid" },
+    "activityId": { "type": "string" },
+    "riskLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+    "risks": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "mitigations": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "decision": { "type": "string", "enum": ["APPROVED", "APPROVED_WITH_CONTROLS", "REJECTED"] },
+    "approvedBy": { "type": "string" },
+    "reviewAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

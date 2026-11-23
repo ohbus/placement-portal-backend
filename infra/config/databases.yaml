@@ -1,0 +1,14 @@
+version: 1
+policy: one-private-database-and-credential-per-stateful-service
+services:
+  platform-access-service: { database: platform_access, username: platform_access, migrationPath: db/migration }
+  admissions-student-service: { database: admissions_student, username: admissions_student, migrationPath: db/migration }
+  academics-attendance-service: { database: academics_attendance, username: academics_attendance, migrationPath: db/migration }
+  finance-service: { database: finance, username: finance, migrationPath: db/migration }
+  assessment-result-service: { database: assessment_result, username: assessment_result, migrationPath: db/migration }
+  communication-service: { database: communication, username: communication, migrationPath: db/migration }
+  document-service: { database: document, username: document, migrationPath: db/migration }
+  audit-service: { database: audit, username: audit, migrationPath: db/migration }
+  analytics-service: { database: analytics, username: analytics, migrationPath: db/migration }
+nonStateful: [gateway-service, admin-service]
+credentials: environment-only

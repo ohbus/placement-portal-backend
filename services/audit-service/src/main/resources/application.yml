@@ -1,0 +1,16 @@
+micronaut:
+  application: { name: audit-service }
+  server: { port: ${PORT:8088} }
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/audit}
+    username: ${DB_USERNAME:audit}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true

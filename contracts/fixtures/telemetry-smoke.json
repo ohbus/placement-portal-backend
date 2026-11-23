@@ -1,0 +1,10 @@
+{
+  "fixture": "correlated-http-kafka-telemetry",
+  "synthetic": true,
+  "http": { "correlationId": "00000000-0000-0000-0000-000000000030", "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": 202 },
+  "kafka": { "correlationId": "00000000-0000-0000-0000-000000000030", "traceparent": "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01", "eventId": "00000000-0000-0000-0000-000000000031" },
+  "metric": { "name": "event_propagation_seconds", "value": 0.2 },
+  "log": { "service": "synthetic-service", "outcome": "accepted" },
+  "trace": { "backend": "tempo", "linked": true },
+  "expected": { "sameCorrelation": true, "piiFree": true, "queryText": false }
+}

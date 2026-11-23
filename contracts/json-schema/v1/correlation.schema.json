@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/correlation.schema.json",
+  "title": "Correlation context",
+  "type": "object",
+  "required": ["correlationId"],
+  "properties": {
+    "correlationId": { "type": "string", "format": "uuid" },
+    "traceparent": { "type": "string", "minLength": 1 },
+    "tracestate": { "type": "string" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "actorId": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

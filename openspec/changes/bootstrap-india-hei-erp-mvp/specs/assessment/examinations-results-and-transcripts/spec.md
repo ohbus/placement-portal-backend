@@ -1,0 +1,47 @@
+# Spec Delta
+
+## Purpose
+
+Defines controlled assessment through immutable publication and authorized transcript delivery, including weighted grading and academic performance calculations.
+
+## ADDED Requirements
+
+### Requirement: Assessments and marks follow approval workflow
+The system SHALL support component-weighted assessment schemes, examinations, marks entry, review, moderation, approval, and publication as distinct validated states.
+
+#### Scenario: Approve and publish results
+- **WHEN** valid marks pass review and an authorized authority approves them
+- **THEN** the system calculates grades and SGPA/CGPA, publishes the result, and exposes the publication version
+
+#### Scenario: Block premature publication
+- **WHEN** a user attempts to publish marks that are incomplete, unreviewed, or unapproved
+- **THEN** publication is rejected and no published result is visible
+
+### Requirement: Published results are immutable by version
+The system SHALL preserve published results and SHALL require an audited correction version with authority, reason, and approval for any post-publication change.
+
+#### Scenario: Correct a published mark
+- **WHEN** an authorized correction is approved
+- **THEN** the prior publication remains retrievable, the new version supersedes it, and dependent calculations and transcripts identify the correction
+
+#### Scenario: Reject unauthorized correction
+- **WHEN** a user edits a published result without correction authority or reason
+- **THEN** the operation is denied and the published result is unchanged
+
+### Requirement: Results and transcripts are institution-scoped
+The system SHALL calculate grades, SGPA, and CGPA using the published curriculum and grading rules and SHALL prevent access to another institution's assessment or transcript.
+
+#### Scenario: Generate a transcript
+- **WHEN** an authorized operator requests a transcript for a published student record
+- **THEN** one generated document reference is stored privately and the response provides only an authorized expiring download path
+
+#### Scenario: Deny cross-institution transcript access
+- **WHEN** a user requests a transcript outside permitted scope
+- **THEN** the system denies the request without revealing document existence
+
+### Requirement: Assessment processing is reliable and observable
+The system SHALL make marks, approval, publication, correction, and transcript commands idempotent, retry document generation safely, audit access and exports, emit completion metrics and traces, and preserve compatible REST/event schemas.
+
+#### Scenario: Retry transcript generation
+- **WHEN** document generation fails after result publication and the command is retried
+- **THEN** the published result remains unchanged and at most one equivalent transcript document is retained after recovery

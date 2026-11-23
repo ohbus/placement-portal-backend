@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/processing-activity.schema.json",
+  "title": "Record of processing activity",
+  "type": "object",
+  "required": ["activityId", "owner", "purpose", "legalBasis", "dataCategories", "subjects", "retentionClass", "processors", "installationRegions"],
+  "properties": {
+    "activityId": { "type": "string" },
+    "owner": { "type": "string" },
+    "purpose": { "type": "string" },
+    "legalBasis": { "type": "string" },
+    "dataCategories": { "type": "array", "items": { "type": "string" } },
+    "subjects": { "type": "array", "items": { "type": "string" } },
+    "retentionClass": { "type": "string" },
+    "processors": { "type": "array", "items": { "type": "string" } },
+    "installationRegions": { "type": "array", "items": { "type": "string", "enum": ["IN", "EU"] } }
+  },
+  "additionalProperties": false
+}

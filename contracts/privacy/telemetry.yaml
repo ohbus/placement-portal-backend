@@ -1,0 +1,20 @@
+version: 1
+forbiddenInTelemetry:
+  - email
+  - phone
+  - aadhaar
+  - apaar
+  - roll-number
+  - document-content
+  - query-text
+  - raw-personal-values
+  - consent-payload
+  - export-content
+  - breach-content
+allowedIdentifiers:
+  - event-id
+  - aggregate-id
+  - institution-id
+  - actor-id
+  - correlation-id
+  - trace-id

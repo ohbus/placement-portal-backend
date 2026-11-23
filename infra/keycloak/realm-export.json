@@ -1,0 +1,50 @@
+{
+  "realm": "placement-portal-local",
+  "enabled": true,
+  "displayName": "Placement Portal Local",
+  "registrationAllowed": false,
+  "sslRequired": "none",
+  "roles": { "realm": [
+    { "name": "platform-super-admin", "description": "Synthetic local provider administrator" },
+    { "name": "institution-operator" },
+    { "name": "faculty" },
+    { "name": "student" }
+  ]},
+  "attributes": { "installation_region": "IN" },
+  "clients": [
+    {
+      "clientId": "placement-portal-api",
+      "name": "Placement Portal Local API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "mfa-assurance",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "mfa_assurance",
+            "claim.name": "mfa_assurance",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "provider-admin",
+      "enabled": true,
+      "emailVerified": false,
+      "attributes": { "mfa_assurance": ["MFA_RECENT"] },
+      "credentials": [{ "type": "password", "value": "example-only-change-me", "temporary": false }],
+      "realmRoles": ["platform-super-admin"]
+    }
+  ]
+}

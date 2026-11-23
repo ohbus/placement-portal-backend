@@ -1,0 +1,20 @@
+pluginManagement {
+    includeBuild("build-logic")
+}
+
+rootProject.name = "placement-portal-backend"
+
+include(
+    ":services:platform-runtime",
+    ":services:gateway-service",
+    ":services:platform-access-service",
+    ":services:admissions-student-service",
+    ":services:academics-attendance-service",
+    ":services:finance-service",
+    ":services:assessment-result-service",
+    ":services:communication-service",
+    ":services:document-service",
+    ":services:audit-service",
+    ":services:analytics-service",
+    ":services:admin-service",
+)

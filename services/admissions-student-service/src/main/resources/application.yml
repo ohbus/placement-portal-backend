@@ -1,0 +1,16 @@
+micronaut:
+  application: { name: admissions-student-service }
+  server: { port: ${PORT:8082} }
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/admissions_student}
+    username: ${DB_USERNAME:admissions_student}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true

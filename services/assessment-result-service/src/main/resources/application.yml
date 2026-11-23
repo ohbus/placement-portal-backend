@@ -1,0 +1,16 @@
+micronaut:
+  application: { name: assessment-result-service }
+  server: { port: ${PORT:8085} }
+datasources:
+  default:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/assessment_result}
+    username: ${DB_USERNAME:assessment_result}
+    password: ${DB_PASSWORD:example-only-change-me}
+    driverClassName: org.postgresql.Driver
+flyway:
+  datasources:
+    default:
+      enabled: ${FLYWAY_ENABLED:true}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  institution-scope-required: true

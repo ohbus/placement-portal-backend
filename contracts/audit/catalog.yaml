@@ -1,0 +1,33 @@
+version: 1
+requiredFields: [eventId, actorId, institutionId, action, targetId, outcome, occurredAt, correlationId]
+piiPolicy:
+  allowed: [opaque-identifiers, hashes, outcome, reason]
+  prohibited: [email, phone, aadhaar, apaar, roll-number, document-content, raw-field-values]
+reasonRequiredFor: [cross-tenant-read, export, cross-tenant-mutation, dlq-replay, result-correction]
+actions:
+  - topology-change
+  - authorization-change
+  - admission-transition
+  - enrolment
+  - registration
+  - attendance-correction
+  - fee-demand
+  - payment
+  - result-publication
+  - result-correction
+  - document-upload
+  - document-download
+  - notice-delivery
+  - data-request
+  - export
+  - privacy-request
+  - rectification
+  - restriction
+  - objection
+  - consent-withdrawal
+  - erasure
+  - anonymization
+  - legal-hold
+  - breach-register
+  - transfer-approval
+  - policy-change

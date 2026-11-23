@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: placement-portal
+    type: file
+    updateIntervalSeconds: 30
+    options: { path: /var/lib/grafana/dashboards }

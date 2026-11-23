@@ -1,0 +1,20 @@
+version: 1
+defaultRegion: IN
+installations:
+  IN:
+    deployment: india
+    dataResidency: India
+    acceptsCrossInstallationAccess: false
+  EU:
+    deployment: european-union
+    dataResidency: EU
+    acceptsCrossInstallationAccess: false
+replication: none-by-default
+transfer:
+  required: true
+  approvalRole: platform-super-admin
+  mfa: required
+  reason: required
+  audit: immutable
+  requiredFields: [purpose, legalBasis, safeguards, dataCategories, scope, expiresAt]
+  deniedWhen: [missing-record, expired-record, revoked-record, missing-safeguards, missing-approval]

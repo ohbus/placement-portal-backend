@@ -1,0 +1,6 @@
+{
+  "fixture": "institution-scope-denial",
+  "synthetic": true,
+  "request": { "institutionId": "00000000-0000-0000-0000-000000000001", "actorId": "operator-a", "targetInstitutionId": "00000000-0000-0000-0000-000000000002" },
+  "expected": { "decision": "DENY", "problemStatus": 403, "protectedRecordDisclosure": false }
+}

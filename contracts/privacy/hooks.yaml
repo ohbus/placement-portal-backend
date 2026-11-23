@@ -1,0 +1,38 @@
+version: 1
+delivery: at-least-once
+deduplicationKey: operationId
+missingPolicy: deny
+owners:
+  admissions-student-service:
+    hooks: [access, rectification, erasure, portability, restriction]
+    retainedData: none
+  academics-attendance-service:
+    hooks: [access, rectification, restriction, objection, anonymization, retention-sweep]
+    retainedData: academic-record
+  finance-service:
+    hooks: [access, rectification, restriction, anonymization, retention-sweep]
+    retainedData: finance-record
+  assessment-result-service:
+    hooks: [access, rectification, portability, anonymization, retention-sweep]
+    retainedData: academic-record
+  communication-service:
+    hooks: [restriction, objection, consent-withdrawal, erasure]
+    retainedData: none
+  document-service:
+    hooks: [access, erasure, restriction, retention-sweep]
+    retainedData: none
+  analytics-service:
+    hooks: [restriction, objection, consent-withdrawal, rebuild]
+    retainedData: aggregate-only
+  platform-access-service:
+    hooks: [access, rectification, restriction, anonymization, retention-sweep]
+    retainedData: audit-reference
+  gateway-service:
+    hooks: [access, erasure, retention-sweep]
+    retainedData: none
+  audit-service:
+    hooks: [access, rectification, restriction, anonymization, portability, retention-sweep]
+    retainedData: audit-tombstone
+telemetry:
+  include: [operation-id, owner, action, institution-id, correlation-id, trace-id, outcome]
+  exclude: [subject-payload, field-values, document-content, consent-payload]

@@ -1,0 +1,20 @@
+version: 1
+# Local telemetry is retained for seven days and excludes PII, document bytes,
+# request/response bodies, and database query text.
+metrics:
+  registry: prometheus
+  endpoint: /prometheus
+  include: [service, method, status, outcome, institution_id, correlation_id]
+  exclude: [request_body, response_body, query_text, document_content, personal_values]
+tracing:
+  exporter: otlp
+  endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  propagation: [tracecontext, baggage]
+  kafkaPropagation: w3c-trace-context-headers
+logging:
+  format: json
+  fields: [timestamp, level, service, trace_id, span_id, correlation_id, institution_id, actor_id, outcome]
+  exclude: [email, phone, aadhaar, apaar, roll_number, document_content, query_text, request_body]
+database:
+  queryText: disabled
+  extension: pg_stat_statements

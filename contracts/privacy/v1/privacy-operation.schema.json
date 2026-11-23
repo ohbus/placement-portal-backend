@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/privacy-operation.schema.json",
+  "title": "Cross-service privacy operation",
+  "type": "object",
+  "required": ["operationId", "owner", "action", "subjectRef", "institutionId", "idempotencyKey", "privacy"],
+  "properties": {
+    "operationId": { "type": "string", "format": "uuid" },
+    "owner": { "type": "string", "minLength": 1 },
+    "action": { "type": "string", "enum": ["ACCESS", "RECTIFY", "RESTRICT", "OBJECT", "ERASE", "ANONYMIZE", "CONSENT_WITHDRAWAL", "RETENTION_SWEEP"] },
+    "subjectRef": { "type": "string" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "idempotencyKey": { "type": "string", "minLength": 8 },
+    "privacy": { "$ref": "privacy-envelope.schema.json" }
+  },
+  "additionalProperties": false
+}

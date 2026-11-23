@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/transfer-record.schema.json",
+  "title": "Explicit India/EU transfer record",
+  "type": "object",
+  "required": ["transferId", "fromRegion", "toRegion", "purpose", "legalBasis", "safeguards", "dataCategories", "approvedBy", "status", "expiresAt"],
+  "properties": {
+    "transferId": { "type": "string", "format": "uuid" },
+    "fromRegion": { "type": "string", "enum": ["IN", "EU"] },
+    "toRegion": { "type": "string", "enum": ["IN", "EU"] },
+    "purpose": { "type": "string" },
+    "legalBasis": { "type": "string" },
+    "safeguards": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "dataCategories": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "approvedBy": { "type": "string" },
+    "status": { "type": "string", "enum": ["PROPOSED", "APPROVED", "EXPIRED", "REVOKED"] },
+    "expiresAt": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [{ "not": { "properties": { "fromRegion": { "const": "IN" }, "toRegion": { "const": "IN" } } } }, { "not": { "properties": { "fromRegion": { "const": "EU" }, "toRegion": { "const": "EU" } } } }],
+  "additionalProperties": false
+}

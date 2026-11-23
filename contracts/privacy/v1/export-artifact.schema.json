@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/export-artifact.schema.json",
+  "title": "Expiring private export artifact",
+  "type": "object",
+  "required": ["artifactId", "requestId", "format", "expiresAt", "downloadCapability", "institutionId"],
+  "properties": {
+    "artifactId": { "type": "string", "format": "uuid" },
+    "requestId": { "type": "string", "format": "uuid" },
+    "format": { "type": "string", "enum": ["JSON", "CSV"] },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "downloadCapability": { "type": "string", "minLength": 32 },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "downloadedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

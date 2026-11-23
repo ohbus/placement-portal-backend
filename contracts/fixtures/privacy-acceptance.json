@@ -1,0 +1,27 @@
+{
+  "fixture": "gdpr-dpdp-privacy-operations",
+  "synthetic": true,
+  "installation": "IN",
+  "subject": { "subjectRef": "subject-1", "institutionId": "00000000-0000-0000-0000-000000000001", "verified": true },
+  "scenarios": [
+    "verified-access-json-expiring-download",
+    "verified-access-csv-expiring-download",
+    "unverified-request-denied-without-disclosure",
+    "cross-institution-request-denied-without-disclosure",
+    "permitted-rectification-hashes-values-in-audit",
+    "erasure-deletes-eligible-and-anonymizes-retained",
+    "legal-hold-blocks-destructive-work",
+    "restriction-and-objection-stop-optional-processing",
+    "consent-withdrawal-propagates-once",
+    "duplicate-request-and-operation-is-idempotent",
+    "missing-policy-blocks-processing",
+    "breach-evidence-is-manual-and-exportable",
+    "india-eu-transfer-requires-explicit-approved-record",
+    "telemetry-excludes-prohibited-pii"
+  ],
+  "expected": {
+    "auditTombstones": true,
+    "noSilentReplication": true,
+    "regulatorEndpoint": false
+  }
+}

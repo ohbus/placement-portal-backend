@@ -1,0 +1,35 @@
+micronaut:
+  application:
+    name: gateway-service
+  server:
+    port: ${PORT:8080}
+  security:
+    enabled: true
+    authentication: bearer
+    intercept-url-map:
+      - pattern: /api/v1/health
+        access: [isAnonymous()]
+    token:
+      jwt:
+        claims-validators:
+          issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/placement-portal-local}
+        signatures:
+          jwks:
+            keycloak:
+              url: ${KEYCLOAK_JWKS_URL:http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs}
+    endpoints:
+      health:
+        enabled: false
+  http:
+    services:
+      platform-access:
+        url: ${PLATFORM_ACCESS_URL:http://localhost:8081}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  database: none
+  routing:
+    platform-access: ${PLATFORM_ACCESS_URL:http://localhost:8081}
+  telemetry:
+    metrics-enabled: ${METRICS_ENABLED:true}
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+    json-logging: ${JSON_LOGGING:true}

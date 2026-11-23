@@ -1,0 +1,13 @@
+global:
+  # Local telemetry retention is seven days; production retention is configured elsewhere.
+  scrape_interval: 15s
+  external_labels: { installation_region: IN }
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{ targets: [prometheus:9090] }]
+  - job_name: postgres
+    static_configs: [{ targets: [postgres-exporter:9187] }]
+  - job_name: services
+    metrics_path: /prometheus
+    static_configs:
+      - targets: [gateway-service:8080, platform-access-service:8081, audit-service:8088]

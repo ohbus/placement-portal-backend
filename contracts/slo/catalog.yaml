@@ -1,0 +1,27 @@
+version: 1
+retention:
+  localTelemetryDays: 7
+  productionSecurityAuditDays: 180
+objectives:
+  api-p95-ms: 500
+  http-5xx-rate-15m-percent: 1
+  event-propagation-p95-seconds: 60
+  outbox-oldest-row-seconds: 60
+  sustained-dlq-growth: false
+  monthly-availability-percent: 99.5
+alerts:
+  - id: api-latency
+    expression: api_p95_ms > 500
+    window: 15m
+  - id: http-errors
+    expression: http_5xx_rate_percent > 1
+    window: 15m
+  - id: event-propagation
+    expression: event_propagation_p95_seconds > 60
+    window: 15m
+  - id: outbox-age
+    expression: outbox_oldest_row_seconds > 60
+    window: 15m
+  - id: dlq-growth
+    expression: sustained_dlq_growth == true
+    window: 15m

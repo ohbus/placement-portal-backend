@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/privacy/v1/privacy-policy.schema.json",
+  "title": "Active processing privacy policy",
+  "type": "object",
+  "required": ["policyId", "purpose", "jurisdictions", "legalBases", "noticeVersion", "retentionClass", "consentRequired", "active"],
+  "properties": {
+    "policyId": { "type": "string" },
+    "purpose": { "type": "string" },
+    "jurisdictions": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["IN_DPDP", "EU_GDPR"] } },
+    "legalBases": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "noticeVersion": { "type": "string" },
+    "retentionClass": { "type": "string" },
+    "consentRequired": { "type": "boolean" },
+    "active": { "const": true }
+  },
+  "additionalProperties": false
+}

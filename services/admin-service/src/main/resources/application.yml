@@ -1,0 +1,12 @@
+micronaut:
+  application:
+    name: admin-service
+  server:
+    port: ${PORT:8090}
+placementportal:
+  installation-region: ${INSTALLATION_REGION:IN}
+  database: none
+  telemetry:
+    metrics-enabled: ${METRICS_ENABLED:true}
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+    json-logging: ${JSON_LOGGING:true}
