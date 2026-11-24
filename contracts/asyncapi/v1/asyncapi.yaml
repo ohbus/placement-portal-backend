@@ -12,6 +12,15 @@ channels:
   institutionCreated:
     address: topology.institution.v1
     messages: { institutionCreated: { $ref: '#/components/messages/InstitutionCreated' } }
+  campusCreated:
+    address: topology.campus.v1
+    messages: { campusCreated: { $ref: '#/components/messages/CampusCreated' } }
+  departmentCreated:
+    address: topology.department.v1
+    messages: { departmentCreated: { $ref: '#/components/messages/DepartmentCreated' } }
+  relationshipCreated:
+    address: topology.relationship.v1
+    messages: { relationshipCreated: { $ref: '#/components/messages/RelationshipCreated' } }
   membershipChanged:
     address: identity.membership.v1
     messages: { membershipChanged: { $ref: '#/components/messages/MembershipChanged' } }
@@ -68,6 +77,9 @@ channels:
     messages: { deadLetter: { $ref: '#/components/messages/DeadLetter' } }
 operations:
   publishInstitutionCreated: { action: send, channel: { $ref: '#/channels/institutionCreated' }, messages: [{ $ref: '#/channels/institutionCreated/messages/institutionCreated' }] }
+  publishCampusCreated: { action: send, channel: { $ref: '#/channels/campusCreated' }, messages: [{ $ref: '#/channels/campusCreated/messages/campusCreated' }] }
+  publishDepartmentCreated: { action: send, channel: { $ref: '#/channels/departmentCreated' }, messages: [{ $ref: '#/channels/departmentCreated/messages/departmentCreated' }] }
+  publishRelationshipCreated: { action: send, channel: { $ref: '#/channels/relationshipCreated' }, messages: [{ $ref: '#/channels/relationshipCreated/messages/relationshipCreated' }] }
   publishMembershipChanged: { action: send, channel: { $ref: '#/channels/membershipChanged' }, messages: [{ $ref: '#/channels/membershipChanged/messages/membershipChanged' }] }
   publishRoleChanged: { action: send, channel: { $ref: '#/channels/roleChanged' }, messages: [{ $ref: '#/channels/roleChanged/messages/roleChanged' }] }
   publishPermissionChanged: { action: send, channel: { $ref: '#/channels/permissionChanged' }, messages: [{ $ref: '#/channels/permissionChanged/messages/permissionChanged' }] }
@@ -88,7 +100,10 @@ operations:
   consumeDeadLetter: { action: receive, channel: { $ref: '#/channels/deadLetter' }, messages: [{ $ref: '#/channels/deadLetter/messages/deadLetter' }] }
 components:
   messages:
-    InstitutionCreated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    InstitutionCreated: { payload: { $ref: '../../json-schema/v1/topology-event.schema.json' } }
+    CampusCreated: { payload: { $ref: '../../json-schema/v1/topology-event.schema.json' } }
+    DepartmentCreated: { payload: { $ref: '../../json-schema/v1/topology-event.schema.json' } }
+    RelationshipCreated: { payload: { $ref: '../../json-schema/v1/topology-event.schema.json' } }
     MembershipChanged: { payload: { $ref: '../../json-schema/v1/membership-changed.schema.json' } }
     RoleChanged: { payload: { $ref: '../../json-schema/v1/role-changed.schema.json' } }
     PermissionChanged: { payload: { $ref: '../../json-schema/v1/permission-changed.schema.json' } }

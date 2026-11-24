@@ -4,6 +4,9 @@ partitions: 3
 replicationFactor: 1
 topics:
   - topology.institution.v1
+  - topology.campus.v1
+  - topology.department.v1
+  - topology.relationship.v1
   - identity.membership.v1
   - identity.role.v1
   - identity.permission.v1

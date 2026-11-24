@@ -1,0 +1,107 @@
+{
+  "fixture": "topology-events-v1",
+  "synthetic": true,
+  "events": [
+    {
+      "specversion": "1.0",
+      "id": "00000000-0000-0000-0000-000000000011",
+      "type": "topology.institution.created",
+      "source": "platform-access-service",
+      "time": "2026-01-01T00:00:00Z",
+      "subject": "institution",
+      "schemaVersion": "v1",
+      "aggregateId": "00000000-0000-0000-0000-000000000001",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "actorId": "provider-admin",
+      "correlationId": "00000000-0000-0000-0000-000000000010",
+      "causationId": "00000000-0000-0000-0000-000000000010",
+      "datacontenttype": "application/json",
+      "dataschema": "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json",
+      "data": {
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "name": "Synthetic University",
+        "type": "UNIVERSITY",
+        "awardingInstitutionId": null,
+        "active": true
+      }
+    },
+    {
+      "specversion": "1.0",
+      "id": "00000000-0000-0000-0000-000000000012",
+      "type": "topology.campus.created",
+      "source": "platform-access-service",
+      "time": "2026-01-01T00:00:00Z",
+      "subject": "campus",
+      "schemaVersion": "v1",
+      "aggregateId": "00000000-0000-0000-0000-000000000002",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "actorId": "provider-admin",
+      "correlationId": "00000000-0000-0000-0000-000000000010",
+      "causationId": "00000000-0000-0000-0000-000000000010",
+      "datacontenttype": "application/json",
+      "dataschema": "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json",
+      "data": {
+        "campusId": "00000000-0000-0000-0000-000000000002",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "name": "Synthetic Campus",
+        "active": true
+      }
+    },
+    {
+      "specversion": "1.0",
+      "id": "00000000-0000-0000-0000-000000000013",
+      "type": "topology.department.created",
+      "source": "platform-access-service",
+      "time": "2026-01-01T00:00:00Z",
+      "subject": "department",
+      "schemaVersion": "v1",
+      "aggregateId": "00000000-0000-0000-0000-000000000003",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "actorId": "provider-admin",
+      "correlationId": "00000000-0000-0000-0000-000000000010",
+      "causationId": "00000000-0000-0000-0000-000000000010",
+      "datacontenttype": "application/json",
+      "dataschema": "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json",
+      "data": {
+        "departmentId": "00000000-0000-0000-0000-000000000003",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "campusId": null,
+        "name": "Synthetic Department",
+        "active": true
+      }
+    },
+    {
+      "specversion": "1.0",
+      "id": "00000000-0000-0000-0000-000000000014",
+      "type": "topology.relationship.created",
+      "source": "platform-access-service",
+      "time": "2026-01-01T00:00:00Z",
+      "subject": "institution-relationship",
+      "schemaVersion": "v1",
+      "aggregateId": "00000000-0000-0000-0000-000000000004",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "actorId": "provider-admin",
+      "correlationId": "00000000-0000-0000-0000-000000000010",
+      "causationId": "00000000-0000-0000-0000-000000000010",
+      "datacontenttype": "application/json",
+      "dataschema": "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json",
+      "data": {
+        "relationshipId": "00000000-0000-0000-0000-000000000004",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "relatedInstitutionId": "00000000-0000-0000-0000-000000000005",
+        "relationshipType": "AFFILIATED_WITH",
+        "active": true
+      }
+    }
+  ],
+  "expected": {
+    "schemaVersion": "v1",
+    "typedEvents": 4,
+    "topics": [
+      "topology.institution.v1",
+      "topology.campus.v1",
+      "topology.department.v1",
+      "topology.relationship.v1"
+    ]
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json",
+  "title": "Versioned topology CloudEvent",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "subject", "schemaVersion", "aggregateId", "institutionId", "actorId", "correlationId", "causationId", "datacontenttype", "dataschema", "data"],
+  "properties": {
+    "specversion": {},
+    "id": {},
+    "type": {},
+    "source": {},
+    "time": {},
+    "subject": {},
+    "schemaVersion": {},
+    "aggregateId": {},
+    "institutionId": {},
+    "actorId": {},
+    "correlationId": {},
+    "causationId": {},
+    "datacontenttype": {},
+    "traceparent": {},
+    "dataschema": {},
+    "privacy": {},
+    "data": {}
+  },
+  "allOf": [
+    { "$ref": "./event-envelope.schema.json" },
+    { "$ref": "../../cloudevents/v1/envelope.schema.json" },
+    {
+      "properties": {
+        "schemaVersion": { "const": "v1" },
+        "dataschema": { "const": "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json" }
+      }
+    },
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "type": { "const": "topology.institution.created" },
+            "subject": { "const": "institution" },
+            "data": { "$ref": "#/$defs/institution" }
+          }
+        },
+        {
+          "properties": {
+            "type": { "const": "topology.campus.created" },
+            "subject": { "const": "campus" },
+            "data": { "$ref": "#/$defs/campus" }
+          }
+        },
+        {
+          "properties": {
+            "type": { "const": "topology.department.created" },
+            "subject": { "const": "department" },
+            "data": { "$ref": "#/$defs/department" }
+          }
+        },
+        {
+          "properties": {
+            "type": { "const": "topology.relationship.created" },
+            "subject": { "const": "institution-relationship" },
+            "data": { "$ref": "#/$defs/relationship" }
+          }
+        }
+      ]
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "institution": {
+      "type": "object",
+      "required": ["institutionId", "name", "type", "awardingInstitutionId", "active"],
+      "properties": {
+        "institutionId": { "type": "string", "format": "uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "enum": ["UNIVERSITY", "COLLEGE", "CAMPUS"] },
+        "awardingInstitutionId": { "type": ["string", "null"], "format": "uuid" },
+        "active": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "campus": {
+      "type": "object",
+      "required": ["campusId", "institutionId", "name", "active"],
+      "properties": {
+        "campusId": { "type": "string", "format": "uuid" },
+        "institutionId": { "type": "string", "format": "uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "active": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "department": {
+      "type": "object",
+      "required": ["departmentId", "institutionId", "campusId", "name", "active"],
+      "properties": {
+        "departmentId": { "type": "string", "format": "uuid" },
+        "institutionId": { "type": "string", "format": "uuid" },
+        "campusId": { "type": ["string", "null"], "format": "uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "active": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "relationship": {
+      "type": "object",
+      "required": ["relationshipId", "institutionId", "relatedInstitutionId", "relationshipType", "active"],
+      "properties": {
+        "relationshipId": { "type": "string", "format": "uuid" },
+        "institutionId": { "type": "string", "format": "uuid" },
+        "relatedInstitutionId": { "type": "string", "format": "uuid" },
+        "relationshipType": { "type": "string", "enum": ["AFFILIATED_WITH", "OPERATING_AUTHORITY", "AWARDING_AUTHORITY"] },
+        "active": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
