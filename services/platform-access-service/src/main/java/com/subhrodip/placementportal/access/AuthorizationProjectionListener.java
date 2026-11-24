@@ -2,19 +2,23 @@ package com.subhrodip.placementportal.access;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.subhrodip.placementportal.errors.GovernedException;
+import com.subhrodip.placementportal.errors.ErrorCatalog;
 import io.micronaut.configuration.kafka.annotation.KafkaListener;
 import io.micronaut.configuration.kafka.annotation.OffsetReset;
 import io.micronaut.configuration.kafka.annotation.Topic;
+import jakarta.transaction.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 
 @KafkaListener(groupId = "platform-access-authorization", offsetReset = OffsetReset.EARLIEST)
-public final class AuthorizationProjectionListener {
+public class AuthorizationProjectionListener {
     private static final String CONSUMER = "platform-access-authorization";
 
     private final DataSource dataSource;
@@ -26,16 +30,19 @@ public final class AuthorizationProjectionListener {
     }
 
     @Topic("identity.membership.v1")
+    @Transactional
     public void membershipChanged(String payload) {
         project(payload, "membership");
     }
 
     @Topic("identity.role.v1")
+    @Transactional
     public void roleChanged(String payload) {
         project(payload, "role");
     }
 
     @Topic("identity.permission.v1")
+    @Transactional
     public void permissionChanged(String payload) {
         project(payload, "permission");
     }
@@ -55,22 +62,42 @@ public final class AuthorizationProjectionListener {
                     case "membership" -> applyMembership(connection, data);
                     case "role" -> applyRole(connection, data);
                     case "permission" -> applyPermission(connection, data);
-                    default -> throw new IllegalArgumentException("unsupported authorization projection");
+                    default -> throw new GovernedException(ErrorCatalog.EVENT_CORRUPT);
                 }
+                updateWatermark(connection, eventId, kind);
                 connection.commit();
             }
+        } catch (SQLException e) {
+            throw new GovernedException(ErrorCatalog.DATABASE_UNAVAILABLE, e);
+        } catch (GovernedException e) {
+            throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("authorization projection failed", e);
+            throw new GovernedException(ErrorCatalog.EVENT_CORRUPT, e);
         }
     }
 
     private static boolean claim(Connection connection, UUID eventId) throws Exception {
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into inbox_events(event_id, consumer, processed_at) values (?, ?, ?) on conflict do nothing")) {
+                "insert into inbox_events(event_id, consumer, processed_at, retry_status) values (?, ?, ?, 'PROCESSED') "
+                        + "on conflict (event_id, consumer) do nothing")) {
             statement.setObject(1, eventId);
             statement.setString(2, CONSUMER);
-            statement.setObject(3, Instant.now());
+            statement.setTimestamp(3, Timestamp.from(Instant.now()));
             return statement.executeUpdate() == 1;
+        }
+    }
+
+    private static void updateWatermark(Connection connection, UUID eventId, String stream) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                insert into authorization_projection_watermarks(consumer, stream, last_event_id, updated_at)
+                values (?, ?, ?, now())
+                on conflict (consumer, stream) do update set last_event_id = excluded.last_event_id,
+                    updated_at = excluded.updated_at
+                """)) {
+            statement.setString(1, CONSUMER);
+            statement.setString(2, stream);
+            statement.setObject(3, eventId);
+            statement.executeUpdate();
         }
     }
 

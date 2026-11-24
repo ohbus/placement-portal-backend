@@ -2,8 +2,8 @@ package com.subhrodip.placementportal.access;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.micronaut.http.HttpStatus;
 import io.micronaut.security.authentication.Authentication;
+import jakarta.transaction.Transactional;
 import jakarta.inject.Singleton;
 
 import javax.sql.DataSource;
@@ -14,15 +14,20 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 @Singleton
-public final class InstitutionService {
+public class InstitutionService {
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final String TOPOLOGY_EVENT_SCHEMA =
+            "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json";
     private final DataSource dataSource;
     private final ObjectMapper objectMapper;
     private final AuthorizationService authorizationService;
@@ -33,14 +38,18 @@ public final class InstitutionService {
         this.authorizationService = authorizationService;
     }
 
-    public InstitutionPage list(Authentication authentication, int requestedLimit, String cursor, String reason) {
-        int limit = Math.min(Math.max(requestedLimit, 1), 100);
+    @Transactional
+    public InstitutionPage list(Authentication authentication, int requestedLimit, String cursor, String reason,
+                                UUID correlationId, String traceparent) {
+        AccessReasonValidator.requireValid(reason);
+        int limit = validateLimit(requestedLimit);
         AuthorizationService.Principal principal = authorizationService.principal(authentication);
         if (!principal.superAdmin()) {
-            throw new AuthorizationService.AccessDeniedException("institution scope is required");
+            throw new AuthorizationService.AccessDeniedException(PlatformError.TOPOLOGY_SCOPE_DENIED);
         }
-        if (!principal.mfaRecent() || reason == null || reason.isBlank()) {
-            throw new AuthorizationService.AccessDeniedException("global institution access requires recent MFA and reason");
+        if (!principal.mfaRecent()) {
+            throw new AuthorizationService.AccessDeniedException(
+                    PlatformError.MFA_REQUIRED);
         }
 
         UUID after = parseCursor(cursor);
@@ -61,44 +70,60 @@ public final class InstitutionService {
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("institution query failed", e);
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
         }
         boolean hasNext = items.size() > limit;
         if (hasNext) {
             items = new ArrayList<>(items.subList(0, limit));
         }
         String nextCursor = hasNext ? items.get(items.size() - 1).institutionId().toString() : null;
-        return new InstitutionPage(items, limit, nextCursor, hasNext);
+        InstitutionPage page = new InstitutionPage(items, limit, nextCursor, hasNext);
+        try (Connection connection = dataSource.getConnection()) {
+            insertAudit(connection, authentication, null, "topology.institution.list", "SUCCESS", reason,
+                    correlationId, traceparent);
+        } catch (SQLException e) {
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
+        }
+        return page;
     }
 
+    @Transactional
     public CreateResult create(Authentication authentication, InstitutionCommand command, String idempotencyKey,
                                UUID correlationId, UUID causationId, String traceparent) {
         if (command == null) {
-            throw new InvalidRequestException("request body is required");
+            throw new InvalidRequestException(PlatformError.INVALID_REQUEST);
         }
         validate(command);
         authorizationService.requireGlobalMutation(authentication, command.reason());
-        String intentHash = sha256(command.name() + "|" + command.type() + "|" + command.awardingInstitutionId());
+        requireIdempotencyKey(idempotencyKey);
+        String normalizedName = command.name().trim();
+        String normalizedType = command.type().trim().toUpperCase(Locale.ROOT);
+        String normalizedAwardingInstitution = command.awardingInstitutionId() == null
+                ? null : command.awardingInstitutionId().toString();
+        String normalizedReason = command.reason().trim();
+        String normalizedMfaAssurance = command.mfaAssurance().trim();
+        String intentHash = fingerprint(normalizedName, normalizedType, normalizedAwardingInstitution,
+                normalizedReason, normalizedMfaAssurance);
         UUID institutionId = UUID.randomUUID();
-        Institution institution = new Institution(institutionId, command.name().trim(), command.type(),
+        Institution institution = new Institution(institutionId, normalizedName, normalizedType,
                 command.awardingInstitutionId(), true);
         String resultJson;
         try {
             resultJson = objectMapper.writeValueAsString(institution);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("institution response serialization failed", e);
+            throw new PlatformException(PlatformError.UNEXPECTED_INTERNAL_ERROR, e);
         }
 
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                IdempotencyResult prior = findIdempotency(connection, idempotencyKey, intentHash);
+                IdempotencyResult prior = claimIdempotency(connection, idempotencyKey, intentHash, resultJson);
                 if (prior != null) {
                     connection.commit();
                     try {
                         return new CreateResult(objectMapper.readValue(prior.resultJson(), Institution.class), true);
                     } catch (JsonProcessingException e) {
-                        throw new IllegalStateException("stored idempotency result is invalid", e);
+                        throw new PlatformException(PlatformError.UNEXPECTED_INTERNAL_ERROR, e);
                     }
                 }
 
@@ -106,10 +131,10 @@ public final class InstitutionService {
                 insertInstitution(connection, institution);
                 String eventId = UUID.randomUUID().toString();
                 String event = eventPayload(eventId, institution, authentication, correlationId, causationId, traceparent);
-                insertOutbox(connection, eventId, "topology.institution.v1", institutionId.toString(), event);
+                insertOutbox(connection, eventId, "topology.institution.v1", institutionId.toString(), event,
+                        correlationId, traceparent);
                 insertAudit(connection, authentication, institution.institutionId(), "topology.institution.create", "SUCCESS",
                         command.reason(), correlationId, traceparent);
-                insertIdempotency(connection, idempotencyKey, intentHash, resultJson);
                 connection.commit();
                 return new CreateResult(institution, false);
             } catch (RuntimeException | SQLException e) {
@@ -117,19 +142,19 @@ public final class InstitutionService {
                 throw e;
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("institution mutation failed", e);
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
         }
     }
 
     private void validate(InstitutionCommand command) {
         if (command == null || command.name() == null || command.name().isBlank() || command.name().length() > 200) {
-            throw new InvalidRequestException("name is required and must be at most 200 characters");
+            throw new InvalidRequestException(PlatformError.INVALID_REQUEST);
         }
         if (command.type() == null || !List.of("UNIVERSITY", "COLLEGE", "CAMPUS").contains(command.type())) {
-            throw new InvalidRequestException("type must be UNIVERSITY, COLLEGE, or CAMPUS");
+            throw new InvalidRequestException(PlatformError.INVALID_REQUEST);
         }
         if (!"MFA_RECENT".equals(command.mfaAssurance())) {
-            throw new InvalidRequestException("mfaAssurance must be MFA_RECENT");
+            throw new InvalidRequestException(PlatformError.MFA_REQUIRED);
         }
     }
 
@@ -138,20 +163,20 @@ public final class InstitutionService {
             return;
         }
         if (institutionId.equals(command.awardingInstitutionId())) {
-            throw new InvalidRequestException("institution cannot award itself");
+            throw new InvalidRequestException(PlatformError.TOPOLOGY_RELATIONSHIP_INVALID);
         }
         try (PreparedStatement statement = connection.prepareStatement(
                 "select type, active from institutions where institution_id = ?")) {
             statement.setObject(1, command.awardingInstitutionId());
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
-                    throw new InvalidRequestException("awarding institution does not exist");
+                    throw new InvalidRequestException(PlatformError.INSTITUTION_NOT_FOUND);
                 }
                 if (!resultSet.getBoolean("active")) {
-                    throw new InvalidRequestException("awarding institution is inactive");
+                    throw new InvalidRequestException(PlatformError.INSTITUTION_INACTIVE);
                 }
                 if (!"UNIVERSITY".equals(resultSet.getString("type"))) {
-                    throw new InvalidRequestException("awarding institution must be a university");
+                    throw new InvalidRequestException(PlatformError.TOPOLOGY_RELATIONSHIP_INVALID);
                 }
             }
         }
@@ -165,54 +190,69 @@ public final class InstitutionService {
             statement.setString(3, institution.type());
             statement.setObject(4, institution.awardingInstitutionId());
             statement.setBoolean(5, institution.active());
-            statement.setObject(6, Instant.now());
-            statement.setObject(7, Instant.now());
+            Timestamp now = Timestamp.from(Instant.now());
+            statement.setTimestamp(6, now);
+            statement.setTimestamp(7, now);
             statement.executeUpdate();
         }
     }
 
-    private static void insertOutbox(Connection connection, String eventId, String topic, String key, String payload) throws SQLException {
+    private static void insertOutbox(Connection connection, String eventId, String topic, String key, String payload,
+                                     UUID correlationId, String traceparent) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into outbox_events(event_id, topic, event_key, payload, attempts, available_at) values (?, ?, ?, cast(? as jsonb), 0, now())")) {
+                """
+                insert into outbox_events(event_id, topic, event_key, payload, attempts, available_at, correlation_id,
+                    traceparent, retryable, max_attempts, retry_status)
+                values (?, ?, ?, cast(? as jsonb), 0, now(), ?, ?, true, 5, 'PENDING')
+                """)) {
             statement.setObject(1, UUID.fromString(eventId));
             statement.setString(2, topic);
             statement.setString(3, key);
             statement.setString(4, payload);
+            statement.setObject(5, correlationId);
+            statement.setString(6, traceparent);
             statement.executeUpdate();
         }
     }
 
-    private static void insertIdempotency(Connection connection, String key, String intentHash, String resultJson) throws SQLException {
+    private static IdempotencyResult claimIdempotency(Connection connection, String key, String intentHash,
+                                                      String resultJson) throws SQLException {
+        if (key == null || key.length() < 8 || key.length() > 128) {
+            throw new InvalidRequestException(PlatformError.IDEMPOTENCY_KEY_INVALID);
+        }
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into idempotency_records(idempotency_key, intent_hash, result_json, created_at) values (?, ?, cast(? as jsonb), now())")) {
+                "insert into idempotency_records(idempotency_key, intent_hash, result_json, created_at) "
+                        + "values (?, ?, cast(? as jsonb), now()) on conflict (idempotency_key) do nothing")) {
             statement.setString(1, key);
             statement.setString(2, intentHash);
             statement.setString(3, resultJson);
-            statement.executeUpdate();
-        }
-    }
-
-    private static IdempotencyResult findIdempotency(Connection connection, String key, String intentHash) throws SQLException {
-        if (key == null || key.length() < 8 || key.length() > 128) {
-            throw new InvalidRequestException("Idempotency-Key must be between 8 and 128 characters");
+            if (statement.executeUpdate() == 1) {
+                return null;
+            }
         }
         try (PreparedStatement statement = connection.prepareStatement(
                 "select intent_hash, result_json::text from idempotency_records where idempotency_key = ?")) {
             statement.setString(1, key);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
-                    return null;
+                    throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE);
                 }
                 if (!intentHash.equals(resultSet.getString("intent_hash"))) {
-                    throw new ConflictException("Idempotency-Key was reused with different intent");
+                    throw new ConflictException(PlatformError.IDEMPOTENCY_CONFLICT);
                 }
                 return new IdempotencyResult(resultSet.getString("result_json"));
             }
         }
     }
 
-    private String eventPayload(String eventId, Institution institution, Authentication authentication,
-                                UUID correlationId, UUID causationId, String traceparent) {
+    private static void requireIdempotencyKey(String key) {
+        if (key == null || key.length() < 8 || key.length() > 128) {
+            throw new InvalidRequestException(PlatformError.IDEMPOTENCY_KEY_INVALID);
+        }
+    }
+
+    String eventPayload(String eventId, Institution institution, Authentication authentication,
+                        UUID correlationId, UUID causationId, String traceparent) {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("specversion", "1.0");
         event.put("id", eventId);
@@ -227,43 +267,50 @@ public final class InstitutionService {
         event.put("correlationId", correlationId.toString());
         event.put("causationId", causationId.toString());
         event.put("datacontenttype", "application/json");
+        event.put("dataschema", TOPOLOGY_EVENT_SCHEMA);
         if (traceparent != null) {
             event.put("traceparent", traceparent);
         }
-        event.put("data", Map.of(
-                "institutionId", institution.institutionId().toString(),
-                "name", institution.name(),
-                "type", institution.type(),
-                "active", institution.active()));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("institutionId", institution.institutionId().toString());
+        data.put("name", institution.name());
+        data.put("type", institution.type());
+        data.put("awardingInstitutionId", institution.awardingInstitutionId() == null
+                ? null : institution.awardingInstitutionId().toString());
+        data.put("active", institution.active());
+        event.put("data", data);
         try {
             return objectMapper.writeValueAsString(event);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("topology event serialization failed", e);
+            throw new PlatformException(PlatformError.UNEXPECTED_INTERNAL_ERROR, e);
         }
     }
 
+    @Transactional
     public void recordDenied(Authentication authentication, String action, String reason, UUID correlationId,
                              String traceparent) {
         AuthorizationService.Principal principal = authorizationService.principal(authentication);
         try (Connection connection = dataSource.getConnection()) {
             insertAudit(connection, authentication, null, action, "DENIED", reason, correlationId, traceparent);
         } catch (SQLException e) {
-            throw new IllegalStateException("denial audit failed", e);
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
         }
     }
 
     private static void insertAudit(Connection connection, Authentication authentication, UUID targetId, String action,
                                     String outcome, String reason, UUID correlationId, String traceparent) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into audit_records(audit_id, actor_id, action, target_id, outcome, reason, correlation_id, traceparent, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, now())")) {
+                "insert into audit_records(audit_id, actor_id, actor_issuer, actor_subject, action, target_id, outcome, reason, correlation_id, traceparent, created_at, scope_type) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), 'GLOBAL_PROVIDER')")) {
             statement.setObject(1, UUID.randomUUID());
             statement.setString(2, authentication.getName());
-            statement.setString(3, action);
-            statement.setObject(4, targetId);
-            statement.setString(5, outcome);
-            statement.setString(6, reason);
-            statement.setObject(7, correlationId);
-            statement.setString(8, traceparent);
+            statement.setString(3, authentication.getAttributes().get("iss").toString());
+            statement.setString(4, authentication.getName());
+            statement.setString(5, action);
+            statement.setObject(6, targetId);
+            statement.setString(7, outcome);
+            statement.setString(8, reason);
+            statement.setObject(9, correlationId);
+            statement.setString(10, traceparent);
             statement.executeUpdate();
         }
     }
@@ -284,8 +331,15 @@ public final class InstitutionService {
         try {
             return UUID.fromString(cursor);
         } catch (IllegalArgumentException e) {
-            throw new InvalidRequestException("cursor must be a UUID");
+            throw new InvalidRequestException(PlatformError.INVALID_CURSOR);
         }
+    }
+
+    static int validateLimit(int requestedLimit) {
+        if (requestedLimit < 1 || requestedLimit > MAX_PAGE_SIZE) {
+            throw new InvalidRequestException(PlatformError.INVALID_REQUEST);
+        }
+        return requestedLimit;
     }
 
     private static String sha256(String value) {
@@ -297,8 +351,21 @@ public final class InstitutionService {
             }
             return result.toString();
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
+            throw new PlatformException(PlatformError.UNEXPECTED_INTERNAL_ERROR, e);
         }
+    }
+
+    private static String fingerprint(Object... values) {
+        StringBuilder canonical = new StringBuilder();
+        for (Object value : values) {
+            String text = value == null ? null : value.toString();
+            if (text == null) {
+                canonical.append("-1:");
+            } else {
+                canonical.append(text.length()).append(':').append(text);
+            }
+        }
+        return sha256(canonical.toString());
     }
 
     public record CreateResult(Institution institution, boolean duplicate) {
@@ -307,19 +374,19 @@ public final class InstitutionService {
     private record IdempotencyResult(String resultJson) {
     }
 
-    public static final class InvalidRequestException extends RuntimeException {
+    public static final class InvalidRequestException extends PlatformException {
         private static final long serialVersionUID = 1L;
 
-        public InvalidRequestException(String message) {
-            super(message);
+        public InvalidRequestException(PlatformError error) {
+            super(error);
         }
     }
 
-    public static final class ConflictException extends RuntimeException {
+    public static final class ConflictException extends PlatformException {
         private static final long serialVersionUID = 1L;
 
-        public ConflictException(String message) {
-            super(message);
+        public ConflictException(PlatformError error) {
+            super(error);
         }
     }
 }
