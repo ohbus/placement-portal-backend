@@ -3,19 +3,24 @@ package com.subhrodip.placementportal.gateway;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.http.filter.ServerFilterChain;
 import org.junit.jupiter.api.Test;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 
+import java.time.Clock;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GatewayTrustBoundaryTest {
     @Test
@@ -31,6 +36,99 @@ class GatewayTrustBoundaryTest {
     }
 
     @Test
+    void rejectsZeroTraceAndSpanIdsBeforeCallingTheRoute() {
+        CorrelationFilter filter = new CorrelationFilter();
+        HttpRequest<?> request = HttpRequest.GET("/api/v1/health")
+                .header("traceparent", "00-00000000000000000000000000000001-0000000000000000-01");
+
+        MutableHttpResponse<?> response = first(filter.doFilter(request, neverCalled()));
+
+        assertEquals(400, response.getStatus().getCode());
+    }
+
+    @Test
+    void rejectsZeroTraceIdBeforeCallingTheRoute() {
+        CorrelationFilter filter = new CorrelationFilter();
+        HttpRequest<?> request = HttpRequest.GET("/api/v1/health")
+                .header("traceparent", "00-00000000000000000000000000000000-0000000000000001-01");
+
+        MutableHttpResponse<?> response = first(filter.doFilter(request, neverCalled()));
+
+        assertEquals(400, response.getStatus().getCode());
+    }
+
+    @Test
+    void rejectsForbiddenTraceparentVersionBeforeCallingTheRoute() {
+        CorrelationFilter filter = new CorrelationFilter();
+        HttpRequest<?> request = HttpRequest.GET("/api/v1/health")
+                .header("traceparent", "ff-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
+
+        MutableHttpResponse<?> response = first(filter.doFilter(request, neverCalled()));
+
+        assertEquals(400, response.getStatus().getCode());
+    }
+
+    @Test
+    void rejectsNonCanonicalCorrelationIdsBeforeCallingTheRoute() {
+        CorrelationFilter filter = new CorrelationFilter();
+        HttpRequest<?> request = HttpRequest.GET("/api/v1/health")
+                .header("X-Correlation-Id", "{00000000-0000-0000-0000-000000000001}");
+
+        MutableHttpResponse<?> response = first(filter.doFilter(request, neverCalled()));
+
+        assertEquals(400, response.getStatus().getCode());
+    }
+
+    @Test
+    void mapsMalformedDownstreamProblemToGovernedDependencyError() {
+        ProblemDownstreamExceptionHandler handler = new ProblemDownstreamExceptionHandler();
+        HttpClientResponseException exception = new HttpClientResponseException(
+                "downstream", HttpResponse.badRequest()
+                        .contentType("application/problem+json")
+                        .body("{\"errorName\":\"ACCESS_DENIED\",\"detail\":\"leak\"}"));
+
+        MutableHttpResponse<?> response = handler.handle(
+                HttpRequest.GET("/api/v1/health").header("X-Correlation-Id", "00000000-0000-0000-0000-000000000001"),
+                exception);
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody().orElseThrow().toString().contains("DEPENDENCY_UNAVAILABLE"));
+    }
+
+    @Test
+    void forwardsOnlyACompleteCatalogBackedProblem() {
+        String problem = "{" +
+                "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
+                "\"title\":\"Access denied\",\"status\":403," +
+                "\"detail\":\"You do not have permission to perform this operation.\"," +
+                "\"instance\":\"/api/v1/topology\",\"code\":\"AUTHORIZATION_ERROR\"," +
+                "\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\"," +
+                "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"}";
+        ProblemDownstreamExceptionHandler handler = new ProblemDownstreamExceptionHandler();
+        HttpClientResponseException exception = new HttpClientResponseException(
+                "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
+                        .contentType("application/problem+json").body(problem));
+
+        MutableHttpResponse<?> response = handler.handle(HttpRequest.GET("/api/v1/health"), exception);
+
+        assertEquals(403, response.getStatus().getCode());
+        assertEquals(problem, response.getBody(String.class).orElseThrow());
+    }
+
+    @Test
+    void unexpectedFailuresReturnOnlyTheGovernedProblem() {
+        MutableHttpResponse<?> response = new ProblemUnexpectedExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health"),
+                new IllegalStateException("password=synthetic-secret"));
+
+        String body = response.getBody(String.class).orElseThrow();
+        assertEquals(500, response.getStatus().getCode());
+        assertTrue(body.contains("UNEXPECTED_INTERNAL_ERROR"));
+        assertFalse(body.contains("synthetic-secret"));
+    }
+
+    @Test
     void rejectsUnsupportedApiVersionWithoutCallingBusinessRoutes() {
         ApiVersionFilter filter = new ApiVersionFilter();
         MutableHttpResponse<?> response = first(filter.doFilter(HttpRequest.GET("/api/v2/health"), neverCalled()));
@@ -40,7 +138,7 @@ class GatewayTrustBoundaryTest {
 
     @Test
     void rateLimitsAKeyAfterTheConfiguredWindowBudget() {
-        RateLimitFilter filter = new RateLimitFilter(java.time.Clock.systemUTC());
+        RateLimitFilter filter = new RateLimitFilter(Clock.systemUTC());
         HttpRequest<?> request = HttpRequest.GET("/api/v1/topology/institutions")
                 .header("Authorization", "Bearer synthetic");
         ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
@@ -48,7 +146,20 @@ class GatewayTrustBoundaryTest {
         for (int i = 0; i < 120; i++) {
             assertEquals(200, first(filter.doFilter(request, chain)).getStatus().getCode());
         }
-        assertEquals(429, first(filter.doFilter(request, chain)).getStatus().getCode());
+        MutableHttpResponse<?> limited = first(filter.doFilter(request, chain));
+        assertEquals(429, limited.getStatus().getCode());
+        assertNotNull(limited.getHeaders().get("Retry-After"));
+    }
+
+    @Test
+    void excludesHealthFromRateLimiting() {
+        RateLimitFilter filter = new RateLimitFilter(Clock.systemUTC());
+        HttpRequest<?> request = HttpRequest.GET("/api/v1/health");
+        ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
+
+        for (int i = 0; i < 121; i++) {
+            assertEquals(200, first(filter.doFilter(request, chain)).getStatus().getCode());
+        }
     }
 
     private static ServerFilterChain neverCalled() {

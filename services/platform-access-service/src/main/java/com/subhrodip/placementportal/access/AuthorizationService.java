@@ -1,6 +1,7 @@
 package com.subhrodip.placementportal.access;
 
 import io.micronaut.security.authentication.Authentication;
+import jakarta.transaction.Transactional;
 import jakarta.inject.Singleton;
 
 import javax.sql.DataSource;
@@ -8,10 +9,20 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Singleton
-public final class AuthorizationService {
+public class AuthorizationService {
+    private static final String PROJECTION_CONSUMER = "platform-access-authorization";
+    private static final List<String> REQUIRED_PROJECTION_STREAMS = List.of("membership", "role", "permission");
+    private static final Duration MAX_PROJECTION_AGE = Duration.ofMinutes(5);
+
     private final DataSource dataSource;
 
     public AuthorizationService(DataSource dataSource) {
@@ -19,39 +30,93 @@ public final class AuthorizationService {
     }
 
     public Principal principal(Authentication authentication) {
-        String issuer = stringAttribute(authentication, "iss", "unknown");
+        String issuer = stringAttribute(authentication, "iss", "");
         String subject = authentication.getName();
-        boolean superAdmin = authentication.getRoles().stream().anyMatch("platform-super-admin"::equals);
-        String mfa = stringAttribute(authentication, "mfa_assurance", stringAttribute(authentication, "acr", ""));
+        if (issuer.isBlank() || subject == null || subject.isBlank()) {
+            throw new AccessDeniedException(PlatformError.INVALID_TOKEN);
+        }
+        boolean superAdmin = hasPlatformSuperAdminRole(authentication);
+        String mfa = stringAttribute(authentication, "mfa_assurance", "");
         Principal principal = new Principal(issuer, subject, superAdmin,
-                "MFA_RECENT".equals(mfa) || "mfa".equalsIgnoreCase(mfa) || "2".equals(mfa));
+                "MFA_RECENT".equals(mfa));
         ensurePrincipal(principal);
         return principal;
     }
 
     public void requireGlobalMutation(Authentication authentication, String reason) {
+        AccessReasonValidator.requireValid(reason);
         Principal principal = principal(authentication);
-        if (!principal.superAdmin() || !principal.mfaRecent() || reason == null || reason.isBlank()) {
-            throw new AccessDeniedException("global administration requires platform super-admin MFA and reason");
+        requireGlobal(principal);
+    }
+
+    public void requireGlobalRead(Authentication authentication, String reason) {
+        AccessReasonValidator.requireValid(reason);
+        Principal principal = principal(authentication);
+        requireGlobal(principal);
+    }
+
+    private static void requireGlobal(Principal principal) {
+        if (!principal.superAdmin()) {
+            throw new AccessDeniedException(PlatformError.AUTHORIZATION_DENIED);
+        }
+        if (!principal.mfaRecent()) {
+            throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
         }
     }
 
+    @Transactional
     public void requireInstitutionRead(Authentication authentication, UUID institutionId, String reason) {
+        AccessReasonValidator.requireValid(reason);
         Principal principal = principal(authentication);
         if (principal.superAdmin()) {
-            if (!principal.mfaRecent() || reason == null || reason.isBlank()) {
-                throw new AccessDeniedException("global institution access requires recent MFA and reason");
+            if (!principal.mfaRecent()) {
+                throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
             }
             return;
         }
         if (!hasMembership(principal, institutionId, "topology.read")) {
-            throw new AccessDeniedException("institution scope denied");
+            throw new AccessDeniedException(PlatformError.RESOURCE_HIDDEN);
         }
     }
 
+    @Transactional
+    public void requireInstitutionMutation(Authentication authentication, UUID institutionId, String reason) {
+        AccessReasonValidator.requireValid(reason);
+        Principal principal = principal(authentication);
+        if (principal.superAdmin()) {
+            if (!principal.mfaRecent()) {
+                throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
+            }
+            return;
+        }
+        if (!hasMembership(principal, institutionId, "topology.mutate")) {
+            throw new AccessDeniedException(PlatformError.AUTHORIZATION_DENIED);
+        }
+    }
+
+    @Transactional
+    public void requireRelationshipMutation(Authentication authentication, UUID sourceInstitutionId,
+                                            UUID targetInstitutionId, String reason) {
+        AccessReasonValidator.requireValid(reason);
+        Principal principal = principal(authentication);
+        if (principal.superAdmin()) {
+            if (!principal.mfaRecent()) {
+                throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
+            }
+            return;
+        }
+        if (!hasMembership(principal, sourceInstitutionId, "topology.mutate")
+                || !hasMembership(principal, targetInstitutionId, "topology.mutate")) {
+            throw new AccessDeniedException(PlatformError.AUTHORIZATION_DENIED);
+        }
+    }
+
+    @Transactional
     public boolean hasInstitutionMembership(Authentication authentication, UUID institutionId) {
         Principal principal = principal(authentication);
-        return principal.superAdmin() && principal.mfaRecent() || hasMembership(principal, institutionId, "topology.read");
+        return principal.superAdmin()
+                ? principal.mfaRecent()
+                : hasMembership(principal, institutionId, "topology.read");
     }
 
     private boolean hasMembership(Principal principal, UUID institutionId, String capability) {
@@ -66,6 +131,9 @@ public final class AuthorizationService {
                 limit 1
                 """;
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            if (!projectionIsFresh(connection)) {
+                return false;
+            }
             statement.setString(1, principal.issuer());
             statement.setString(2, principal.subject());
             statement.setObject(3, institutionId);
@@ -74,7 +142,22 @@ public final class AuthorizationService {
                 return resultSet.next();
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("authorization lookup failed", e);
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
+        }
+    }
+
+    private boolean projectionIsFresh(Connection connection) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select count(*) from authorization_projection_watermarks "
+                        + "where consumer = ? and stream in (?, ?, ?) and updated_at >= ?")) {
+            statement.setString(1, PROJECTION_CONSUMER);
+            for (int index = 0; index < REQUIRED_PROJECTION_STREAMS.size(); index++) {
+                statement.setString(index + 2, REQUIRED_PROJECTION_STREAMS.get(index));
+            }
+            statement.setTimestamp(5, Timestamp.from(Instant.now().minus(MAX_PROJECTION_AGE)));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() && resultSet.getInt(1) == REQUIRED_PROJECTION_STREAMS.size();
+            }
         }
     }
 
@@ -86,7 +169,7 @@ public final class AuthorizationService {
             statement.setString(3, principal.subject());
             statement.executeUpdate();
         } catch (SQLException e) {
-            throw new IllegalStateException("principal mapping failed", e);
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
         }
     }
 
@@ -95,14 +178,29 @@ public final class AuthorizationService {
         return value == null ? fallback : value.toString();
     }
 
+    private static boolean hasPlatformSuperAdminRole(Authentication authentication) {
+        if (authentication.getRoles().stream().anyMatch("platform-super-admin"::equals)) {
+            return true;
+        }
+        Object realmAccess = authentication.getAttributes().get("realm_access");
+        if (!(realmAccess instanceof Map<?, ?> claims)) {
+            return false;
+        }
+        Object roles = claims.get("roles");
+        if (!(roles instanceof Collection<?> values)) {
+            return false;
+        }
+        return values.stream().anyMatch("platform-super-admin"::equals);
+    }
+
     public record Principal(String issuer, String subject, boolean superAdmin, boolean mfaRecent) {
     }
 
-    public static final class AccessDeniedException extends RuntimeException {
+    public static final class AccessDeniedException extends PlatformException {
         private static final long serialVersionUID = 1L;
 
-        public AccessDeniedException(String message) {
-            super(message);
+        public AccessDeniedException(PlatformError error) {
+            super(error);
         }
     }
 }

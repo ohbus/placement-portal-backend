@@ -5,6 +5,7 @@ pluginManagement {
 rootProject.name = "placement-portal-backend"
 
 include(
+    ":libs:errors",
     ":services:platform-runtime",
     ":services:gateway-service",
     ":services:platform-access-service",

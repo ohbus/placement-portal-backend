@@ -1,6 +1,6 @@
 micronaut:
   application: { name: platform-access-service }
-  server: { port: ${PORT:8081} }
+  server: { port: ${MICRONAUT_SERVER_PORT:8081} }
   security:
     enabled: true
     authentication: bearer
@@ -10,32 +10,34 @@ micronaut:
     token:
       jwt:
         claims-validators:
-          issuer: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/placement-portal-local}
+          issuer: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER}
+          audience: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE}
+          not-before: true
         signatures:
           jwks:
             keycloak:
-              url: ${KEYCLOAK_JWKS_URL:http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs}
+              url: ${MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL}
 datasources:
   default:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/platform_access}
-    username: ${DB_USERNAME:platform_access}
-    password: ${DB_PASSWORD:example-only-change-me}
+    url: ${DATASOURCES_DEFAULT_URL}
+    username: ${DATASOURCES_DEFAULT_USERNAME}
+    password: ${DATASOURCES_DEFAULT_PASSWORD}
     driverClassName: org.postgresql.Driver
 flyway:
   datasources:
     default:
-      enabled: ${FLYWAY_ENABLED:true}
+      enabled: true
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
   institution-scope-required: true
   outbox:
     poll-interval: ${OUTBOX_POLL_INTERVAL:1s}
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
   telemetry:
     metrics-enabled: ${METRICS_ENABLED:true}
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
     json-logging: ${JSON_LOGGING:true}
 kafka:
   bootstrap:
-    servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    servers: ${KAFKA_BOOTSTRAP_SERVERS}

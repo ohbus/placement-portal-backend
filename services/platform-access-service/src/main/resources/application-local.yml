@@ -1,0 +1,22 @@
+micronaut:
+  security:
+    token:
+      jwt:
+        claims-validators:
+          issuer: http://localhost:8180/realms/placement-portal-local
+          audience: placement-portal-api
+        signatures:
+          jwks:
+            keycloak:
+              url: http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs
+datasources:
+  default:
+    url: jdbc:postgresql://localhost:5432/platform_access
+    username: platform_access
+    password: example-only-change-me
+placementportal:
+  kafka:
+    bootstrap-servers: localhost:9092
+kafka:
+  bootstrap:
+    servers: localhost:9092

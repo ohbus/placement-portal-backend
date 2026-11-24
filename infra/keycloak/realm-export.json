@@ -3,6 +3,7 @@
   "enabled": true,
   "displayName": "Placement Portal Local",
   "registrationAllowed": false,
+  "verifyEmail": false,
   "sslRequired": "none",
   "roles": { "realm": [
     { "name": "platform-super-admin", "description": "Synthetic local provider administrator" },
@@ -33,6 +34,17 @@
             "id.token.claim": "false",
             "userinfo.token.claim": "false"
           }
+        },
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "placement-portal-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
         }
       ]
     }
@@ -41,7 +53,11 @@
     {
       "username": "provider-admin",
       "enabled": true,
-      "emailVerified": false,
+      "email": "provider-admin@example.invalid",
+      "firstName": "Synthetic",
+      "lastName": "Provider",
+      "emailVerified": true,
+      "requiredActions": [],
       "attributes": { "mfa_assurance": ["MFA_RECENT"] },
       "credentials": [{ "type": "password", "value": "example-only-change-me", "temporary": false }],
       "realmRoles": ["platform-super-admin"]

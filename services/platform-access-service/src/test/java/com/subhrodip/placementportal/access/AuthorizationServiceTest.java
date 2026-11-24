@@ -4,12 +4,17 @@ import io.micronaut.security.authentication.Authentication;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthorizationServiceTest {
@@ -45,14 +50,89 @@ class AuthorizationServiceTest {
         assertFalse(service.principal(authentication).mfaRecent());
     }
 
+    @Test
+    void mapsKeycloakRealmAccessSuperAdminRoleWithoutUsingOtherClaims() {
+        AuthorizationService service = new AuthorizationService(noopDataSource());
+        Authentication authentication = Authentication.build(
+                "subject-123", List.of(), Map.of(
+                        "iss", "https://issuer.example/realms/hei",
+                        "email", "ordinary-user@example.test",
+                        "realm_access", Map.of("roles", List.of("platform-super-admin")),
+                        "mfa_assurance", "MFA_RECENT"));
+
+        AuthorizationService.Principal principal = service.principal(authentication);
+
+        assertTrue(principal.superAdmin());
+        assertTrue(principal.mfaRecent());
+
+        Authentication unrelatedRole = Authentication.build(
+                "subject-456", List.of(), Map.of(
+                        "iss", "https://issuer.example/realms/hei",
+                        "realm_access", Map.of("roles", List.of("platform-admin")),
+                        "mfa_assurance", "MFA_RECENT"));
+        assertFalse(service.principal(unrelatedRole).superAdmin());
+    }
+
+    @Test
+    void requiresExplicitRecentMfaAssuranceForProviderAdministration() {
+        AuthorizationService service = new AuthorizationService(noopDataSource());
+        Authentication authentication = Authentication.build(
+                "subject-123", List.of("platform-super-admin"),
+                Map.of("iss", "https://issuer.example", "acr", "2"));
+
+        assertThrows(AuthorizationService.AccessDeniedException.class,
+                () -> service.requireGlobalMutation(authentication, "support investigation"));
+        assertFalse(service.principal(authentication).mfaRecent());
+    }
+
+    @Test
+    void doesNotUseInstitutionMembershipWhenSuperAdminMfaIsStale() {
+        AuthorizationService service = new AuthorizationService(noopDataSource());
+        Authentication authentication = Authentication.build(
+                "subject-123", List.of("platform-super-admin"),
+                Map.of("iss", "https://issuer.example"));
+
+        assertFalse(service.hasInstitutionMembership(authentication, UUID.randomUUID()));
+    }
+
+    @Test
+    void superAdminWithoutRecentMfaCannotFallBackToInstitutionMembership() {
+        AuthorizationService service = new AuthorizationService(noopDataSource());
+        Authentication authentication = Authentication.build(
+                "subject-123", List.of("platform-super-admin"),
+                Map.of("iss", "https://issuer.example", "mfa_assurance", "MFA_REQUIRED"));
+
+        assertFalse(service.hasInstitutionMembership(authentication, UUID.randomUUID()));
+    }
+
+    @Test
+    void rejectsMissingIssuerInsteadOfCreatingAnUnscopedPrincipal() {
+        AuthorizationService service = new AuthorizationService(noopDataSource());
+        Authentication authentication = Authentication.build("subject-123", List.of(), Map.of());
+
+        assertThrows(AuthorizationService.AccessDeniedException.class, () -> service.principal(authentication));
+    }
+
+    @Test
+    void rejectsOverlongReasonBeforeAuthenticationLookup() {
+        AuthorizationService service = new AuthorizationService(noopDataSource());
+        Authentication authentication = Authentication.build("subject-123", List.of(), Map.of());
+
+        AuthorizationService.AccessDeniedException exception = assertThrows(
+                AuthorizationService.AccessDeniedException.class,
+                () -> service.requireGlobalMutation(authentication, "x".repeat(501)));
+
+        assertEquals(PlatformError.INVALID_REQUEST, exception.error());
+    }
+
     private static DataSource noopDataSource() {
         Object statement = Proxy.newProxyInstance(
                 AuthorizationServiceTest.class.getClassLoader(),
-                new Class<?>[]{java.sql.PreparedStatement.class},
+                new Class<?>[]{PreparedStatement.class},
                 (proxy, method, args) -> method.getName().equals("executeUpdate") ? 1 : defaultValue(method.getReturnType()));
         Object connection = Proxy.newProxyInstance(
                 AuthorizationServiceTest.class.getClassLoader(),
-                new Class<?>[]{java.sql.Connection.class},
+                new Class<?>[]{Connection.class},
                 (proxy, method, args) -> method.getName().equals("prepareStatement") ? statement : defaultValue(method.getReturnType()));
         return (DataSource) Proxy.newProxyInstance(
                 AuthorizationServiceTest.class.getClassLoader(),

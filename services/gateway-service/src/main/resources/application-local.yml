@@ -1,0 +1,14 @@
+micronaut:
+  security:
+    token:
+      jwt:
+        claims-validators:
+          issuer: http://localhost:8180/realms/placement-portal-local
+          audience: placement-portal-api
+        signatures:
+          jwks:
+            keycloak:
+              url: http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs
+placementportal:
+  routing:
+    platform-access: http://localhost:8081
