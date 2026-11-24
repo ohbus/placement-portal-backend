@@ -3,6 +3,15 @@ events:
   - type: topology.institution.created
     owner: platform-access-service
     topic: topology.institution.v1
+  - type: topology.campus.created
+    owner: platform-access-service
+    topic: topology.campus.v1
+  - type: topology.department.created
+    owner: platform-access-service
+    topic: topology.department.v1
+  - type: topology.relationship.created
+    owner: platform-access-service
+    topic: topology.relationship.v1
   - type: identity.membership.changed
     owner: platform-access-service
     topic: identity.membership.v1

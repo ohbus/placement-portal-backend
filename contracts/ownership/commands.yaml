@@ -8,51 +8,99 @@ commands:
     owner: platform-access-service
     path: /api/v1/topology/institutions
     method: POST
+  - id: topology.create-campus
+    owner: platform-access-service
+    path: /api/v1/topology/campuses
+    method: POST
+  - id: topology.create-department
+    owner: platform-access-service
+    path: /api/v1/topology/departments
+    method: POST
+  - id: topology.create-relationship
+    owner: platform-access-service
+    path: /api/v1/topology/relationships
+    method: POST
   - id: admissions.submit-application
     owner: admissions-student-service
     path: /api/v1/applications
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: admissions.enrol
     owner: admissions-student-service
     path: /api/v1/enrolments
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: academics.register-course
     owner: academics-attendance-service
     path: /api/v1/registrations
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: academics.mark-attendance
     owner: academics-attendance-service
     path: /api/v1/attendance/marks
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: finance.create-demand
     owner: finance-service
     path: /api/v1/fee-demands
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: finance.record-payment
     owner: finance-service
     path: /api/v1/payments
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: assessment.publish-result
     owner: assessment-result-service
     path: /api/v1/results/{resultId}/publish
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: assessment.correct-result
     owner: assessment-result-service
     path: /api/v1/results/{resultId}/corrections
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: documents.upload
     owner: document-service
     path: /api/v1/documents
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: communications.send-notice
     owner: communication-service
     path: /api/v1/notices
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
   - id: privacy.submit-request
     owner: audit-service
     path: /api/v1/privacy/requests
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice; retain this path only as a future ownership declaration.
   - id: privacy.replay-dlq
     owner: audit-service
     path: /api/v1/admin/reliability/replay
     method: POST
+    status: FUTURE
+    contractOnly: true
+    notes: No executable controller exists in the current platform slice.
