@@ -142,15 +142,10 @@ public class OutboxPublisher {
     private static void persistDeadLetter(Connection connection, UUID eventId, String topic, String key,
                                            String payload, int attempts, int maxAttempts, ErrorDefinition failure,
                                            UUID correlationId, String traceparent) throws SQLException {
-        if (correlationId == null) {
-            LOG.error("outbox dead-letter metadata missing correlationId eventId={} errorName={}", eventId,
-                    failure.errorName());
-            return;
-        }
         try (PreparedStatement statement = connection.prepareStatement("""
                 insert into outbox_dead_letters(event_id, original_topic, event_key, payload, partition, offset_value,
-                    attempts, max_attempts, failed_at, error_code, correlation_id, traceparent)
-                values (?, ?, ?, cast(? as jsonb), 0, 0, ?, ?, now(), ?, ?, ?)
+                    attempts, max_attempts, failed_at, error_code, correlation_id, traceparent, quarantine_reason)
+                values (?, ?, ?, cast(? as jsonb), 0, 0, ?, ?, now(), ?, ?, ?, ?)
                 on conflict (event_id) do nothing
                 """)) {
             statement.setObject(1, eventId);
@@ -162,6 +157,7 @@ public class OutboxPublisher {
             statement.setString(7, failure.code());
             statement.setObject(8, correlationId);
             statement.setString(9, traceparent);
+            statement.setString(10, correlationId == null ? "MISSING_CORRELATION_ID" : "NONE");
             statement.executeUpdate();
         }
     }
@@ -169,7 +165,7 @@ public class OutboxPublisher {
     private void publishPendingDeadLetters(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
                 select event_id, original_topic, event_key, payload::text, partition, offset_value, attempts,
-                    failed_at, error_code, correlation_id, traceparent, dlq_attempts
+                    failed_at, error_code, correlation_id, traceparent, quarantine_reason, dlq_attempts
                 from outbox_dead_letters
                 where dlq_published_at is null and dlq_status = 'PENDING' and dlq_available_at <= now()
                     and dlq_attempts < max_attempts
@@ -200,8 +196,9 @@ public class OutboxPublisher {
                 + ",\"attempts\":" + resultSet.getInt("attempts")
                 + ",\"failedAt\":" + jsonString(resultSet.getTimestamp("failed_at").toInstant().toString())
                 + ",\"errorCode\":" + jsonString(resultSet.getString("error_code"))
-                + ",\"correlationId\":\"" + resultSet.getObject("correlation_id", UUID.class)
-                + "\",\"traceparent\":" + jsonString(resultSet.getString("traceparent"))
+                + ",\"correlationId\":" + jsonString(resultSet.getString("correlation_id"))
+                + ",\"traceparent\":" + jsonString(resultSet.getString("traceparent"))
+                + ",\"quarantineReason\":" + jsonString(resultSet.getString("quarantine_reason"))
                 + ",\"payload\":" + resultSet.getString("payload") + "}";
     }
 

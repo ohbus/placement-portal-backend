@@ -139,6 +139,41 @@ class OutboxPublisherIntegrationTest {
         }
     }
 
+    @Test
+    void quarantinesTerminalDlqWhenCorrelationIsMissing() throws Exception {
+        try (PostgreSQLContainer<?> postgres = startPostgres()) {
+            PGSimpleDataSource dataSource = migrate(postgres);
+            UUID eventId = UUID.randomUUID();
+            AtomicReference<String> dlqPayload = new AtomicReference<>();
+            PlatformEventProducer producer = producer((proxy, method, arguments) -> {
+                if (method.getName().equals("campusCreated")) {
+                    throw new RuntimeException("synthetic broker outage");
+                }
+                if (method.getName().equals("deadLetter")) {
+                    dlqPayload.set((String) arguments[1]);
+                }
+                return acknowledgement("platform.events.v1.dlq");
+            });
+            insertOutbox(dataSource, eventId, "topology.campus.v1", 1, "{\"value\":\"quarantine\"}",
+                    null, TRACEPARENT);
+
+            new OutboxPublisher(dataSource, producer).publishAvailable();
+
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement();
+                 ResultSet result = statement.executeQuery("select correlation_id, quarantine_reason, dlq_status "
+                         + "from outbox_dead_letters where event_id = '" + eventId + "'")) {
+                assertTrue(result.next());
+                assertNull(result.getObject("correlation_id"));
+                assertEquals("MISSING_CORRELATION_ID", result.getString("quarantine_reason"));
+                assertEquals("PUBLISHED", result.getString("dlq_status"));
+            }
+            assertNotNull(dlqPayload.get());
+            assertTrue(dlqPayload.get().contains("\"correlationId\":null"));
+            assertTrue(dlqPayload.get().contains("MISSING_CORRELATION_ID"));
+        }
+    }
+
     private static PostgreSQLContainer<?> startPostgres() {
         assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
                         System.getenv("TESTCONTAINERS_ENABLED"))),

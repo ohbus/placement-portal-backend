@@ -7,6 +7,7 @@ import io.micronaut.json.tree.JsonNode;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.client.exceptions.HttpClientException;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.http.server.exceptions.ExceptionHandler;
 import jakarta.inject.Singleton;
@@ -20,7 +21,7 @@ import java.util.UUID;
 
 @Singleton
 public final class ProblemDownstreamExceptionHandler
-        implements ExceptionHandler<HttpClientResponseException, MutableHttpResponse<?>> {
+        implements ExceptionHandler<HttpClientException, MutableHttpResponse<?>> {
     private static final String TYPE_BASE = "https://contracts.placementportal.local/errors/";
     private static final Set<String> ALLOWED_FIELDS = Set.of(
             "type", "title", "status", "detail", "instance", "code", "numericCode", "errorName", "source",
@@ -29,14 +30,15 @@ public final class ProblemDownstreamExceptionHandler
 
     @Override
     @SuppressWarnings("rawtypes")
-    public MutableHttpResponse<?> handle(HttpRequest request, HttpClientResponseException exception) {
-        if (exception.getResponse().getContentType()
+    public MutableHttpResponse<?> handle(HttpRequest request, HttpClientException exception) {
+        if (exception instanceof HttpClientResponseException responseException
+                && responseException.getResponse().getContentType()
                 .map(mediaType -> mediaType.getName())
                 .filter("application/problem+json"::equalsIgnoreCase)
                 .isPresent()) {
-            String problem = exception.getResponse().getBody(String.class).orElse("");
-            if (isGoverned(problem, exception.getStatus().getCode())) {
-                MutableHttpResponse<?> response = HttpResponse.status(exception.getStatus())
+            String problem = responseException.getResponse().getBody(String.class).orElse("");
+            if (isGoverned(problem, responseException.getStatus().getCode())) {
+                MutableHttpResponse<?> response = HttpResponse.status(responseException.getStatus())
                         .contentType("application/problem+json")
                         .body(problem);
                 String correlationId = request.getHeaders().get("X-Correlation-Id");

@@ -19,7 +19,10 @@ retry:
   deadLetterAfterExhaustion: true
 dlq:
   naming: "<service>.<event>.v1.dlq"
-  requiredMetadata: [eventId, originalTopic, partition, offset, attempts, failedAt, errorCode, correlationId]
+  requiredMetadata: [eventId, originalTopic, partition, offset, attempts, failedAt, errorCode]
+  contextMetadata:
+    correlationId: requiredWhenAvailable
+    quarantineReason: requiredWhenCorrelationMissing
 replay:
   authorization: platform-super-admin
   mfa: required

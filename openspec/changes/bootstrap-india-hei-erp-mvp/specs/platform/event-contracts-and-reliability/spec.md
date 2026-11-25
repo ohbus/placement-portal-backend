@@ -35,6 +35,11 @@ The system SHALL use bounded retries, explicit dead-letter queues, operator-visi
 - **WHEN** an event fails after the retry limit
 - **THEN** it moves to the correct DLQ with failure context and stops blocking unrelated partitions
 
+#### Scenario: Quarantine a terminal event with missing context
+- **WHEN** a terminal outbox failure has no valid correlation ID
+- **THEN** durable dead-letter or quarantine metadata preserves the event payload, failure identity, attempt state, available trace context, and an explicit missing-context reason
+- **AND** the original event is not acknowledged as published until the durable record exists and any DLQ publication receives broker acknowledgement
+
 #### Scenario: Replay a corrected event
 - **WHEN** an authorized operator replays a DLQ event after remediation
 - **THEN** the consumer applies it at most once for its effect, records the replay actor and reason, and reports the outcome
