@@ -15,13 +15,28 @@ RUBY ?= ruby
 TAIL ?= 100
 HEALTH_ATTEMPTS ?= 30
 HEALTH_WAIT ?= 2
+GRADLE_OUTPUT_LOCK ?= $(CURDIR)/.gradle-output.lock
 
 CORE_SERVICES := postgres kafka keycloak minio mailpit clamav
 APP_SERVICES := gateway-service platform-access-service
 INIT_SERVICES := kafka-init minio-init
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
-.PHONY: help doctor contracts privacy architecture telemetry format openspec test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-logs stack-down
+.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down
+
+# Serialize only commands that can mutate this checkout's shared Gradle output.
+# `mkdir` is the portable atomic lock primitive; EXIT cleanup also runs on the
+# explicit signal exits below, while a hard kill leaves no safe owner to clean.
+define run-gradle-locked
+	lock_dir="$(GRADLE_OUTPUT_LOCK)"; \
+	while ! mkdir "$$lock_dir" 2>/dev/null; do sleep 1; done; \
+	cleanup() { rmdir "$$lock_dir" 2>/dev/null || true; }; \
+	trap cleanup EXIT; \
+	trap 'exit 129' HUP; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	$(1)
+endef
 
 # `help` is read-only and needs only make/awk. It is safe for CI and prints the supported targets and evidence.
 help: ## Show the canonical workflow targets.
@@ -42,6 +57,17 @@ doctor: ## Check the supported local toolchain without changing repository or Do
 # `contracts` is read-only, needs Node/Python/Ruby, is safe for CI, and proves JSON/YAML syntax, refs, schemas, fixtures, and ownership.
 contracts: ## Validate contracts, schemas, fixtures, references, and ownership.
 	bash scripts/verify-contracts.sh
+
+# `errors` is read-only and validates the governed error catalog before code or contract checks consume it.
+errors: ## Validate the governed error catalog and reporting policy.
+	$(RUBY) scripts/check-error-catalog.rb contracts
+
+# `imports` is read-only and checks Java/Kotlin source for fully qualified references outside package/import declarations.
+imports: ## Enforce imported package references in JVM source.
+	$(RUBY) scripts/check-package-references.rb
+
+security-config: ## Verify JWT trust configuration fails closed outside the local profile.
+	$(RUBY) scripts/check-security-config.rb
 
 # `privacy` is read-only, needs Node and Ruby, is safe for CI, and proves the privacy inventory and synthetic acceptance fixture remain coherent.
 privacy: ## Validate privacy contracts and synthetic privacy acceptance evidence.
@@ -65,15 +91,19 @@ openspec: ## Run strict OpenSpec validation.
 
 # `test` is read-only apart from ignored Gradle cache/build output, needs Java 25+, is safe for CI, and proves all configured service tests pass.
 test: ## Run all Gradle service tests.
-	"$(GRADLE)" test
+	$(call run-gradle-locked,"$(GRADLE)" test)
+
+# `integration-test` requires Docker and runs the opt-in database/outbox integration coverage.
+integration-test: ## Run PostgreSQL migration and reliability integration tests.
+	$(call run-gradle-locked,TESTCONTAINERS_ENABLED=true "$(GRADLE)" :services:platform-access-service:test --tests '*IntegrationTest' -DTESTCONTAINERS_ENABLED=true)
 
 # `build` writes only ignored Gradle output, needs Java 25+, is safe for CI, and proves the complete Gradle build succeeds.
 build: ## Build all services and artifacts.
-	"$(GRADLE)" build
+	$(call run-gradle-locked,"$(GRADLE)" build)
 
 # `clean` removes ignored Gradle build output, needs Java 25+, is safe for CI but destructive to local build caches, and proves a clean task completes.
 clean: ## Remove Gradle build output.
-	"$(GRADLE)" clean
+	$(call run-gradle-locked,"$(GRADLE)" clean)
 
 # `projects` is read-only, needs Java 25+, is safe for CI, and prints the Gradle project graph.
 projects: ## List Gradle projects.
@@ -81,10 +111,10 @@ projects: ## List Gradle projects.
 
 # `self-checks` writes only ignored Gradle output, needs Java 25+, is safe for CI, and proves reliability and privacy behavior through executable assertions.
 self-checks: ## Run foundation reliability and audit privacy self-checks.
-	"$(GRADLE)" :services:platform-runtime:foundationSelfCheck :services:audit-service:privacySelfCheck
+	$(call run-gradle-locked,"$(GRADLE)" :services:platform-runtime:foundationSelfCheck :services:audit-service:privacySelfCheck)
 
 # `check` is Docker-free and read-only apart from ignored Gradle output; it needs the validation toolchain plus Java 25+, is safe for CI, and is the repository validation gate.
-check: format contracts privacy architecture telemetry openspec test ## Run the Docker-free repository validation gate.
+check: format errors imports security-config contracts privacy architecture telemetry openspec test ## Run the Docker-free repository validation gate.
 	@echo "repository check passed"
 
 # `ci` is Docker-free and writes only ignored Gradle output; it needs the full validation toolchain plus Java 25+, is safe for CI, and proves the CI-equivalent gate, build, and executable self-checks.
@@ -145,6 +175,9 @@ stack-health: ## Verify the local application services are reachable.
 	curl --fail --silent --show-error http://localhost:8080/api/v1/health >/dev/null
 	curl --fail --silent --show-error http://localhost:8081/api/v1/health >/dev/null
 	echo "application stack health passed"
+
+stack-e2e: stack-up stack-health ## Run the authenticated synthetic gateway-to-Kafka application journey.
+	bash scripts/stack-e2e.sh
 
 stack-logs: ## Show recent application service logs.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app logs --tail="$(TAIL)" gateway-service platform-access-service

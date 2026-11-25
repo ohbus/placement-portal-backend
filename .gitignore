@@ -1,6 +1,7 @@
 .gradle/
 build/
 **/build/
+.gradle-output.lock/
 .idea/
 *.iml
 .DS_Store

@@ -13,11 +13,24 @@ make build
 make check
 make ci
 make self-checks
+make integration-test # requires Docker
 ```
+
+The `test`, `integration-test`, `build`, `clean`, and `self-checks` targets
+serialize access to this checkout's shared Gradle build and test-report output
+with a repository-local lock. This prevents concurrent Gradle writers from
+corrupting report files. Contract, OpenSpec, documentation, and infrastructure
+checks do not take that lock, so they may still run in parallel. If a process is
+hard-killed, remove the ignored `.gradle-output.lock/` directory only after
+confirming no Gradle target is still running.
 
 New Java code must use the `com.subhrodip.placementportal` base package and
 the Gradle group `com.subhrodip`; this applies to service code, tests, and
 generated application entry points.
+
+Use imports for every referenced package or type. Fully qualified package names
+are allowed only in `package` and `import` declarations; the `make imports`
+check enforces this for Java and Kotlin source.
 
 The configured Java toolchain is 25. Install or configure a Java 25 toolchain
 before compiling service code; the internal wrapper resolves Gradle 9.9.1.
