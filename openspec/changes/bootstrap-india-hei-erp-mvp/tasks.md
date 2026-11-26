@@ -3,6 +3,8 @@
 Implementation namespace: all Gradle modules use group `com.subhrodip`, and
 all Java implementation and test packages use
 `com.subhrodip.placementportal.<service>`.
+All referenced JVM packages and types use imports; fully qualified names are
+allowed only in package and import declarations and are checked by `make imports`.
 
 ## 1. Specification and contract gate
 
@@ -20,15 +22,15 @@ all Java implementation and test packages use
 - [x] 2.3 Add Docker Compose for PostgreSQL, Apache Kafka 4.4 KRaft, Keycloak, MinIO, Mailpit, ClamAV, health checks, private named volumes, and example-only credentials; verify a clean local start reaches healthy dependency status.
 - [x] 2.4 Add the imported local Keycloak realm, broker configuration metadata, Kafka topics and DLQs, MinIO buckets, and PostgreSQL extensions including pg_stat_statements; verify realm import, topic creation, bucket privacy, and extension availability.
 - [x] 2.5 Add Micrometer, OpenTelemetry OTLP, structured logging, W3C HTTP/Kafka propagation, Prometheus scraping, Alloy-to-Loki/Tempo forwarding, Grafana datasources/dashboards, Alertmanager, and PostgreSQL exporter configuration; verify a smoke request produces correlated metric, trace, and log records without PII.
-- [x] 2.6 Add reusable outbox/inbox, idempotency, retry, DLQ, replay, and CloudEvents envelope components without sharing persistence entities; verify unit tests cover duplicate delivery, transaction failure, bounded retries, and replay audit metadata.
+- [x] 2.6 Add reusable outbox/inbox, idempotency, retry, DLQ, and CloudEvents envelope components without sharing persistence entities; keep replay authorization service-local to platform access and verify unit tests cover duplicate delivery, transaction failure, bounded retries, and replay audit metadata.
 
 ## 3. Gateway and platform/access service
 
-- [ ] 3.1 Implement gateway JWT validation, issuer and subject principal extraction, routing, rate limiting, correlation IDs, W3C trace propagation, `/api/v1` versioning, health/metrics exclusions, and RFC 9457 errors; verify invalid tokens, missing tenant context, unsupported versions, and pagination failures are safe.
-- [ ] 3.2 Implement institution topology, campuses, departments, affiliation relationships, operating/awarding authority, active-state validation, and institution-scoped queries; verify university-plus-two-college setup, invalid relationships, and cross-tenant isolation.
-- [ ] 3.3 Implement Keycloak principal mapping, memberships, scoped roles, permissions, MFA assurance, and local authorization projections; verify issuer+subject identity, email non-identity, role projection deduplication, and super-admin MFA enforcement.
-- [ ] 3.4 Implement provider global reads/exports/mutations with mandatory reason capture, local authorization decisions, audit emission, and compatible topology/authorization events; verify super-admin global access is allowed only with MFA and every cross-tenant operation is searchable.
-- [ ] 3.5 Add topology, identity, authorization, gateway, and contract integration tests plus operator/API documentation; verify duplicate idempotency keys return one result and dependency outages recover without duplicate state.
+- [ ] 3.1 Implement gateway JWT validation, issuer and subject principal extraction, routing, rate limiting, correlation IDs, W3C trace propagation, `/api/v1` versioning, health/metrics exclusions, and RFC 9457 errors; focused gateway tests pass, but the stated invalid/expired/wrong-issuer token, missing-tenant, unsupported-version, and pagination-failure verification is not complete.
+- [x] 3.2 Implement institution topology, campuses, departments, affiliation relationships, operating/awarding authority, active-state validation, and institution-scoped queries; Testcontainers integration verifies a university with two colleges, invalid relationships, inactive authorities, duplicate commands, pagination, and cross-tenant isolation.
+- [x] 3.3 Implement Keycloak principal mapping, memberships, scoped roles, permissions, MFA assurance, and local authorization projections; unit and Testcontainers integration tests verify issuer-plus-subject identity, email non-identity, scoped roles, MFA provenance, projection deduplication, stale-watermark replay, and authorization recovery.
+- [x] 3.4 Implement provider global reads and mutations with mandatory reason capture, local authorization decisions, audit emission, and compatible topology/authorization events; implement the bounded `GET /api/v1/admin/audit` search slice with explicit global/institution scope markers and sanitized records. All HTTP privacy operations are explicitly deferred from this executable slice; retain only the versioned privacy schemas for a future durable implementation. Testcontainers and unit tests verify MFA-gated global access, reason enforcement, searchable cross-tenant audit records, and replay audit metadata.
+- [x] 3.5 Add topology, identity, authorization, gateway, and contract integration tests plus operator/API documentation; `make check`, `make self-checks`, `make integration-test`, and the authenticated Compose E2E pass. The E2E verifies healthy Compose-managed applications, JWT rejection, idempotency, transactionally paired audit/outbox rows, published Kafka delivery, and topology read/write behavior.
 
 ## 4. Parallel domain wave: admissions and documents
 
@@ -85,7 +87,7 @@ all Java implementation and test packages use
 - [ ] 10.3 Add security and privacy tests for tenant isolation, MFA, reason enforcement, authorization denial, expiring downloads, secret absence, PII-free events/logs/metrics/traces, and audit immutability; verify all trust-boundary scenarios fail closed.
 - [ ] 10.4 Add telemetry verification for Prometheus metrics, searchable Tempo traces, correlated Loki logs, PostgreSQL query metrics without query text, dashboards, alerts, SLO calculations, and seven-day local retention; verify the dedicated telemetry job passes.
 - [ ] 10.5 Add GitHub Actions matrices for service JVM/native/OCI builds, admin packaging, integration dependencies, OpenSpec/contract gates, SBOMs, checksums, startup/health verification, and optional GitHub artifact attestations after repository publication; verify every required artifact has evidence.
-- [ ] 10.6 Run `make ci`, contract tests, integration tests, and release smoke tests; verify all acceptance scenarios pass and the change is ready for review/archive.
+- [ ] 10.6 Run `make ci` (including its required PostgreSQL/Kafka Testcontainers reliability proof), contract tests, integration tests, and release smoke tests; verify all acceptance scenarios pass and the change is ready for review/archive.
 
 ## Workflow follow-up
 

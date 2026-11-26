@@ -61,14 +61,16 @@ W3C `traceparent`.
   and does not replace or forward the context
 
 ### Requirement: Delegated work is actively scheduled
-The repository SHALL use delegation-first operation. No more than six
-subagents SHALL run concurrently; when six independent in-scope tasks exist,
-six subagents SHALL remain active.
+The repository SHALL use delegation-first operation. As many concurrent
+subagents as necessary SHALL run to parallelize independent in-scope tasks;
+delegated write scopes SHALL remain disjoint, and the parent SHALL
+independently verify the integrated result.
 
 #### Scenario: Maintain active delegation
-- **WHEN** six independent in-scope tasks are available
-- **THEN** six subagents remain active, completed agents are closed promptly,
-  and replacement work is assigned without idle capacity
+- **WHEN** independent in-scope tasks are available for parallel execution
+- **THEN** as many subagents as necessary remain active to parallelize them,
+  completed agents are closed promptly, and no two workers receive overlapping
+  write scopes
 
 ### Requirement: Delegated work has disjoint scopes
 Delegated implementation, verification, and specification work SHALL use
@@ -197,7 +199,7 @@ OpenSpec, documentation, or infrastructure checks.
 - **THEN** those checks do not acquire the Gradle output lock
 
 ### Requirement: Quality gates are authoritative
-The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schema contract checks, unit and architecture tests, and end-to-end contract tests in CI even when local hooks are bypassed.
+The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schema contract checks, unit and architecture tests, end-to-end contract tests, and the PostgreSQL/Kafka Testcontainers reliability integration tests in CI even when local hooks are bypassed. The ordinary `make check` target MAY remain Docker-free for local validation, but it SHALL NOT be treated as the complete CI-equivalent gate.
 
 #### Scenario: Incompatible contract
 - **WHEN** a REST or event change breaks a consumer contract
@@ -206,6 +208,14 @@ The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schem
 #### Scenario: Synthetic test data
 - **WHEN** tests or CI run
 - **THEN** they use synthetic data only and fail if secrets or production PII are introduced
+
+#### Scenario: CI includes database reliability proof
+- **WHEN** the authoritative `make ci` gate runs
+- **THEN** it executes the explicit Docker-backed PostgreSQL/Kafka Testcontainers integration target and fails if that proof cannot run or fails
+
+#### Scenario: Local check remains Docker-free
+- **WHEN** a contributor runs the ordinary `make check` target without Docker
+- **THEN** the Docker-free repository validation gate remains runnable, but its result does not claim the Testcontainers reliability proof
 
 ### Requirement: Delivery failures are diagnosable and compatible
 The system SHALL expose build and verification logs, correlate integration failures with telemetry, retain artifact provenance metadata, and use new API/event versions for incompatible changes.

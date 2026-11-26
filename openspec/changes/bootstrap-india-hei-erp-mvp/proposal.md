@@ -7,8 +7,10 @@ Standalone universities, autonomous colleges, and affiliated-college networks ne
 ## What Changes
 
 - Define a Java 25/Kotlin/Micronaut Gradle monorepo with coarse-grained services for gateway, platform access, admissions and students, academics and attendance, finance, assessment and results, communications, documents, audit, analytics, and provider administration.
-- Use the organization Gradle group `com.subhrodip` and the Java base namespace `com.subhrodip.placementportal` for every service, test, and generated entry point.
+- Use the organization Gradle group `com.subhrodip` and the Java base namespace `com.subhrodip.placementportal` for every service, test, and generated entry point; keep service-owned authorization and replay logic local to its owning service.
 - Add institution topology, identity mapping, scoped authorization, provider super-admin controls, versioned REST APIs, RFC 9457 errors, pagination, idempotency, and tenant isolation.
+- Add a governed error taxonomy under `contracts/errors` with stable six-digit codes, catalog-backed RFC 9457 problems, bounded diagnostics, redaction, privacy-safe telemetry, and explicit retry/disclosure policies. All implementation packages and generated entry points remain under `com.subhrodip` and `com.subhrodip.placementportal`.
+- Define the first executable topology slice through flat `/api/v1/topology/campuses`, `/api/v1/topology/departments`, and `/api/v1/topology/relationships` commands and queries, with institution scope, pagination, idempotency, audit, and versioned events.
 - Specify the academic lifecycle: admissions, enrolment, student registry, programmes, curricula, courses, offerings, registration, attendance, fees, examinations, marks, results, grades, transcripts, notices, and private documents.
 - Define CloudEvents over Apache Kafka 4.4 with AsyncAPI/JSON Schema contracts, transactional outbox, inbox deduplication, bounded retries, DLQs, replay, and compatibility rules.
 - Define local development and delivery infrastructure for PostgreSQL, Kafka, Keycloak, MinIO, Mailpit, ClamAV, and the Prometheus/Grafana/Tempo/Loki/Alloy/Alertmanager observability stack.
@@ -24,6 +26,7 @@ Standalone universities, autonomous colleges, and affiliated-college networks ne
 - `platform/institution-topology`: institution, campus, department, affiliation, awarding authority, and organizational scope.
 - `platform/identity-and-authorization`: Keycloak principal mapping, memberships, scoped roles, MFA requirements, and authorization projections.
 - `platform/api-access`: gateway ingress, REST versioning, validation errors, pagination, idempotency, correlation, and institution resolution.
+- `platform/error-contract-and-reporting`: cataloged problem identities, safe boundary translation, redaction, retry classification, and privacy-safe error telemetry shared by gateway and platform access.
 - `platform/provider-control-plane`: provider administration APIs and the bundled Angular control-plane SPA.
 - `student-lifecycle/admissions-and-registration`: application cycles, applications, verification, offers, enrolment, student identity, and lifecycle states.
 - `academics/programmes-courses-and-registration`: academic structure, curricula, offerings, faculty assignments, and course registration.

@@ -4,4 +4,4 @@ Scripts here are deterministic repository checks and developer conveniences. The
 
 They are internal helpers. Use the corresponding root Make target (`make
 contracts`, `make privacy`, `make architecture`, `make telemetry`, `make
-format`, or `make check`) as the supported interface.
+format`, `make imports`, or `make check`) as the supported interface.

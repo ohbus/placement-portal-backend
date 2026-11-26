@@ -20,13 +20,19 @@ The system SHALL expose public REST resources under `/api/v1`, validate JWTs at 
 ### Requirement: Errors and pagination are consistent
 The system SHALL return RFC 9457 problem details for validation, authentication, authorization, conflict, dependency, and rate-limit failures, and SHALL use stable cursor or page metadata for collection responses.
 
+Collection page contracts SHALL permit `nextCursor` to be null on a final page.
+
 #### Scenario: Invalid input
 - **WHEN** a request omits a required field or contains an invalid identifier
 - **THEN** the response identifies the invalid fields, includes a correlation ID, and does not persist partial data
 
+#### Scenario: Reject an invalid page size
+- **WHEN** an authorized client requests a collection with a page size outside the governed 1..100 range
+- **THEN** the system returns an `INVALID_REQUEST` problem and does not execute the collection query
+
 #### Scenario: Paginate a scoped collection
-- **WHEN** an authorized client requests a collection with a page size above the allowed maximum
-- **THEN** the system caps or rejects the size consistently and returns only records in the resolved institution scope with continuation metadata
+- **WHEN** an authorized client requests a collection with a page size within the governed 1..100 range
+- **THEN** the system returns only records in the resolved institution scope with continuation metadata
 
 ### Requirement: Retriable commands are idempotent
 The system SHALL require `Idempotency-Key` for retriable state-changing commands and SHALL return the original response for an equivalent duplicate while rejecting a reused key with different intent.
@@ -40,7 +46,22 @@ The system SHALL require `Idempotency-Key` for retriable state-changing commands
 - **THEN** the system returns a conflict problem and performs no new mutation
 
 ### Requirement: Failures remain safe and observable
-The system SHALL fail closed on missing institution resolution or authorization, apply bounded rate limiting, expose dependency failures as retryable problems where appropriate, and emit request metrics, logs, and traces without PII.
+The system SHALL fail closed on missing institution resolution or authorization.
+It SHALL expose appropriate dependency failures and emit request telemetry
+without PII.
+
+#### Scenario: Downstream transport failure
+- **WHEN** the gateway cannot connect to or receive a response from a required platform dependency within the bounded client timeout
+- **THEN** it returns a governed `DEPENDENCY_UNAVAILABLE` problem without exposing transport details or invoking a fallback
+
+### Requirement: Rate limiting has finite state
+The gateway SHALL apply bounded rate limiting with a finite per-instance key
+budget and SHALL not claim cluster-wide enforcement from local state.
+
+The in-memory gateway limiter SHALL evict expired windows and reject new keys
+with a governed rate-limit problem when its finite budget is full. A shared
+limiter is required before horizontal scaling; the per-instance implementation
+shall not claim cluster-wide enforcement.
 
 #### Scenario: Missing tenant context
 - **WHEN** a tenant-owned request has no unambiguous institution from the token, path, or approved context

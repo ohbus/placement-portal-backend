@@ -31,6 +31,12 @@ The system SHALL resolve each tenant-owned operation to an institution and SHALL
 ### Requirement: Topology commands are idempotent and consistent
 The system SHALL accept an idempotency key for retriable topology commands and SHALL commit a valid topology mutation atomically with its audit and event records.
 
+Every topology command SHALL require the exact `mfaAssurance=MFA_RECENT` field at the service command boundary; missing, null, or alternate assurance values SHALL be rejected before mutation.
+
+#### Scenario: Reject incomplete command assurance
+- **WHEN** an institution, campus, department, or relationship command omits `mfaAssurance` or supplies a value other than `MFA_RECENT`
+- **THEN** the request is rejected before authorization-dependent mutation work and no topology, audit, or event row is written
+
 #### Scenario: Duplicate institution creation
 - **WHEN** the same idempotency key and equivalent command are submitted twice
 - **THEN** the second request returns the original result without creating another institution or event

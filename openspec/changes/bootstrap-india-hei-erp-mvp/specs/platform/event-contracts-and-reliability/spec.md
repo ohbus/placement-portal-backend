@@ -42,7 +42,56 @@ The system SHALL use bounded retries, explicit dead-letter queues, operator-visi
 
 #### Scenario: Replay a corrected event
 - **WHEN** an authorized operator replays a DLQ event after remediation
-- **THEN** the consumer applies it at most once for its effect, records the replay actor and reason, and reports the outcome
+- **THEN** the capability applies only to a valid terminal inbox projection
+  record whose retained payload has already passed full envelope and schema
+  validation; raw malformed authorization quarantine records are never parsed or
+  replayed
+- **AND** after producer or schema correction, the producer emits a new,
+  complete valid versioned event through normal Kafka ingress rather than
+  reusing the raw quarantine payload
+- **AND** the consumer performs a bounded compare-and-set transition from an
+  eligible terminal state to replay-processing, so concurrent replays have one
+  winner
+- **AND** it applies the event at most once for its effect, records the replay
+  actor and reason, and reports the outcome
+- **AND** replay authorization, state transition, projection effect, and
+  replay audit metadata commit atomically or all roll back
+- **AND** an associated authorization quarantine status may become `REPLAYED`
+  only as bookkeeping for that valid projection replay and never makes its raw
+  payload replayable
+- **AND** no public replay HTTP route is part of this slice
+
+### Requirement: Due authorization retries are consumed
+For authorization projections, a durable retry state SHALL be consumed by a
+scheduled worker. The worker SHALL claim only rows whose `next_retry_at` is due,
+use bounded batches and non-blocking row locks, and reuse the transactional
+projection path used by broker delivery.
+
+#### Scenario: Consume a due authorization retry
+- **WHEN** an authorization projection row is retry-pending and its
+  `next_retry_at` is due
+- **THEN** a scheduled worker claims it with a bounded, non-blocking batch,
+  retries the same idempotent projection transaction, and acknowledges or
+  advances the row only after the transaction outcome is durable
+- **AND** a row whose retry time is in the future is not claimed
+
+### Requirement: Malformed authorization events are quarantined
+Malformed authorization events SHALL be quarantined before any projection
+write. Quarantine SHALL preserve the exact raw payload as text, a SHA-256
+digest of its UTF-8 bytes, stable error identity, delivery metadata, and
+available correlation/trace metadata. The raw quarantine record SHALL remain
+quarantine-only and SHALL NOT be parsed, deserialized, validated for replay, or
+replayed.
+
+#### Scenario: Quarantine a malformed authorization event
+- **WHEN** an authorization event is invalid JSON, has an invalid envelope, or
+  has a missing event ID
+- **THEN** the consumer stores the exact raw UTF-8 payload and its SHA-256
+  digest with stable error identity and safe delivery metadata before
+  acknowledging the offset
+- **AND** no authorization projection write is applied
+- **AND** after producer or schema correction, the producer emits a new,
+  complete valid versioned event through normal Kafka ingress
 
 ### Requirement: Compatibility is enforced before release
 The system SHALL validate AsyncAPI and JSON Schema compatibility for additive changes and SHALL require a new version for incompatible changes, with contract test evidence.

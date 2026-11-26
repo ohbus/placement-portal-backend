@@ -24,6 +24,14 @@ checks do not take that lock, so they may still run in parallel. If a process is
 hard-killed, remove the ignored `.gradle-output.lock/` directory only after
 confirming no Gradle target is still running.
 
+`make check` is the Docker-free local repository gate. The serialized
+`make integration-test` target is the PostgreSQL/Kafka Testcontainers
+reliability proof and is included by the authoritative `make ci` gate. The
+integration target and `make ci` require Docker. Authenticated Compose E2E is
+a separate gate (`scripts/stack-e2e.sh`); it fails closed when the
+Compose-managed gateway or platform-access service is not healthy, so a
+passing integration run does not establish Compose E2E readiness.
+
 New Java code must use the `com.subhrodip.placementportal` base package and
 the Gradle group `com.subhrodip`; this applies to service code, tests, and
 generated application entry points.
@@ -35,8 +43,9 @@ check enforces this for Java and Kotlin source.
 The configured Java toolchain is 25. Install or configure a Java 25 toolchain
 before compiling service code; the internal wrapper resolves Gradle 9.9.1.
 
-`make check` is the Docker-free repository gate. `make ci` is the complete
-CI-equivalent gate and includes the build and self-checks.
+`make check` remains Docker-free for ordinary local validation. `make ci` is
+the complete CI-equivalent gate and includes the build, self-checks, and
+Docker-backed integration proof.
 
 ## Contracts and requirements
 

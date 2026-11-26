@@ -22,11 +22,13 @@ make infra-health
 make infra-down
 ```
 
-`make check` validates the repository without requiring Docker. `make ci` is
-the authoritative CI-equivalent gate and adds the build and executable
-self-checks. `make infra-up*` changes local Docker containers and named
-volumes; `make infra-down` removes containers but preserves named volumes.
-`make self-checks` produces executable privacy and reliability evidence.
+`make check` is the Docker-free local repository gate. `make ci` is the
+authoritative CI-equivalent gate: it adds the build, executable self-checks,
+and the PostgreSQL/Kafka Testcontainers reliability proof. `make ci` therefore
+requires a working Docker daemon. `make infra-up*` changes local Docker
+containers and named volumes; `make infra-down` removes containers but
+preserves named volumes. `make self-checks` produces executable privacy and
+reliability evidence.
 
 Service/domain workflows, gateway behavior, and the Angular UI remain deferred
 until their OpenSpec requirements are implemented.

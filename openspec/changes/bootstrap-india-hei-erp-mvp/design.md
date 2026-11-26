@@ -8,6 +8,8 @@ This is a greenfield repository with no existing application modules or capabili
 
 Implementation code lives under `services/`, shared machine-readable contracts under `contracts/`, local and delivery infrastructure under `infra/`, build conventions under `build-logic/`, and cross-cutting documentation under `docs/`. The change's `tasks.md` is the live progress tracker: implementation updates the relevant checkbox immediately after its verification passes, while OpenSpec artifacts remain the requirements and design source of truth. No generated build output, credentials, or environment-specific state is tracked.
 
+The governed error contract is authoritative in `contracts/errors/error-catalog.yaml` and `contracts/json-schema/v1/problem.schema.json`. It is contract data, not runtime configuration: request paths use immutable catalog-backed definitions and never parse YAML or derive public identities from exception text.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -37,6 +39,9 @@ packages use the base namespace `com.subhrodip.placementportal`, followed by
 the owning service namespace (for example,
 `com.subhrodip.placementportal.gateway`). This namespace is mandatory for new
 implementation, tests, examples, and generated service entry points.
+Referenced Java and Kotlin packages and types use imports; fully qualified
+package names are reserved for package and import declarations, enforced by
+the repository `make imports` check.
 
 | Service | Owns | Public role |
 | --- | --- | --- |
@@ -60,11 +65,14 @@ services/
   academics-attendance-service/ finance-service/ assessment-result-service/
   communication-service/ document-service/ audit-service/ analytics-service/
   admin-service/{src/main,ui}/
-contracts/{openapi,asyncapi,json-schema,authorization,kpi,slo}/
+contracts/{errors,openapi,asyncapi,json-schema,authorization,kpi,slo}/
+libs/errors/
 build-logic/ infra/{compose,keycloak,kafka,observability}/
 ```
 
-Micronaut Data JDBC is used inside owning services. A service may consume another service's event or REST contract, but never its tables, entities, repositories, or credentials. A shared contract module contains schemas and generated types only; it does not become a shared persistence abstraction.
+Micronaut Data JDBC is used inside owning services. A service may consume another service's event or REST contract, but never its tables, entities, repositories, or credentials. A shared contract module contains schemas and generated types only; it does not become a shared persistence abstraction. The planned `libs/errors` module is the sole cross-cutting exception: it contains catalog-backed error definitions, problem mapping, bounded diagnostics, and telemetry helpers only, uses the `com.subhrodip.placementportal.errors` namespace, and contains no persistence, service entities, or repositories.
+
+Replay authorization is service-owned because it carries platform-access policy and audit provenance. `ReplayAuthorization` therefore lives in `platform-access-service`; `platform-runtime` contains only generic reliability primitives and must not become a service dependency.
 
 ### Tenancy and identity
 
@@ -76,9 +84,15 @@ Keycloak is the single OIDC issuer. It brokers institution SAML/OIDC providers a
 
 Public APIs use `/api/v1`, RFC 9457 problems, consistent pagination, correlation IDs, W3C trace propagation, and `Idempotency-Key` for retriable commands. OpenAPI is checked in and is the source for the Angular client. The gateway owns ingress behavior only; business validation remains in the owning service.
 
+Every REST problem is an `application/problem+json` response with `type`, `title`, `status`, `code`, `numericCode`, `errorName`, `source`, `requestId`, `detail`, and `timestamp`; `instance`, `messageKey`, bounded `violations`, and compatibility `correlationId` are optional. `requestId` and `correlationId` are the same UUID in v1. Public detail is catalog text only and excludes stack traces, exception classes, SQL, tokens, secrets, causes, unrestricted exception messages, and raw rejected values. A single boundary translates governed exceptions and explicit framework failures to catalog entries; unexpected failures map to `UNEXPECTED_INTERNAL_ERROR`.
+
+The error catalog assigns domain, layer, category, severity, retry policy, disclosure policy, supported transport, owner, operation, and runbook metadata. Metrics use only bounded service/error/category/status labels. Logs record the identity and correlation data, logging internal causes once only for unexpected or terminal failures. Traces record bounded error identity and operation attributes. Access reasons remain audit data and are excluded from general telemetry.
+
+The first topology slice uses flat routes `/api/v1/topology/campuses`, `/api/v1/topology/departments`, and `/api/v1/topology/relationships`. Each command is institution-scoped, idempotent, auditable, and emits a versioned topology event; each query supports bounded pagination and fail-closed scope resolution.
+
 State propagation, audit ingestion, analytics, notifications, and integration workflows use Kafka by default. Events are CloudEvents structured JSON with AsyncAPI 3 and JSON Schema. Required envelope fields are event ID, type, source, schema version, time, aggregate ID, institution ID, actor ID, correlation ID, and causation ID. Events contain identifiers and minimal state, never PII or document bytes. Aggregate ID is the partition key when ordering matters.
 
-Each stateful service writes business state and an outbox row in one transaction. Consumers write an inbox deduplication record with local work and acknowledge only after commit. Retries are bounded and move poisoned messages to explicit DLQs. Replay requires operator authorization, reason, and idempotent handling. Compatibility gates require additive changes or a new API/event version.
+Each stateful service writes business state and an outbox row in one transaction. Consumers write an inbox deduplication record with local work and acknowledge only after commit. Retries are bounded with exponential backoff and jitter and move poisoned messages to explicit DLQs. Operational retry metadata carries catalog error identity, failure class, attempts, next retry time, terminal status, correlation ID, and W3C trace context; business events never carry processing errors. Duplicate, malformed, transient, permanent, retry-exhausted, fatal, and cancellation outcomes are distinct. Fatal, cancellation, and interruption failures are not acknowledged. Replay requires operator authorization, MFA, reason, and idempotent handling. Compatibility gates require additive changes or a new API/event version.
 
 Authorization changes use dedicated versioned identity topics (`identity.membership.v1`, `identity.role.v1`, and `identity.permission.v1`) so topology events remain topology-only.
 
@@ -92,7 +106,7 @@ Authorization changes use dedicated versioned identity topics (`identity.members
 
 ### Security, documents, and privacy
 
-JWT validation, MFA assurance, institution scope, reason capture, rate limits, and fail-closed authorization are mandatory trust-boundary controls. MinIO stores private objects; document metadata, checksum, validation, and ClamAV status are owned by the document service. Downloads use short-lived authorized capabilities and are audited. No document contents enter Kafka, logs, metrics, or traces.
+JWT issuer/subject mapping, signature and freshness validation, MFA assurance, deny-by-default least-privilege authorization, institution scope, reason capture, bounded rate limits, strict validation, replay protection, and fail-closed dependency handling are mandatory trust-boundary controls. No security failure may fall back to email identity, a default tenant, cached allow, anonymous access, or permissive configuration. MinIO stores private objects; document metadata, checksum, validation, and ClamAV status are owned by the document service. Downloads use short-lived authorized capabilities and are audited. No document contents enter Kafka, logs, metrics, or traces.
 
 Audit is append-only and includes actor, institution, target, outcome, reason where required, time, correlation, and integrity metadata. Privacy notices, consent, retention holds, and data-request states are explicit records. Synthetic data is the only test and CI data.
 
@@ -116,13 +130,13 @@ The Angular 22/Material workspace lives under `admin-service`. Development runs 
 
 ### CI, packaging, and release evidence
 
-Repository hooks run OpenSpec strict validation, formatting, OpenAPI/AsyncAPI linting, and schema checks; pre-push runs Gradle unit, architecture, and contract tests. CI remains authoritative. Service-container jobs cover PostgreSQL, Kafka, MinIO, Mailpit, and ClamAV; Keycloak uses the official container with `start-dev --import-realm`. A dedicated telemetry job boots the complete stack.
+Repository hooks run OpenSpec strict validation, formatting, OpenAPI/AsyncAPI linting, and schema checks; pre-push runs Gradle unit, architecture, and contract tests. CI remains authoritative: its `make ci` gate includes the Docker-backed PostgreSQL/Kafka Testcontainers reliability proof, while `make check` remains the Docker-free local gate. Service-container jobs cover PostgreSQL, Kafka, MinIO, Mailpit, and ClamAV; Keycloak uses the official container with `start-dev --import-realm`. A dedicated telemetry job boots the complete stack.
 
 The release matrix builds non-admin services as fat JAR, GraalVM native executable, and OCI image. Admin builds UI-containing equivalents. Local and CI packaging produces CycloneDX SBOMs and SHA-256 checksums. GitHub artifact attestations are enabled only once the repository is pushed to GitHub, because trusted GitHub provenance cannot be produced locally.
 
 ## Risks / Trade-offs
 
-- **[Microservices coordination]** Independent databases and contracts increase delivery cost → coarse ownership, contract gates, six-agent maximum parallelism, and end-to-end journeys constrain coordination.
+- **[Microservices coordination]** Independent databases and contracts increase delivery cost → coarse ownership, contract gates, as-many-as-needed parallelism for independent work, disjoint write scopes, independent integration verification, and end-to-end journeys constrain coordination.
 - **[Provider global access]** A super-admin can expose every tenant → mandatory MFA, reason capture, fail-closed scope checks, append-only audit, and export/access alerts.
 - **[At-least-once events]** Retries can create duplicates → transactional outbox, inbox deduplication, idempotency keys, aggregate partitioning, and DLQ replay rules.
 - **[Local observability footprint]** The full LGTM-style stack is resource-heavy → isolate it in a telemetry job/profile while retaining health checks and a minimal developer path.

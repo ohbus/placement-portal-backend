@@ -41,3 +41,13 @@ The system SHALL forward logs and traces through the configured collectors, reta
 #### Scenario: Collector outage
 - **WHEN** the log or trace backend is temporarily unavailable
 - **THEN** bounded buffering and health metrics expose the loss risk, application behavior remains safe, and recovery does not silently mislabel missing data
+
+### Requirement: OTLP endpoint configuration fails closed
+Service and observability base configuration SHALL require
+`OTEL_EXPORTER_OTLP_ENDPOINT`. A localhost OTLP endpoint MAY appear only in an
+explicitly selected local profile; non-local profiles SHALL fail closed when
+the endpoint is absent.
+
+#### Scenario: Missing non-local OTLP endpoint
+- **WHEN** a non-local service starts without `OTEL_EXPORTER_OTLP_ENDPOINT`
+- **THEN** startup fails rather than silently exporting telemetry to localhost

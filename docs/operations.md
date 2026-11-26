@@ -16,6 +16,7 @@ make infra-logs
 make infra-down
 make stack-up
 make stack-health
+make stack-e2e
 make stack-logs
 make stack-down
 ```
@@ -29,5 +30,16 @@ completion of the Kafka and MinIO initializers.
 The application profile builds and runs `gateway-service` on port 8080 and
 `platform-access-service` on port 8081. The imported local Keycloak realm
 contains the synthetic `provider-admin` user with the example-only password;
-replace it before any shared environment use. Fresh PostgreSQL volumes create
-the separate `platform_access` database and apply its Flyway migrations.
+replace it before any shared environment use. Its password-backed
+`mfa_assurance=MFA_RECENT` claim is explicitly synthetic-test-only and is not
+production MFA evidence. Production deployments must set
+`MFA_ASSURANCE_SOURCE=authenticator-backed` and issue the matching claim only
+after an authenticator-backed MFA ceremony. Fresh PostgreSQL volumes create the
+separate `platform_access` database and apply its Flyway migrations.
+
+`make stack-e2e` obtains a token from that local realm, creates synthetic topology
+through the gateway, retries one command with the same idempotency key, and
+checks that Compose owns and healthchecks both application containers, verifies
+exactly one idempotency and outbox result plus the persisted correlation and
+traceparent audit fields, and checks both the outbox publication and the
+`topology.campus.v1` Kafka record with bounded database/Kafka queries.

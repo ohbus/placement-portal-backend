@@ -46,6 +46,17 @@ The gateway and services SHALL validate JWT trust claims and request authorizati
 - **WHEN** a protected request presents invalid token, scope, MFA, reason, rate-limit, input, pagination, replay, or idempotency context
 - **THEN** the request is denied before protected access
 
+### Requirement: MFA assurance provenance is explicit
+Provider global access SHALL require the exact `mfa_assurance=MFA_RECENT` claim and a matching `mfa_assurance_source` claim. Non-local deployments SHALL configure `MFA_ASSURANCE_SOURCE=authenticator-backed`, and the configured issuer SHALL emit that value only after an authenticator-backed MFA ceremony. The local Keycloak realm MAY use `MFA_ASSURANCE_SOURCE=synthetic-test-only` solely for synthetic tests; its password-backed fixture SHALL NOT be production MFA evidence.
+
+#### Scenario: Reject synthetic MFA outside local development
+- **WHEN** a non-local deployment receives `mfa_assurance=MFA_RECENT` with a missing, mismatched, or `synthetic-test-only` source
+- **THEN** the provider operation is denied before protected data is read or mutated
+
+#### Scenario: Accept authenticator-backed MFA only
+- **WHEN** a non-local provider token contains `mfa_assurance=MFA_RECENT` and `mfa_assurance_source=authenticator-backed` from the configured issuer
+- **THEN** the provider operation may continue subject to role, scope, reason, projection, and audit checks
+
 ### Requirement: JWT verification configuration is explicit
 The gateway and platform-access service SHALL require configured, non-empty JWT issuer, JWKS URL, and API audience values. Production configuration SHALL fail startup when any value is absent; synthetic values MAY be supplied only by an explicitly selected local profile.
 
@@ -107,8 +118,73 @@ The implementation SHALL publish those changes on dedicated versioned identity t
 - **WHEN** Kafka is unavailable during a role assignment
 - **THEN** the authoritative assignment remains durable, propagation retries, and services expose stale-projection status without granting broader access
 
+### Requirement: Authorization projection failures recover safely
+Authorization projection consumers SHALL consume due retry rows through a
+bounded scheduled worker and SHALL fail closed when retry, quarantine, or audit
+storage is unavailable.
+
+#### Scenario: Recover a due projection failure
+- **WHEN** a projection failure is recorded with a due retry time
+- **THEN** a scheduled bounded worker retries the same idempotent projection
+  transaction and leaves the affected scope denied until a committed fresh
+  projection is available
+
+### Requirement: Malformed authorization events are retained
+Authorization projection consumers SHALL durably quarantine malformed events
+using the exact raw payload and a SHA-256 payload digest before acknowledging
+delivery, including when the payload has no parseable event ID. Raw malformed
+authorization quarantine records are quarantine-only: they SHALL never be
+parsed, deserialized, validated for replay, or replayed.
+
+#### Scenario: Quarantine malformed authorization data
+- **WHEN** an authorization event cannot be parsed or fails full envelope or
+  event-schema validation
+- **THEN** the exact raw payload and SHA-256 digest are durably quarantined,
+  including when no event UUID can be extracted, and no authorization state is
+  changed
+- **AND** after producer or schema correction, the producer emits a new,
+  complete valid versioned event through normal Kafka ingress rather than
+  reusing the raw quarantine payload
+
+### Requirement: Authorization replay claims eligible records
+Controlled replay SHALL apply only to a valid terminal inbox projection record
+whose retained payload passed full envelope and schema validation. It SHALL use
+a bounded compare-and-set transition so only one authorized replay claims an
+eligible terminal record. Raw malformed authorization quarantine records SHALL
+NOT be parsed, deserialized, validated for replay, or replayed.
+
+#### Scenario: Reject ineligible replay
+- **WHEN** replay targets a non-terminal inbox record or a raw malformed
+  authorization quarantine record
+- **THEN** no replay claim occurs and the raw quarantine payload is not parsed,
+  deserialized, validated for replay, or replayed
+
+### Requirement: Authorization replay is transactional and auditable
+The replay state transition, projection effect, and audit metadata SHALL commit
+atomically. An associated authorization quarantine status MAY become `REPLAYED`
+only as bookkeeping and SHALL NOT make its raw payload replayable. Audit
+metadata SHALL include issuer, subject, explicit replay scope, reason, outcome,
+event identity, correlation ID, and W3C trace context when available, without
+raw payload or PII. No public replay HTTP route is executable or advertised in
+this slice.
+
+#### Scenario: Serialize and audit controlled replay
+- **WHEN** two authorized operators attempt to replay the same eligible
+  terminal projection record concurrently
+- **THEN** exactly one compare-and-set claim succeeds, and the losing request
+  reports the governed duplicate or in-progress outcome without applying an
+  authorization effect
+- **AND** the winning replay's state transition, projection effect, and audit
+  record commit atomically
+- **AND** no public replay HTTP route is executable or advertised in this slice
+
 ### Requirement: Authorization decisions are auditable and compatible
 The system SHALL audit denials, global reads, exports, and mutations, emit metrics and W3C-correlated traces, and version authorization events compatibly.
+
+The public replay HTTP route is future-only in this change. No replay HTTP
+endpoint is executable or advertised by the current OpenAPI; controlled replay
+is an internal, authenticated operator capability until a separately specified
+durable control-plane implementation exists.
 
 #### Scenario: Audit a denial and export
 - **WHEN** an operator is denied cross-tenant access or a super-admin exports data
@@ -119,12 +195,12 @@ The system SHALL audit denials, global reads, exports, and mutations, emit metri
 - **THEN** compatibility checks reject the change before consumers are deployed
 
 ### Requirement: Review closure is delegated and iterative
-The repository SHALL use delegation-first operation with at most six concurrent
-subagents; the orchestrator SHALL independently verify the integrated result;
-and Ponytail SHALL perform every first-pass review and verification. Every
-Ponytail review finding is critically assessed; every valid Must/Should finding
-is fixed; then the connected implementation and specs are re-reviewed; repeat
-until Ponytail reports no Must/Should fixes and the result is ship-ready.
+The repository SHALL use delegation-first operation. It SHALL spawn as many
+concurrent subagents as necessary to parallelize independent in-scope work,
+keep delegated write scopes disjoint, and have the orchestrator independently
+verify the integrated result. Ponytail SHALL perform every first-pass review
+and verification. Every finding SHALL be critically assessed; each valid
+Must/Should finding SHALL be fixed before re-review.
 
 #### Scenario: Close a review cycle
 - **WHEN** Ponytail reports review findings for connected implementation or

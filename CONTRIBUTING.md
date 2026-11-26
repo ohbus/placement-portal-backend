@@ -13,10 +13,15 @@ Read:
 
 ## Repository rules
 
+- Treat OpenSpec, Ponytail full, and fail-closed security as hard repository
+  rules. Review all affected OpenSpec artifacts with Ponytail review before
+  implementation, make the smallest complete change, and verify the result;
+  do not introduce a permissive fallback at a trust boundary.
 - Keep business state inside its owning service under `services/`; never add cross-service SQL, shared persistence entities, or shared repositories.
 - Put public REST, Kafka, JSON Schema, authorization, KPI, and SLO changes in `contracts/` before changing consumers or producers.
 - Keep detailed documentation and orchestration under `docs/`. Each directory keeps a short `README.md` as a local steering document.
 - Use UUIDs, UTC timestamps, institution scope, RFC 9457 problems, idempotency keys, audit events, and trace/correlation context at trust boundaries.
+- Use imports for referenced Java/Kotlin packages and types; fully qualified package names are permitted only in `package` and `import` declarations. Run `make imports` when changing JVM source.
 - Use synthetic data only. Never commit credentials, PII, document contents, local state, or generated build output.
 - Keep future roadmap modules deferred unless their OpenSpec requirements are explicitly added.
 
