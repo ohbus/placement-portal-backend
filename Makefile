@@ -171,10 +171,25 @@ stack-up: ## Build and start the gateway and platform-access services with local
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app up -d --build
 
 stack-health: ## Verify the local application services are reachable.
-	$(COMPOSE) $(COMPOSE_ARGS) --profile app ps
-	curl --fail --silent --show-error http://localhost:8080/api/v1/health >/dev/null
-	curl --fail --silent --show-error http://localhost:8081/api/v1/health >/dev/null
-	echo "application stack health passed"
+	attempt=1; \
+	while (( $$attempt <= $(HEALTH_ATTEMPTS) )); do \
+		rows="$$( $(COMPOSE) $(COMPOSE_ARGS) --profile app ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' )"; \
+		ready=true; \
+		for service in $(APP_SERVICES); do \
+			line="$$(printf '%s\n' "$$rows" | awk -F '|' -v service="$$service" '$$1 == service { print; exit }')"; \
+			[[ "$$line" == "$$service|running|healthy|0" ]] || ready=false; \
+		done; \
+		if $$ready && \
+			curl --fail --silent --show-error --max-time 5 http://localhost:8080/api/v1/health >/dev/null 2>&1 && \
+			curl --fail --silent --show-error --max-time 5 http://localhost:8081/api/v1/health >/dev/null 2>&1; then \
+			printf '%s\n' "$$rows"; echo "application stack health passed"; exit 0; \
+		fi; \
+		if (( $$attempt == $(HEALTH_ATTEMPTS) )); then \
+			printf '%s\n' "$$rows"; echo "application stack health failed after $(HEALTH_ATTEMPTS) attempts" >&2; exit 1; \
+		fi; \
+		sleep $(HEALTH_WAIT); \
+		attempt=$$((attempt + 1)); \
+	done
 
 stack-e2e: stack-up stack-health ## Run the authenticated synthetic gateway-to-Kafka application journey.
 	bash scripts/stack-e2e.sh
