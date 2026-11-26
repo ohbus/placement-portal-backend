@@ -46,10 +46,13 @@ public final class TopologyGatewayController {
     }
 
     @Post("/institutions")
-    public HttpResponse<Institution> createInstitution(
+    public HttpResponse<?> createInstitution(
             HttpRequest<?> request,
             @Header("Idempotency-Key") String idempotencyKey,
             @Body InstitutionCommand command) {
+        if (command == null) {
+            return malformedRequest(request);
+        }
         return platformAccessClient.createInstitution(
                 request.getHeaders().get("Authorization"),
                 idempotencyKey,
@@ -72,8 +75,11 @@ public final class TopologyGatewayController {
     }
 
     @Post("/campuses")
-    public HttpResponse<Campus> createCampus(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
+    public HttpResponse<?> createCampus(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
                                              @Body CampusCommand command) {
+        if (command == null) {
+            return malformedRequest(request);
+        }
         return platformAccessClient.createCampus(request.getHeaders().get("Authorization"), idempotencyKey,
                 request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"), command);
     }
@@ -91,8 +97,11 @@ public final class TopologyGatewayController {
     }
 
     @Post("/departments")
-    public HttpResponse<Department> createDepartment(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
+    public HttpResponse<?> createDepartment(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
                                                      @Body DepartmentCommand command) {
+        if (command == null) {
+            return malformedRequest(request);
+        }
         return platformAccessClient.createDepartment(request.getHeaders().get("Authorization"), idempotencyKey,
                 request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"), command);
     }
@@ -125,9 +134,17 @@ public final class TopologyGatewayController {
         return null;
     }
 
+    private static HttpResponse<?> malformedRequest(HttpRequest<?> request) {
+        return ProblemResponses.of(ErrorCatalog.MALFORMED_REQUEST,
+                request.getHeaders().get("X-Correlation-Id"));
+    }
+
     @Post("/relationships")
-    public HttpResponse<Relationship> createRelationship(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
+    public HttpResponse<?> createRelationship(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
                                                          @Body RelationshipCommand command) {
+        if (command == null) {
+            return malformedRequest(request);
+        }
         return platformAccessClient.createRelationship(request.getHeaders().get("Authorization"), idempotencyKey,
                 request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"), command);
     }

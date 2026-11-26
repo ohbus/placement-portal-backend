@@ -278,16 +278,28 @@ components:
         title: { type: string, minLength: 1, maxLength: 160 }
         status: { type: integer, minimum: 400, maximum: 599 }
         detail: { type: string, minLength: 1, maxLength: 512 }
-        instance: { type: string, format: uri-reference }
-        code: { type: string }
+        instance: { type: string, format: uri-reference, maxLength: 256 }
+        code: { type: string, pattern: '^[A-Z][A-Z0-9_]*$', maxLength: 80 }
         numericCode: { type: integer, minimum: 100000, maximum: 999999 }
-        errorName: { type: string }
-        source: { type: string }
+        errorName: { type: string, pattern: '^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$', maxLength: 100 }
+        source: { type: string, minLength: 1, maxLength: 80 }
         requestId: { type: string, format: uuid }
         timestamp: { type: string, format: date-time }
-        messageKey: { type: string }
+        messageKey: { type: string, pattern: '^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$', maxLength: 160 }
         correlationId: { type: string, format: uuid }
-        violations: { type: array, maxItems: 50, items: { type: object } }
+        violations:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, message]
+            properties:
+              field: { type: string, minLength: 1, maxLength: 256 }
+              message: { type: string, minLength: 1, maxLength: 512 }
+              messageKey: { type: string, pattern: '^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$', maxLength: 160 }
+              rejectedValue: { type: [string, 'null'], maxLength: 128 }
+      additionalProperties: false
     Institution:
       type: object
       required: [institutionId, name, type, active]

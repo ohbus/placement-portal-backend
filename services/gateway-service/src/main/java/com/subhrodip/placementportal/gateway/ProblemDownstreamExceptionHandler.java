@@ -143,7 +143,7 @@ public final class ProblemDownstreamExceptionHandler
         if (instance == null) {
             return true;
         }
-        if (!instance.isString() || instance.getStringValue().length() > 512
+        if (!instance.isString() || instance.getStringValue().length() > 256
                 || instance.getStringValue().chars().anyMatch(Character::isISOControl)) {
             return false;
         }

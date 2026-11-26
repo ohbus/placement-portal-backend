@@ -53,6 +53,19 @@ class GatewayTopologyBoundaryTest {
         assertEquals(4, probe.calls().get());
     }
 
+    @Test
+    void rejectsNullCommandsAsMalformedRequestsBeforeAnyDownstreamCall() {
+        ClientProbe probe = clientProbe();
+        TopologyGatewayController controller = new TopologyGatewayController(probe.client());
+
+        assertProblem(controller.createInstitution(request(), "synthetic-key", null), "MALFORMED_REQUEST", 400);
+        assertProblem(controller.createCampus(request(), "synthetic-key", null), "MALFORMED_REQUEST", 400);
+        assertProblem(controller.createDepartment(request(), "synthetic-key", null), "MALFORMED_REQUEST", 400);
+        assertProblem(controller.createRelationship(request(), "synthetic-key", null), "MALFORMED_REQUEST", 400);
+
+        assertEquals(0, probe.calls().get());
+    }
+
     private static HttpRequest<?> request() {
         return HttpRequest.GET("/api/v1/topology")
                 .header("X-Correlation-Id", "00000000-0000-0000-0000-000000000002");

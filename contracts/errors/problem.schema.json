@@ -41,7 +41,7 @@
         "properties": {
           "field": { "type": "string", "minLength": 1, "maxLength": 256 },
           "message": { "type": "string", "minLength": 1, "maxLength": 512 },
-          "messageKey": { "type": "string", "maxLength": 160 },
+          "messageKey": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$", "maxLength": 160 },
           "rejectedValue": { "type": ["string", "null"], "maxLength": 128 }
         }
       }

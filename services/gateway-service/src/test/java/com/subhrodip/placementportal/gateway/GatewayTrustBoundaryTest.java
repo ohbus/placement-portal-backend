@@ -174,6 +174,28 @@ class GatewayTrustBoundaryTest {
     }
 
     @Test
+    void rejectsDownstreamProblemWithOversizedInstance() {
+        String problem = "{" +
+                "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
+                "\"title\":\"Access denied\",\"status\":403," +
+                "\"detail\":\"You do not have permission to perform this operation.\"," +
+                "\"instance\":\"/" + "x".repeat(256) + "\"," +
+                "\"code\":\"AUTHORIZATION_ERROR\",\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"correlationId\":\"00000000-0000-0000-0000-000000000001\"," +
+                "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"}";
+        HttpClientResponseException exception = new HttpClientResponseException(
+                "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
+                        .contentType("application/problem+json").body(problem));
+
+        MutableHttpResponse<?> response = new ProblemDownstreamExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health")
+                        .header("X-Correlation-Id", "00000000-0000-0000-0000-000000000001"), exception);
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody(String.class).orElseThrow().contains("DEPENDENCY_UNAVAILABLE"));
+    }
+
+    @Test
     void unexpectedFailuresReturnOnlyTheGovernedProblem() {
         MutableHttpResponse<?> response = new ProblemUnexpectedExceptionHandler().handle(
                 HttpRequest.GET("/api/v1/health"),
