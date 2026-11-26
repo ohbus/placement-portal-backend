@@ -7,7 +7,7 @@ Defines measurable operational behavior and privacy-safe telemetry needed to ope
 ## ADDED Requirements
 
 ### Requirement: Services emit correlated telemetry
-Every service SHALL expose Prometheus metrics, structured JSON logs, and OpenTelemetry traces with service, trace, correlation, institution, and actor identifiers while excluding PII and document contents.
+Every service SHALL expose Prometheus metrics with bounded `service`, `code`, `errorName`, `category`, and `statusClass` labels matching the `ErrorTelemetry` helper and error-handling documentation. Request, trace, actor, institution, and resource identifiers SHALL remain out of metric dimensions. Services SHALL also emit structured JSON logs and OpenTelemetry traces with service, trace, correlation, institution, and actor identifiers while excluding PII and document contents.
 
 #### Scenario: Trace a user journey
 - **WHEN** a request triggers HTTP and Kafka work

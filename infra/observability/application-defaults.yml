@@ -5,7 +5,7 @@ version: 1
 metrics:
   registry: prometheus
   endpoint: /prometheus
-  include: [service, method, status, outcome, institution_id, correlation_id]
+  include: [service, code, errorName, category, statusClass]
   exclude: [request_body, response_body, query_text, document_content, personal_values]
 tracing:
   exporter: otlp
