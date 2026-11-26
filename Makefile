@@ -171,6 +171,7 @@ stack-up: ## Build and start the gateway and platform-access services with local
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app up -d --build
 
 stack-health: ## Verify the local application services are reachable.
+	if ! [[ "$(HEALTH_ATTEMPTS)" =~ ^[1-9][0-9]*$$ ]]; then echo "HEALTH_ATTEMPTS must be a positive integer" >&2; exit 1; fi; \
 	attempt=1; \
 	while (( $$attempt <= $(HEALTH_ATTEMPTS) )); do \
 		rows="$$( $(COMPOSE) $(COMPOSE_ARGS) --profile app ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' )"; \
