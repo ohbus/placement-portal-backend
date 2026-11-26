@@ -225,6 +225,26 @@ class PlatformAccessDatabaseIntegrationTest {
             }
             InstitutionPage globalPage = institutionService.list(admin, 25, null, "support", correlationId, null);
             assertEquals(5, globalPage.items().size());
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("update institutions set active = false where institution_id = '00000000-0000-0000-0000-000000000002'");
+            }
+            assertEquals(5, institutionService.list(admin, 25, null, "support", correlationId, null).items().size());
+            PlatformException inactiveRead = assertThrows(PlatformException.class,
+                    () -> topology.listCampuses(admin, otherUniversity, 25, null, "support", correlationId, null));
+            assertEquals(PlatformError.INSTITUTION_INACTIVE, inactiveRead.error());
+            PlatformException inactiveMutation = assertThrows(PlatformException.class,
+                    () -> topology.createCampus(admin,
+                            new CampusCommand(otherUniversity, "Inactive Campus", true, "support", "MFA_RECENT"),
+                            "inactive-campus-key", correlationId, null));
+            assertEquals(PlatformError.INSTITUTION_INACTIVE, inactiveMutation.error());
+            PlatformException inactiveRelationship = assertThrows(PlatformException.class,
+                    () -> topology.createRelationship(admin,
+                            new RelationshipCommand(college, otherUniversity, "AFFILIATED_WITH", true,
+                                    "support", "MFA_RECENT"), "inactive-relationship-key", correlationId, null));
+            assertEquals(PlatformError.INSTITUTION_INACTIVE, inactiveRelationship.error());
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("update institutions set active = true where institution_id = '00000000-0000-0000-0000-000000000002'");
+            }
             Authentication withoutMfa = Authentication.build("admin-without-mfa", List.of("platform-super-admin"),
                     Map.of("iss", "https://issuer.example/realms/hei"));
             PlatformException missingMfa = assertThrows(PlatformException.class,
@@ -309,7 +329,7 @@ class PlatformAccessDatabaseIntegrationTest {
                  ResultSet result = statement.executeQuery("select count(*) from audit_records "
                          + "where action = 'topology.institution.list' and outcome = 'SUCCESS'")) {
                 assertTrue(result.next());
-                assertEquals(1, result.getInt(1));
+                assertEquals(2, result.getInt(1));
             }
 
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();

@@ -80,6 +80,7 @@ public class AuthorizationService {
             if (!principal.mfaRecent()) {
                 throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
             }
+            requireActiveInstitution(institutionId);
             return;
         }
         if (!hasMembership(principal, institutionId, "topology.read")) {
@@ -95,6 +96,7 @@ public class AuthorizationService {
             if (!principal.mfaRecent()) {
                 throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
             }
+            requireActiveInstitution(institutionId);
             return;
         }
         if (!hasMembership(principal, institutionId, "topology.mutate")) {
@@ -111,6 +113,8 @@ public class AuthorizationService {
             if (!principal.mfaRecent()) {
                 throw new AccessDeniedException(PlatformError.MFA_REQUIRED);
             }
+            requireActiveInstitution(sourceInstitutionId);
+            requireActiveInstitution(targetInstitutionId);
             return;
         }
         if (!hasMembership(principal, sourceInstitutionId, "topology.mutate")
@@ -123,8 +127,30 @@ public class AuthorizationService {
     public boolean hasInstitutionMembership(Authentication authentication, UUID institutionId) {
         Principal principal = principal(authentication);
         return principal.superAdmin()
-                ? principal.mfaRecent()
+                ? principal.mfaRecent() && isActiveInstitution(institutionId)
                 : hasMembership(principal, institutionId, "topology.read");
+    }
+
+    private void requireActiveInstitution(UUID institutionId) {
+        if (!isActiveInstitution(institutionId)) {
+            throw new AccessDeniedException(PlatformError.INSTITUTION_INACTIVE);
+        }
+    }
+
+    private boolean isActiveInstitution(UUID institutionId) {
+        if (institutionId == null) {
+            return false;
+        }
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select active from institutions where institution_id = ?")) {
+            statement.setObject(1, institutionId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() && resultSet.getBoolean("active");
+            }
+        } catch (SQLException e) {
+            throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
+        }
     }
 
     private boolean hasMembership(Principal principal, UUID institutionId, String capability) {
