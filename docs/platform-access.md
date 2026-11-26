@@ -29,6 +29,5 @@ make ci
 `make check` is the Docker-free local gate and does not claim the database
 reliability proof. `make integration-test` requires Docker, starts isolated
 PostgreSQL and Kafka Testcontainers, and is the reliability proof included by
-`make ci`; use synthetic data only. Authenticated Compose E2E is separate and
-remains unverified while the Compose-managed gateway and platform-access
-services are not healthy.
+`make ci`; use synthetic data only. The verified authenticated Compose E2E is
+run separately with `COMPOSE_PROJECT_NAME=placement-portal-e2e make stack-e2e`.
