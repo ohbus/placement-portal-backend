@@ -77,7 +77,8 @@ class PlatformPersistenceErrorTest {
     @Test
     void mapsAuthorizationProjectionDatabaseFailureToDatabaseUnavailable() {
         AuthorizationProjectionListener listener = new AuthorizationProjectionListener(
-                failingDataSource(), new ObjectMapper());
+                failingDataSource(), new ObjectMapper(),
+                new AuthorizationService(failingDataSource(), "synthetic-test-only"));
 
         GovernedException exception = assertThrows(GovernedException.class,
                 () -> listener.membershipChanged("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"data\":{}}"));

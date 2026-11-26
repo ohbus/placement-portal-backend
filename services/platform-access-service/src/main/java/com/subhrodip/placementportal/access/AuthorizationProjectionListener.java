@@ -10,6 +10,7 @@ import io.micronaut.configuration.kafka.annotation.KafkaListener;
 import io.micronaut.configuration.kafka.annotation.OffsetReset;
 import io.micronaut.configuration.kafka.annotation.Topic;
 import io.micronaut.scheduling.annotation.Scheduled;
+import io.micronaut.security.authentication.Authentication;
 import jakarta.transaction.Transactional;
 
 import javax.sql.DataSource;
@@ -26,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -47,10 +49,13 @@ public class AuthorizationProjectionListener {
 
     private final DataSource dataSource;
     private final ObjectMapper objectMapper;
+    private final AuthorizationService authorizationService;
 
-    public AuthorizationProjectionListener(DataSource dataSource, ObjectMapper objectMapper) {
+    public AuthorizationProjectionListener(DataSource dataSource, ObjectMapper objectMapper,
+                                           AuthorizationService authorizationService) {
         this.dataSource = dataSource;
         this.objectMapper = objectMapper;
+        this.authorizationService = Objects.requireNonNull(authorizationService, "authorizationService");
     }
 
     @Topic("identity.membership.v1")
@@ -625,7 +630,7 @@ public class AuthorizationProjectionListener {
         }
     }
 
-    public void replay(UUID eventId, ReplayAuthorization auth) {
+    private void replay(UUID eventId, ReplayAuthorization auth) {
         auth.requireAuditable();
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
@@ -718,6 +723,12 @@ public class AuthorizationProjectionListener {
         } catch (SQLException e) {
             throw new GovernedException(ErrorCatalog.DATABASE_UNAVAILABLE, e);
         }
+    }
+
+    public void replay(UUID eventId, Authentication authentication, String reason, UUID correlationId,
+                       String traceparent) {
+        replay(eventId, new ReplayAuthorization(authentication, authorizationService, reason, correlationId,
+                traceparent));
     }
 
     private static ReplayRow findReplayRow(Connection connection, UUID eventId) throws SQLException {

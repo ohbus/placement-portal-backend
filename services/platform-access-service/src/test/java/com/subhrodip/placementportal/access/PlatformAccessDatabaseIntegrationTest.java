@@ -231,7 +231,8 @@ class PlatformAccessDatabaseIntegrationTest {
                     () -> institutionService.list(withoutMfa, 25, null, "support", correlationId, null));
             assertEquals(PlatformError.MFA_REQUIRED, missingMfa.error());
 
-            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper(),
+                    new AuthorizationService(dataSource, "synthetic-test-only"));
             String membershipEvent = membershipPayload(UUID.fromString("00000000-0000-0000-0000-000000000020"),
                     "00000000-0000-0000-0000-000000000020", "00000000-0000-0000-0000-000000000002",
                     "00000000-0000-0000-0000-000000000002");
@@ -490,7 +491,8 @@ class PlatformAccessDatabaseIntegrationTest {
         try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
             PGSimpleDataSource dataSource = dataSource(postgres);
             seedTopology(dataSource);
-            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper(),
+                    new AuthorizationService(dataSource, "synthetic-test-only"));
             UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000060");
             String payload = membershipPayload(eventId, "00000000-0000-0000-0000-000000000020",
                     "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002");
@@ -537,7 +539,8 @@ class PlatformAccessDatabaseIntegrationTest {
         try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
             PGSimpleDataSource dataSource = dataSource(postgres);
             seedTopology(dataSource);
-            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper(),
+                    new AuthorizationService(dataSource, "synthetic-test-only"));
             UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000070");
             try (Connection connection = dataSource.getConnection();
                  var statement = connection.prepareStatement("insert into inbox_events(event_id, consumer, topic, payload, "
@@ -578,9 +581,13 @@ class PlatformAccessDatabaseIntegrationTest {
         try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
             PGSimpleDataSource dataSource = dataSource(postgres);
             seedTopology(dataSource);
-            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper(),
+                    new AuthorizationService(dataSource, "synthetic-test-only"));
             UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000061");
             UUID correlationId = UUID.fromString("00000000-0000-0000-0000-000000000062");
+            Authentication admin = Authentication.build("synthetic-replay-subject", List.of("platform-super-admin"),
+                    Map.of("iss", "https://issuer.example/realms/hei", "mfa_assurance", "MFA_RECENT",
+                            "mfa_assurance_source", "synthetic-test-only"));
             String payload = membershipPayload(eventId, "00000000-0000-0000-0000-000000000020",
                     "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002");
             try (Connection connection = dataSource.getConnection();
@@ -608,11 +615,8 @@ class PlatformAccessDatabaseIntegrationTest {
                 statement.setString(8, "EVENT_CORRUPT");
                 statement.executeUpdate();
             }
-            ReplayAuthorization authorization = new ReplayAuthorization("synthetic-replay-actor", true, true,
-                    "synthetic replay", "https://issuer.example/realms/hei", "synthetic-replay-subject",
-                    correlationId, "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
-
-            listener.replay(eventId, authorization);
+            listener.replay(eventId, admin, "synthetic replay", correlationId,
+                    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
 
             try (Connection connection = dataSource.getConnection();
                  var statement = connection.prepareStatement("select retry_status, processed_at from inbox_events "
@@ -635,7 +639,7 @@ class PlatformAccessDatabaseIntegrationTest {
                     assertTrue(result.next());
                     assertEquals("REPLAYED", result.getString("retry_status"));
                     assertNotNull(result.getTimestamp("replayed_at"));
-                    assertEquals("synthetic-replay-actor", result.getString("replay_actor"));
+                    assertEquals("synthetic-replay-subject", result.getString("replay_actor"));
                     assertEquals("synthetic replay", result.getString("replay_reason"));
                 }
             }
@@ -647,7 +651,8 @@ class PlatformAccessDatabaseIntegrationTest {
                     "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002"));
 
             GovernedException duplicateReplay = assertThrows(GovernedException.class,
-                    () -> listener.replay(eventId, authorization));
+                    () -> listener.replay(eventId, admin, "synthetic replay", correlationId,
+                            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
             assertEquals("DUPLICATE_EVENT", duplicateReplay.getMessage());
             assertReplayAudit(dataSource, eventId, correlationId, "SUCCESS", 1);
             assertReplayAudit(dataSource, eventId, correlationId, "DENIED", 1);
