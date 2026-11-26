@@ -137,7 +137,7 @@ class GatewayTrustBoundaryTest {
                 "\"detail\":\"You do not have permission to perform this operation.\"," +
                 "\"instance\":\"/api/v1/topology\",\"code\":\"AUTHORIZATION_ERROR\"," +
                 "\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
-                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"correlationId\":\"00000000-0000-0000-0000-000000000001\"," +
                 "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"}";
         ProblemDownstreamExceptionHandler handler = new ProblemDownstreamExceptionHandler();
         HttpClientResponseException exception = new HttpClientResponseException(
@@ -159,7 +159,7 @@ class GatewayTrustBoundaryTest {
                 "\"title\":\"Access denied\",\"status\":403," +
                 "\"detail\":\"You do not have permission to perform this operation.\"," +
                 "\"code\":\"AUTHORIZATION_ERROR\",\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
-                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000002\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"correlationId\":\"00000000-0000-0000-0000-000000000002\"," +
                 "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"}";
         HttpClientResponseException exception = new HttpClientResponseException(
                 "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
@@ -216,6 +216,19 @@ class GatewayTrustBoundaryTest {
 
         for (int i = 0; i < 121; i++) {
             assertEquals(200, first(filter.doFilter(request, chain)).getStatus().getCode());
+        }
+    }
+
+    @Test
+    void metricsAreExcludedFromRateLimiting() {
+        RateLimitFilter filter = new RateLimitFilter(Clock.systemUTC());
+        ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
+
+        for (String path : new String[]{"/api/v1/metrics", "/prometheus"}) {
+            HttpRequest<?> request = HttpRequest.GET(path);
+            for (int i = 0; i < 121; i++) {
+                assertEquals(200, first(filter.doFilter(request, chain)).getStatus().getCode());
+            }
         }
     }
 

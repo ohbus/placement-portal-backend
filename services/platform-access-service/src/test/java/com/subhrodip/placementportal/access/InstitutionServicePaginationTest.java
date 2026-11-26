@@ -15,8 +15,8 @@ class InstitutionServicePaginationTest {
                 InstitutionService.InvalidRequestException.class,
                 () -> InstitutionService.validateLimit(101));
 
-        assertEquals(PlatformError.INVALID_REQUEST, belowMinimum.error());
-        assertEquals(PlatformError.INVALID_REQUEST, aboveMaximum.error());
+        assertEquals(PlatformError.PAGINATION_INVALID, belowMinimum.error());
+        assertEquals(PlatformError.PAGINATION_INVALID, aboveMaximum.error());
     }
 
     @Test

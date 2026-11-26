@@ -74,7 +74,6 @@ public final class ProblemDownstreamExceptionHandler
                     && isTimestamp(problem, "timestamp")
                     && isOptionalInstance(problem)
                     && isOptionalMessageKey(problem, definition.messageKey())
-                    && isOptionalCorrelationId(problem)
                     && isOptionalViolations(problem);
         } catch (IOException | RuntimeException exception) {
             return false;
@@ -89,8 +88,8 @@ public final class ProblemDownstreamExceptionHandler
         if (!requestId.toString().equalsIgnoreCase(text(problem, "requestId"))) {
             return false;
         }
-        JsonNode correlationId = problem.get("correlationId");
-        return correlationId == null || requestId.toString().equalsIgnoreCase(text(problem, "correlationId"));
+        return isUuid(problem, "correlationId")
+                && requestId.toString().equalsIgnoreCase(text(problem, "correlationId"));
     }
 
     private static boolean isCanonicalUuid(String value) {
@@ -115,6 +114,7 @@ public final class ProblemDownstreamExceptionHandler
                 && present(problem, "detail") && present(problem, "code")
                 && present(problem, "numericCode") && present(problem, "errorName")
                 && present(problem, "source") && present(problem, "requestId")
+                && present(problem, "correlationId")
                 && present(problem, "timestamp") && isInteger(problem.get("status"))
                 && isInteger(problem.get("numericCode"));
     }
@@ -154,10 +154,6 @@ public final class ProblemDownstreamExceptionHandler
     private static boolean isOptionalMessageKey(JsonNode problem, String expected) {
         JsonNode messageKey = problem.get("messageKey");
         return messageKey == null || (messageKey.isString() && expected.equals(messageKey.getStringValue()));
-    }
-
-    private static boolean isOptionalCorrelationId(JsonNode problem) {
-        return problem.get("correlationId") == null || isUuid(problem, "correlationId");
     }
 
     private static boolean isOptionalViolations(JsonNode problem) {

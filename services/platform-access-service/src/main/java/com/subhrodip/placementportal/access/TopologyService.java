@@ -333,7 +333,7 @@ public class TopologyService {
     }
 
     private static void validateLimit(int limit) {
-        if (limit < 1 || limit > MAX_PAGE_SIZE) throw new PlatformException(PlatformError.INVALID_REQUEST);
+        if (limit < 1 || limit > MAX_PAGE_SIZE) throw new PlatformException(PlatformError.PAGINATION_INVALID);
     }
 
     private static void requireIdempotencyKey(String key) {

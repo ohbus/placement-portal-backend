@@ -28,7 +28,7 @@ Collection page contracts SHALL permit `nextCursor` to be null on a final page.
 
 #### Scenario: Reject an invalid page size
 - **WHEN** an authorized client requests a collection with a page size outside the governed 1..100 range
-- **THEN** the system returns an `INVALID_REQUEST` problem and does not execute the collection query
+- **THEN** the system returns a governed `PAGINATION_INVALID` problem and does not execute the collection query
 
 #### Scenario: Paginate a scoped collection
 - **WHEN** an authorized client requests a collection with a page size within the governed 1..100 range

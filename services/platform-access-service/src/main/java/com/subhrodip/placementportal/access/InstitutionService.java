@@ -337,7 +337,7 @@ public class InstitutionService {
 
     static int validateLimit(int requestedLimit) {
         if (requestedLimit < 1 || requestedLimit > MAX_PAGE_SIZE) {
-            throw new InvalidRequestException(PlatformError.INVALID_REQUEST);
+            throw new InvalidRequestException(PlatformError.PAGINATION_INVALID);
         }
         return requestedLimit;
     }

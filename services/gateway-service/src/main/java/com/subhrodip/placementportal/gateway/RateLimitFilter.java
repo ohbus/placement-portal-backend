@@ -51,7 +51,9 @@ public final class RateLimitFilter implements HttpServerFilter {
 
     @Override
     public Publisher<MutableHttpResponse<?>> doFilter(HttpRequest<?> request, ServerFilterChain chain) {
-        if (request.getPath().equals("/api/v1/health") || request.getPath().equals("/api/v1/metrics")) {
+        if (request.getPath().equals("/api/v1/health")
+                || request.getPath().equals("/api/v1/metrics")
+                || request.getPath().equals("/prometheus")) {
             return chain.proceed(request);
         }
         String key = request.getHeaders().get("Authorization");

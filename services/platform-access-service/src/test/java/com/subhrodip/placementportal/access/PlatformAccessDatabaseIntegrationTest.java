@@ -107,7 +107,7 @@ class PlatformAccessDatabaseIntegrationTest {
             assertEquals(PlatformError.INVALID_REQUEST, missingScope.error());
             PlatformException invalidPagination = assertThrows(PlatformException.class,
                     () -> topology.listCampuses(admin, university, 0, null, "support", correlationId, null));
-            assertEquals(PlatformError.INVALID_REQUEST, invalidPagination.error());
+            assertEquals(PlatformError.PAGINATION_INVALID, invalidPagination.error());
             PlatformException invalidCursor = assertThrows(PlatformException.class,
                     () -> topology.listCampuses(admin, university, 25, "not-a-uuid", "support", correlationId, null));
             assertEquals(PlatformError.INVALID_CURSOR, invalidCursor.error());
@@ -369,6 +369,10 @@ class PlatformAccessDatabaseIntegrationTest {
                     () -> auditSearch.search(admin, 10, null, null, "2030-01-01T00:00:00Z", null, null,
                             null, null, null, null, null, null, "support audit", correlationId, null));
             assertEquals(PlatformError.INVALID_REQUEST, missingBounds.error());
+            PlatformException invalidAuditPagination = assertThrows(PlatformException.class,
+                    () -> auditSearch.search(admin, 0, null, auditFrom, auditTo, null, null,
+                            null, null, null, null, null, null, "support audit", correlationId, null));
+            assertEquals(PlatformError.PAGINATION_INVALID, invalidAuditPagination.error());
             PlatformException missingReason = assertThrows(PlatformException.class,
                     () -> auditSearch.search(admin, 10, null, auditFrom, auditTo,
                             null, null, null, null, null, null, null, null, null, correlationId, null));

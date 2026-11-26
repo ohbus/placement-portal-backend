@@ -11,7 +11,7 @@ The system SHALL use immutable catalog-backed error definitions with a six-digit
 
 #### Scenario: Return a public problem
 - **WHEN** a gateway or platform-access boundary emits a failure
-- **THEN** it returns `application/problem+json` containing `type`, `title`, `status`, `code`, `numericCode`, `errorName`, `source`, `requestId`, `detail`, and `timestamp`, with v1 `correlationId` equal to `requestId`
+- **THEN** it returns `application/problem+json` containing `type`, `title`, `status`, `code`, `numericCode`, `errorName`, `source`, `requestId`, `detail`, `timestamp`, and `correlationId`, with v1 `correlationId` equal to `requestId`
 
 ### Requirement: Public error data is safe and bounded
 The system SHALL exclude stack traces, exception classes, causes, SQL, credentials, tokens, raw payloads, unrestricted exception text, and unredacted rejected values. Validation violations SHALL be bounded, deterministic, and sanitized.

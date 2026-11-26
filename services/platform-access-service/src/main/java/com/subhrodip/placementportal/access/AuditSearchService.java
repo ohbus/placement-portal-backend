@@ -105,7 +105,7 @@ public class AuditSearchService {
 
     private static int validateLimit(int requestedLimit) {
         if (requestedLimit < 1 || requestedLimit > MAX_PAGE_SIZE) {
-            throw new InstitutionService.InvalidRequestException(PlatformError.INVALID_REQUEST);
+            throw new InstitutionService.InvalidRequestException(PlatformError.PAGINATION_INVALID);
         }
         return requestedLimit;
     }

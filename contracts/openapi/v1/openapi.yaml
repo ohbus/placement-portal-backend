@@ -272,12 +272,12 @@ components:
           enum: [UP, DOWN]
     Problem:
       type: object
-      required: [type, title, status, code, numericCode, errorName, source, requestId, timestamp]
+      required: [type, title, status, code, numericCode, errorName, source, requestId, detail, timestamp, correlationId]
       properties:
         type: { type: string, format: uri }
-        title: { type: string }
+        title: { type: string, minLength: 1, maxLength: 160 }
         status: { type: integer, minimum: 400, maximum: 599 }
-        detail: { type: string }
+        detail: { type: string, minLength: 1, maxLength: 512 }
         instance: { type: string, format: uri-reference }
         code: { type: string }
         numericCode: { type: integer, minimum: 100000, maximum: 999999 }
@@ -286,7 +286,7 @@ components:
         requestId: { type: string, format: uuid }
         timestamp: { type: string, format: date-time }
         messageKey: { type: string }
-        correlationId: { type: string }
+        correlationId: { type: string, format: uuid }
         violations: { type: array, maxItems: 50, items: { type: object } }
     Institution:
       type: object

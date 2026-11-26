@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.gateway;
 
+import com.subhrodip.placementportal.errors.ErrorCatalog;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
@@ -27,10 +28,14 @@ public final class TopologyGatewayController {
     }
 
     @Get("/institutions")
-    public HttpResponse<InstitutionPage> listInstitutions(
+    public HttpResponse<?> listInstitutions(
             HttpRequest<?> request,
             @QueryValue("limit") @Nullable Integer limit,
             @QueryValue("cursor") @Nullable String cursor) {
+        HttpResponse<?> validation = invalidLimit(request, limit);
+        if (validation != null) {
+            return validation;
+        }
         return platformAccessClient.listInstitutions(
                 request.getHeaders().get("Authorization"),
                 request.getHeaders().get("X-Correlation-Id"),
@@ -55,8 +60,12 @@ public final class TopologyGatewayController {
     }
 
     @Get("/campuses")
-    public HttpResponse<CampusPage> listCampuses(HttpRequest<?> request, @QueryValue UUID institutionId,
+    public HttpResponse<?> listCampuses(HttpRequest<?> request, @QueryValue @Nullable UUID institutionId,
                                                   @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        HttpResponse<?> validation = invalidTenantCollection(request, institutionId, limit);
+        if (validation != null) {
+            return validation;
+        }
         return platformAccessClient.listCampuses(request.getHeaders().get("Authorization"),
                 request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"),
                 request.getHeaders().get("X-Access-Reason"), institutionId, limit, cursor);
@@ -70,8 +79,12 @@ public final class TopologyGatewayController {
     }
 
     @Get("/departments")
-    public HttpResponse<DepartmentPage> listDepartments(HttpRequest<?> request, @QueryValue UUID institutionId,
+    public HttpResponse<?> listDepartments(HttpRequest<?> request, @QueryValue @Nullable UUID institutionId,
                                                         @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        HttpResponse<?> validation = invalidTenantCollection(request, institutionId, limit);
+        if (validation != null) {
+            return validation;
+        }
         return platformAccessClient.listDepartments(request.getHeaders().get("Authorization"),
                 request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"),
                 request.getHeaders().get("X-Access-Reason"), institutionId, limit, cursor);
@@ -85,11 +98,31 @@ public final class TopologyGatewayController {
     }
 
     @Get("/relationships")
-    public HttpResponse<RelationshipPage> listRelationships(HttpRequest<?> request, @QueryValue UUID institutionId,
+    public HttpResponse<?> listRelationships(HttpRequest<?> request, @QueryValue @Nullable UUID institutionId,
                                                              @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        HttpResponse<?> validation = invalidTenantCollection(request, institutionId, limit);
+        if (validation != null) {
+            return validation;
+        }
         return platformAccessClient.listRelationships(request.getHeaders().get("Authorization"),
                 request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"),
                 request.getHeaders().get("X-Access-Reason"), institutionId, limit, cursor);
+    }
+
+    private static HttpResponse<?> invalidTenantCollection(HttpRequest<?> request, UUID institutionId, Integer limit) {
+        if (institutionId == null) {
+            return ProblemResponses.of(ErrorCatalog.TENANT_CONTEXT_REQUIRED,
+                    request.getHeaders().get("X-Correlation-Id"));
+        }
+        return invalidLimit(request, limit);
+    }
+
+    private static HttpResponse<?> invalidLimit(HttpRequest<?> request, Integer limit) {
+        if (limit != null && (limit < 1 || limit > 100)) {
+            return ProblemResponses.of(ErrorCatalog.PAGINATION_INVALID,
+                    request.getHeaders().get("X-Correlation-Id"));
+        }
+        return null;
     }
 
     @Post("/relationships")
