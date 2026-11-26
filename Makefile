@@ -137,6 +137,7 @@ infra-up-telemetry: ## Start core infrastructure with the telemetry profile.
 
 # `infra-health` is read-only against Docker state, needs Docker Compose and awk, is safe for CI only when Docker is intentionally provisioned, and proves core health plus readiness of any started telemetry services.
 infra-health: ## Verify core health and started telemetry readiness.
+	if ! [[ "$(HEALTH_ATTEMPTS)" =~ ^[1-9][0-9]*$$ ]]; then echo "HEALTH_ATTEMPTS must be a positive integer" >&2; exit 1; fi; \
 	attempt=1; \
 	while (( $$attempt <= $(HEALTH_ATTEMPTS) )); do \
 		rows="$$( $(COMPOSE) $(COMPOSE_ARGS) ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' )"; \
