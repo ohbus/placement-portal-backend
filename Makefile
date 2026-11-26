@@ -13,8 +13,8 @@ NODE ?= node
 PYTHON ?= python3
 RUBY ?= ruby
 TAIL ?= 100
-HEALTH_ATTEMPTS ?= 30
-HEALTH_WAIT ?= 2
+HEALTH_ATTEMPTS ?= 20
+HEALTH_WAIT ?= 10
 GRADLE_OUTPUT_LOCK ?= $(CURDIR)/.gradle-output.lock
 
 CORE_SERVICES := postgres kafka keycloak minio mailpit clamav
