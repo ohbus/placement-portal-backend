@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Singleton
 public final class ProblemDownstreamExceptionHandler
@@ -26,6 +27,8 @@ public final class ProblemDownstreamExceptionHandler
     private static final Set<String> ALLOWED_FIELDS = Set.of(
             "type", "title", "status", "detail", "instance", "code", "numericCode", "errorName", "source",
             "requestId", "timestamp", "messageKey", "correlationId", "violations");
+    private static final Pattern MESSAGE_KEY_PATTERN =
+            Pattern.compile("^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$");
     private static final JsonMapper JSON = JsonMapper.createDefault();
 
     @Override
@@ -63,6 +66,7 @@ public final class ProblemDownstreamExceptionHandler
             String errorName = text(problem, "errorName");
             var definition = ErrorCatalog.require(errorName);
             return responseStatus == definition.httpStatus()
+                    && problem.get("status").getIntValue() == responseStatus
                     && definition.title().equals(text(problem, "title"))
                     && definition.safeDetail().equals(text(problem, "detail"))
                     && definition.code().equals(text(problem, "code"))
@@ -182,7 +186,7 @@ public final class ProblemDownstreamExceptionHandler
             }
             JsonNode messageKey = violation.get("messageKey");
             JsonNode rejectedValue = violation.get("rejectedValue");
-            if (messageKey != null && (!messageKey.isString() || messageKey.getStringValue().length() > 160)
+            if (messageKey != null && !isCanonicalMessageKey(messageKey)
                     || rejectedValue != null && (!rejectedValue.isNull()
                     && (!rejectedValue.isString() || rejectedValue.getStringValue().length() > 128
                     || !SensitiveDataSanitizer.sanitize(
@@ -192,6 +196,12 @@ public final class ProblemDownstreamExceptionHandler
             }
         }
         return true;
+    }
+
+    private static boolean isCanonicalMessageKey(JsonNode messageKey) {
+        return messageKey.isString() && messageKey.getStringValue().length() >= 1
+                && messageKey.getStringValue().length() <= 160
+                && MESSAGE_KEY_PATTERN.matcher(messageKey.getStringValue()).matches();
     }
 
     private static boolean present(JsonNode object, String field) {

@@ -153,6 +153,51 @@ class GatewayTrustBoundaryTest {
     }
 
     @Test
+    void rejectsDownstreamProblemWithMismatchedStatus() {
+        String problem = "{" +
+                "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
+                "\"title\":\"Access denied\",\"status\":500," +
+                "\"detail\":\"You do not have permission to perform this operation.\"," +
+                "\"code\":\"AUTHORIZATION_ERROR\",\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"correlationId\":\"00000000-0000-0000-0000-000000000001\"," +
+                "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"}";
+        HttpClientResponseException exception = new HttpClientResponseException(
+                "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
+                        .contentType("application/problem+json").body(problem));
+
+        MutableHttpResponse<?> response = new ProblemDownstreamExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health")
+                        .header("X-Correlation-Id", "00000000-0000-0000-0000-000000000001"), exception);
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody(String.class).orElseThrow().contains("DEPENDENCY_UNAVAILABLE"));
+    }
+
+    @Test
+    void rejectsDownstreamProblemWithInvalidViolationMessageKeys() {
+        String problem = "{" +
+                "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
+                "\"title\":\"Access denied\",\"status\":403," +
+                "\"detail\":\"You do not have permission to perform this operation.\"," +
+                "\"code\":\"AUTHORIZATION_ERROR\",\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"correlationId\":\"00000000-0000-0000-0000-000000000001\"," +
+                "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"," +
+                "\"violations\":[{\"field\":\"name\",\"message\":\"invalid\",\"messageKey\":\"Errors.Invalid\"}," +
+                "{\"field\":\"name\",\"message\":\"invalid\",\"messageKey\":\"\"}," +
+                "{\"field\":\"name\",\"message\":\"invalid\",\"messageKey\":\"" + "a".repeat(161) + "\"}]}";
+        HttpClientResponseException exception = new HttpClientResponseException(
+                "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
+                        .contentType("application/problem+json").body(problem));
+
+        MutableHttpResponse<?> response = new ProblemDownstreamExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health")
+                        .header("X-Correlation-Id", "00000000-0000-0000-0000-000000000001"), exception);
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody(String.class).orElseThrow().contains("DEPENDENCY_UNAVAILABLE"));
+    }
+
+    @Test
     void rejectsGovernedDownstreamProblemWithMismatchedCorrelation() {
         String problem = "{" +
                 "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
