@@ -132,6 +132,7 @@ public class AuthorizationService {
                 select 1
                 from principals p
                 join memberships m on m.principal_id = p.principal_id
+                join institutions institution on institution.institution_id = m.institution_id and institution.active
                 join roles r on r.role_id = m.role_id and r.active
                 join role_permissions rp on rp.role_id = r.role_id
                 join permissions permission on permission.permission_id = rp.permission_id and permission.active

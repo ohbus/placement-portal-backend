@@ -54,6 +54,11 @@ public class AuditSearchService {
         if (scope != null && !scope.equals("GLOBAL_PROVIDER") && !scope.equals("INSTITUTION")) {
             throw new InstitutionService.InvalidRequestException(PlatformError.INVALID_REQUEST);
         }
+        String effectiveScope = scope == null ? "GLOBAL_PROVIDER" : scope;
+        if ((effectiveScope.equals("GLOBAL_PROVIDER") && institutionId != null)
+                || (effectiveScope.equals("INSTITUTION") && institutionId == null)) {
+            throw new InstitutionService.InvalidRequestException(PlatformError.INVALID_REQUEST);
+        }
         Cursor after = parseCursor(cursor);
 
         List<Object> parameters = new ArrayList<>();
@@ -73,7 +78,7 @@ public class AuditSearchService {
         appendFilter(sql, parameters, "correlation_id", correlationId);
         appendFilter(sql, parameters, "traceparent", traceparent);
         appendFilter(sql, parameters, "scope_institution_id", institutionId);
-        appendFilter(sql, parameters, "scope_type", scope);
+        appendFilter(sql, parameters, "scope_type", effectiveScope);
         if (after != null) {
             sql.append(" and (created_at < ? or (created_at = ? and audit_id < ?))");
             parameters.add(after.createdAt());

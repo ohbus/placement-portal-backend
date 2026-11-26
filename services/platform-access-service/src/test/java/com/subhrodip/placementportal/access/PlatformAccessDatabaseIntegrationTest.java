@@ -269,6 +269,13 @@ class PlatformAccessDatabaseIntegrationTest {
             AuthorizationService authorization = new AuthorizationService(dataSource, "synthetic-test-only");
             assertTrue(authorization.hasInstitutionMembership(projectedOperator, otherUniversity));
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("update institutions set active = false where institution_id = '00000000-0000-0000-0000-000000000002'");
+            }
+            assertFalse(authorization.hasInstitutionMembership(projectedOperator, otherUniversity));
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("update institutions set active = true where institution_id = '00000000-0000-0000-0000-000000000002'");
+            }
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
                 statement.executeUpdate("update authorization_projection_watermarks set updated_at = now() - interval '6 minutes' "
                         + "where stream = 'membership'");
             }
@@ -352,6 +359,7 @@ class PlatformAccessDatabaseIntegrationTest {
 
             AuditPage firstAuditPage = auditSearch.search(admin, 1, null, auditFrom, auditTo, null, null,
                     null, null, null, null, null, null, "support audit", correlationId, null);
+            assertTrue(firstAuditPage.items().stream().allMatch(item -> "GLOBAL_PROVIDER".equals(item.scope())));
             assertTrue(firstAuditPage.hasNext());
             AuditPage secondAuditPage = auditSearch.search(admin, 1, firstAuditPage.nextCursor(), auditFrom, auditTo,
                     null, null, null, null, null, null, null, null, "support audit", correlationId, null);
@@ -364,6 +372,15 @@ class PlatformAccessDatabaseIntegrationTest {
                     "INSTITUTION", "support audit", correlationId, null);
             assertTrue(institutionAudit.items().stream().allMatch(item -> "INSTITUTION".equals(item.scope())));
             assertTrue(institutionAudit.items().stream().allMatch(item -> university.equals(item.institutionId())));
+
+            PlatformException missingInstitutionScope = assertThrows(PlatformException.class,
+                    () -> auditSearch.search(admin, 10, null, auditFrom, auditTo, null, null,
+                            null, null, null, null, university, "GLOBAL_PROVIDER", "support audit", correlationId, null));
+            assertEquals(PlatformError.INVALID_REQUEST, missingInstitutionScope.error());
+            PlatformException missingInstitutionId = assertThrows(PlatformException.class,
+                    () -> auditSearch.search(admin, 10, null, auditFrom, auditTo, null, null,
+                            null, null, null, null, null, "INSTITUTION", "support audit", correlationId, null));
+            assertEquals(PlatformError.INVALID_REQUEST, missingInstitutionId.error());
 
             PlatformException missingBounds = assertThrows(PlatformException.class,
                     () -> auditSearch.search(admin, 10, null, null, "2030-01-01T00:00:00Z", null, null,
