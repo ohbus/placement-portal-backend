@@ -42,6 +42,17 @@ class ErrorRuntimeTest {
     }
 
     @Test
+    void rateLimitMetadataMatchesAuthoritativeCatalog() {
+        var definition = ErrorCatalog.RATE_LIMIT_EXCEEDED;
+
+        assertEquals("Too many requests were received; retry after the indicated delay.", definition.safeDetail());
+        assertEquals("gateway", definition.owner());
+        assertEquals("docs/operations/runbooks/errors/rate_limit_exceeded.md", definition.runbook());
+        assertEquals("RETRY_AFTER", definition.retryPolicy().name());
+        assertEquals(429, definition.httpStatus());
+    }
+
+    @Test
     void governedExceptionRejectsUncatalogedDefinitionAndKeepsSafeMessage() {
         var uncataloged = new ErrorDefinition(
                 "INTERNAL_ERROR", 999999, "NOT_CATALOGED", "Internal", "safe", "errors.test", 500,

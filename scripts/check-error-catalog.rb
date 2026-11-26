@@ -21,11 +21,48 @@ repository_root = File.expand_path("..", root)
 
 runtime_path = File.join(repository_root, "libs", "errors", "src", "main", "java",
                          "com", "subhrodip", "placementportal", "errors", "ErrorCatalog.java")
-runtime_definitions = File.read(runtime_path).scan(
-  /public static final ErrorDefinition \w+ = define\(\s*"[^"]+",\s*(\d+),\s*"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)"/m
-).map { |numeric_code, error_name| [numeric_code.to_i, error_name] }
-catalog_definitions = errors.map { |entry| [entry.fetch("numericCode"), entry.fetch("errorName")] }
-raise "runtime error catalog does not match contract catalog" unless runtime_definitions.sort == catalog_definitions.sort
+runtime_source = File.read(runtime_path)
+default_metadata = runtime_source.match(
+  /return define\(code,\s*numericCode,\s*errorName,\s*title,\s*safeDetail,\s*messageKey,\s*httpStatus,\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",/m
+)
+raise "runtime catalog defaults are missing" unless default_metadata
+runtime_defaults = default_metadata.captures
+
+runtime_definitions = runtime_source.scan(
+  /public static final ErrorDefinition \w+ = define\((.*?)\);/m
+).map do |(body)|
+  fields = body.gsub(/\s+/, " ").match(
+    /"([^"]+)",\s*(\d+),\s*"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*(\d+),\s*(?:"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*)?ErrorSeverity\.([A-Z]+),\s*RetryPolicy\.([A-Z_]+),\s*DisclosurePolicy\.([A-Z_]+),\s*ErrorLayer\.([A-Z_]+),\s*ErrorCategory\.([A-Z_]+)\s*\z/
+  )
+  raise "could not parse runtime error catalog definition: #{body}" unless fields
+  captures = fields.captures
+  source, owner, runbook = captures[7, 3]
+  source, owner, runbook = runtime_defaults if source.nil?
+  {
+    "code" => captures[0], "numericCode" => captures[1].to_i, "errorName" => captures[2],
+    "title" => captures[3], "safeDetail" => captures[4], "messageKey" => captures[5],
+    "httpStatus" => captures[6].to_i, "source" => source, "owner" => owner, "runbook" => runbook,
+    "severity" => captures[10], "retryPolicy" => captures[11],
+    "disclosurePolicy" => captures[12], "layer" => captures[13], "category" => captures[14]
+  }
+end
+
+fields_to_compare = %w[
+  code numericCode errorName safeDetail messageKey title httpStatus source owner runbook
+  severity retryPolicy disclosurePolicy layer category
+]
+runtime_by_name = runtime_definitions.to_h { |entry| [entry.fetch("errorName"), entry] }
+catalog_by_name = errors.to_h { |entry| [entry.fetch("errorName"), entry] }
+raise "runtime error catalog does not match contract catalog" unless runtime_by_name.keys.sort == catalog_by_name.keys.sort
+runtime_by_name.each do |error_name, runtime_entry|
+  contract_entry = catalog_by_name.fetch(error_name)
+  fields_to_compare.each do |field|
+    next if runtime_entry.fetch(field) == contract_entry.fetch(field)
+
+    raise "runtime catalog mismatch for #{error_name}.#{field}: " \
+          "runtime=#{runtime_entry.fetch(field).inspect} contract=#{contract_entry.fetch(field).inspect}"
+  end
+end
 
 names = errors.map { |entry| entry.fetch("errorName") }
 codes = errors.map { |entry| entry.fetch("numericCode") }

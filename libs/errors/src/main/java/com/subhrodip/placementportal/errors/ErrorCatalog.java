@@ -91,16 +91,19 @@ public final class ErrorCatalog {
     public static final ErrorDefinition DEPENDENCY_UNAVAILABLE = define(
             "AVAILABILITY_ERROR", 900501, "DEPENDENCY_UNAVAILABLE", "Dependency unavailable",
             "A required dependency is temporarily unavailable.", "errors.dependency.unavailable", 503,
+            "placement-platform", "platform-access", "docs/operations/runbooks/errors/dependency-unavailable.md",
             ErrorSeverity.ERROR, RetryPolicy.RETRY_AFTER, DisclosurePolicy.INTERNAL_REDACTED, ErrorLayer.INTEGRATION,
             ErrorCategory.AVAILABILITY);
     public static final ErrorDefinition OUTBOX_PUBLISH_FAILED = define(
             "COMMUNICATION_ERROR", 900502, "OUTBOX_PUBLISH_FAILED", "Event publication failed",
             "An event could not be published and will be retried.", "errors.outbox.publish-failed", 503,
+            "placement-platform", "platform-access", "docs/operations/runbooks/errors/outbox-publish-failed.md",
             ErrorSeverity.ERROR, RetryPolicy.RETRY_AFTER, DisclosurePolicy.INTERNAL_REDACTED, ErrorLayer.MESSAGING,
             ErrorCategory.COMMUNICATION);
     public static final ErrorDefinition EVENT_CORRUPT = define(
             "DATA_CONSISTENCY_ERROR", 900503, "EVENT_CORRUPT", "Event rejected",
             "The event could not be processed.", "errors.event.corrupt", 500,
+            "placement-platform", "platform-access", "docs/operations/runbooks/errors/event-corrupt.md",
             ErrorSeverity.CRITICAL, RetryPolicy.NEVER, DisclosurePolicy.INTERNAL_REDACTED, ErrorLayer.MESSAGING,
             ErrorCategory.DATA_CONSISTENCY);
     public static final ErrorDefinition DUPLICATE_EVENT = define(
@@ -111,21 +114,25 @@ public final class ErrorCatalog {
     public static final ErrorDefinition RETRY_EXHAUSTED = define(
             "AVAILABILITY_ERROR", 900505, "RETRY_EXHAUSTED", "Retry limit reached",
             "Processing was stopped after the retry limit was reached.", "errors.retry.exhausted", 503,
+            "placement-platform", "platform-access", "docs/operations/runbooks/errors/retry-exhausted.md",
             ErrorSeverity.ERROR, RetryPolicy.NEVER, DisclosurePolicy.INTERNAL_REDACTED, ErrorLayer.MESSAGING,
             ErrorCategory.AVAILABILITY);
     public static final ErrorDefinition DATABASE_UNAVAILABLE = define(
             "AVAILABILITY_ERROR", 900506, "DATABASE_UNAVAILABLE", "Database unavailable",
             "The data store is temporarily unavailable.", "errors.database.unavailable", 503,
+            "placement-platform", "platform-access", "docs/operations/runbooks/errors/database-unavailable.md",
             ErrorSeverity.CRITICAL, RetryPolicy.RETRY_AFTER, DisclosurePolicy.INTERNAL_REDACTED, ErrorLayer.PERSISTENCE,
             ErrorCategory.AVAILABILITY);
     public static final ErrorDefinition RATE_LIMIT_EXCEEDED = define(
             "RATE_LIMIT_EXCEEDED", 900507, "RATE_LIMIT_EXCEEDED", "Rate limit exceeded",
-            "Too many requests were received. Retry after the indicated delay.", "errors.rate-limit.exceeded", 429,
+            "Too many requests were received; retry after the indicated delay.", "errors.rate-limit.exceeded", 429,
+            "placement-platform", "gateway", "docs/operations/runbooks/errors/rate_limit_exceeded.md",
             ErrorSeverity.WARN, RetryPolicy.RETRY_AFTER, DisclosurePolicy.PUBLIC, ErrorLayer.INTERFACE,
             ErrorCategory.AVAILABILITY);
     public static final ErrorDefinition UNEXPECTED_INTERNAL_ERROR = define(
             "INTERNAL_ERROR", 900901, "UNEXPECTED_INTERNAL_ERROR", "Internal error",
             "The operation could not be completed.", "errors.internal.unexpected", 500,
+            "placement-platform", "platform-access", "docs/operations/runbooks/errors/unexpected-internal-error.md",
             ErrorSeverity.CRITICAL, RetryPolicy.NEVER, DisclosurePolicy.INTERNAL_REDACTED, ErrorLayer.SHARED_RUNTIME,
             ErrorCategory.INTERNAL);
 
@@ -184,9 +191,30 @@ public final class ErrorCatalog {
             DisclosurePolicy disclosurePolicy,
             ErrorLayer layer,
             ErrorCategory category) {
+        return define(code, numericCode, errorName, title, safeDetail, messageKey, httpStatus,
+                "placement-platform", "platform-access", "docs/error-handling.md", severity, retryPolicy,
+                disclosurePolicy, layer, category);
+    }
+
+    private static ErrorDefinition define(
+            String code,
+            int numericCode,
+            String errorName,
+            String title,
+            String safeDetail,
+            String messageKey,
+            int httpStatus,
+            String source,
+            String owner,
+            String runbook,
+            ErrorSeverity severity,
+            RetryPolicy retryPolicy,
+            DisclosurePolicy disclosurePolicy,
+            ErrorLayer layer,
+            ErrorCategory category) {
         return new ErrorDefinition(
                 code, numericCode, errorName, title, safeDetail, messageKey, httpStatus,
-                "placement-platform", "platform-access", "docs/error-handling.md",
+                source, owner, runbook,
                 severity, retryPolicy, disclosurePolicy, layer, category);
     }
 }
