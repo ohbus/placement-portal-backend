@@ -4,10 +4,48 @@
   "title": "Placement Portal governed error catalog",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "problemMediaType", "errors"],
+  "required": [
+    "version", "problemMediaType", "identity", "publicResponseRules", "transportDefaults", "errors"
+  ],
   "properties": {
     "version": { "type": "string", "const": "1" },
     "problemMediaType": { "type": "string", "const": "application/problem+json" },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["numericCode", "errorName", "requestId", "correlationId"],
+      "properties": {
+        "numericCode": { "type": "string", "const": "six-digit immutable integer" },
+        "errorName": { "type": "string", "const": "SCREAMING_SNAKE_CASE immutable name" },
+        "requestId": { "type": "string", "const": "canonical request UUID" },
+        "correlationId": { "type": "string", "const": "v1 compatibility alias equal to requestId" }
+      }
+    },
+    "publicResponseRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed", "forbidden"],
+      "properties": {
+        "allowed": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "forbidden": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "transportDefaults": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["REST", "MESSAGING", "STARTUP", "SCHEDULED", "DEPENDENCY"] }
+    },
     "errors": {
       "type": "array",
       "minItems": 1,

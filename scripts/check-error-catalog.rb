@@ -6,6 +6,28 @@ require "yaml"
 root = ARGV.fetch(0, "contracts")
 path = File.join(root, "errors", "error-catalog.yaml")
 catalog = YAML.load_file(path)
+expected_identity = {
+  "numericCode" => "six-digit immutable integer",
+  "errorName" => "SCREAMING_SNAKE_CASE immutable name",
+  "requestId" => "canonical request UUID",
+  "correlationId" => "v1 compatibility alias equal to requestId"
+}
+expected_public_response_rules = {
+  "allowed" => %w[
+    type title status detail instance code numericCode errorName source requestId timestamp
+    correlationId messageKey violations
+  ],
+  "forbidden" => %w[
+    stackTrace exceptionClass cause sql token secret credential rawPayload unrestrictedExceptionMessage
+  ]
+}
+expected_transport_defaults = %w[REST MESSAGING]
+raise "catalog must be a mapping" unless catalog.is_a?(Hash)
+raise "unsupported catalog version" unless catalog.fetch("version") == "1"
+raise "unsupported problem media type" unless catalog.fetch("problemMediaType") == "application/problem+json"
+raise "identity metadata is invalid" unless catalog.fetch("identity") == expected_identity
+raise "publicResponseRules metadata is invalid" unless catalog.fetch("publicResponseRules") == expected_public_response_rules
+raise "transportDefaults metadata is invalid" unless catalog.fetch("transportDefaults") == expected_transport_defaults
 errors = catalog.fetch("errors")
 raise "error catalog must contain errors" unless errors.is_a?(Array) && !errors.empty?
 
@@ -14,7 +36,7 @@ allowed_layers = %w[INTERFACE APPLICATION DOMAIN PERSISTENCE MESSAGING INTEGRATI
 allowed_retry_policies = %w[NEVER RETRY_AFTER REAUTHENTICATE IDEMPOTENT_RETRY RESYNC]
 allowed_disclosure_policies = %w[PUBLIC RESOURCE_HIDDEN_WHEN_UNAUTHORIZED INTERNAL_REDACTED]
 allowed_transports = %w[REST MESSAGING STARTUP SCHEDULED DEPENDENCY]
-transport_defaults = catalog.fetch("transportDefaults", [])
+transport_defaults = catalog.fetch("transportDefaults")
 raise "transportDefaults are missing" unless transport_defaults.is_a?(Array) && !transport_defaults.empty?
 raise "unsupported default transport" unless transport_defaults.all? { |transport| allowed_transports.include?(transport) }
 repository_root = File.expand_path("..", root)
