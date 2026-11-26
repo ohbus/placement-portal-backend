@@ -471,6 +471,15 @@ class PlatformAccessDatabaseIntegrationTest {
             }
             assertEquals("55000", deleteFailure.getSQLState());
 
+            SQLException truncateFailure;
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.createStatement()) {
+                truncateFailure = assertThrows(SQLException.class,
+                        () -> statement.executeUpdate("truncate table audit_records"));
+            }
+            assertEquals("55000", truncateFailure.getSQLState());
+
             try (Connection connection = DriverManager.getConnection(
                     postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                  var statement = connection.prepareStatement(
