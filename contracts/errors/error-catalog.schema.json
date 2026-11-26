@@ -71,7 +71,13 @@
           "retryPolicy": { "enum": ["NEVER", "RETRY_AFTER", "REAUTHENTICATE", "IDEMPOTENT_RETRY", "RESYNC"] },
           "disclosurePolicy": { "enum": ["PUBLIC", "RESOURCE_HIDDEN_WHEN_UNAUTHORIZED", "INTERNAL_REDACTED"] },
           "layer": { "enum": ["INTERFACE", "APPLICATION", "DOMAIN", "PERSISTENCE", "MESSAGING", "INTEGRATION", "SECURITY", "INFRASTRUCTURE", "SHARED_RUNTIME"] },
-          "category": { "enum": ["VALIDATION", "MISSING", "CONFLICT", "STATE", "BUSINESS_RULE", "DATA_CONSISTENCY", "COMMUNICATION", "AVAILABILITY", "INTERNAL"] }
+          "category": { "enum": ["VALIDATION", "MISSING", "CONFLICT", "STATE", "BUSINESS_RULE", "DATA_CONSISTENCY", "COMMUNICATION", "AVAILABILITY", "INTERNAL"] },
+          "transports": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["REST", "MESSAGING", "STARTUP", "SCHEDULED", "DEPENDENCY"] }
+          }
         }
       }
     }

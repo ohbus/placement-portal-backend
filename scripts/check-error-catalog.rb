@@ -104,8 +104,9 @@ errors.each do |entry|
   raise "unsupported disclosure policy" unless allowed_disclosure_policies.include?(entry.fetch("disclosurePolicy"))
   raise "source is missing" if entry.fetch("source").to_s.empty?
   raise "owner is missing" if entry.fetch("owner").to_s.empty?
-  transports = entry["transports"] || catalog.fetch("transportDefaults", [])
+  transports = entry.fetch("transports", transport_defaults)
   raise "transports are missing" unless transports.is_a?(Array) && !transports.empty?
+  raise "duplicate transport" unless transports.uniq.length == transports.length
   raise "unsupported transport" unless transports.all? { |transport| allowed_transports.include?(transport) }
   if entry.fetch("retryPolicy") == "RETRY_AFTER" && ![429, 503].include?(entry.fetch("httpStatus"))
     raise "RETRY_AFTER requires HTTP 429 or 503"

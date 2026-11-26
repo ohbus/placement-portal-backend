@@ -18,11 +18,10 @@ The authoritative tracker is [`openspec/changes/bootstrap-india-hei-erp-mvp/task
 
 ## Current platform-access verification
 
-The current evidence pass leaves tasks 3.1–3.5 open. `make check` is the
-Docker-free local gate, while the serialized Docker-backed integration target
-(`make integration-test`) is the PostgreSQL/Kafka reliability proof included
-by `make ci`. Authenticated Compose E2E remains unverified because the
-Compose-managed gateway and platform-access services are not healthy; earlier
-manually mounted application containers are not evidence for the Compose-
-managed E2E requirement. Those tasks must remain unchecked until the stated
-acceptance scenarios pass on the documented Compose stack.
+Tasks 3.1–3.5 are verified. The current evidence includes the full `make ci`
+gate, which covers the Docker-free checks, service tests, and the serialized
+PostgreSQL/Kafka integration target, plus the authenticated Compose E2E on the
+documented Compose stack. The E2E verifies healthy Compose-managed
+applications, JWT rejection, idempotency, transactionally paired audit/outbox
+rows, published Kafka delivery, and topology read/write behavior. The
+OpenSpec task tracker is authoritative for the individual acceptance evidence.
