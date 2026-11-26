@@ -17,6 +17,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -429,6 +430,58 @@ class PlatformAccessDatabaseIntegrationTest {
             assertOutboxState(dataSource, "00000000-0000-0000-0000-000000000030", "PUBLISHED", null, null);
             assertOutboxState(dataSource, "00000000-0000-0000-0000-000000000031", "DEAD_LETTER",
                     "EVENT_CORRUPT", "MALFORMED");
+        }
+    }
+
+    @Test
+    void rejectsAuditRecordUpdatesAndDeletes() throws Exception {
+        try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
+            UUID auditId = UUID.fromString("00000000-0000-0000-0000-000000000099");
+            UUID correlationId = UUID.fromString("00000000-0000-0000-0000-000000000010");
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.prepareStatement("insert into audit_records "
+                         + "(audit_id, actor_id, action, outcome, reason, correlation_id, created_at) "
+                         + "values (?, ?, 'audit.test', 'SUCCESS', ?, ?, now())")) {
+                statement.setObject(1, auditId);
+                statement.setString(2, "synthetic-audit-actor");
+                statement.setString(3, "immutability test");
+                statement.setObject(4, correlationId);
+                statement.executeUpdate();
+            }
+
+            SQLException updateFailure;
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.prepareStatement(
+                         "update audit_records set reason = 'tampered' where audit_id = ?")) {
+                statement.setObject(1, auditId);
+                updateFailure = assertThrows(SQLException.class, statement::executeUpdate);
+            }
+            assertEquals("55000", updateFailure.getSQLState());
+
+            SQLException deleteFailure;
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.prepareStatement(
+                         "delete from audit_records where audit_id = ?")) {
+                statement.setObject(1, auditId);
+                deleteFailure = assertThrows(SQLException.class, statement::executeUpdate);
+            }
+            assertEquals("55000", deleteFailure.getSQLState());
+
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.prepareStatement(
+                         "select action, reason from audit_records where audit_id = ?")) {
+                statement.setObject(1, auditId);
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("audit.test", result.getString("action"));
+                    assertEquals("immutability test", result.getString("reason"));
+                    assertFalse(result.next());
+                }
+            }
         }
     }
 
