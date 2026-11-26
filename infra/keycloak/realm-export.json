@@ -11,7 +11,10 @@
     { "name": "faculty" },
     { "name": "student" }
   ]},
-  "attributes": { "installation_region": "IN" },
+  "attributes": {
+    "installation_region": "IN",
+    "mfa_assurance_mode": "synthetic-test-only"
+  },
   "clients": [
     {
       "clientId": "placement-portal-api",
@@ -45,6 +48,19 @@
             "access.token.claim": "true",
             "userinfo.token.claim": "false"
           }
+        },
+        {
+          "name": "mfa-assurance-source",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "mfa_assurance_source",
+            "claim.name": "mfa_assurance_source",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
         }
       ]
     }
@@ -58,7 +74,10 @@
       "lastName": "Provider",
       "emailVerified": true,
       "requiredActions": [],
-      "attributes": { "mfa_assurance": ["MFA_RECENT"] },
+      "attributes": {
+        "mfa_assurance": ["MFA_RECENT"],
+        "mfa_assurance_source": ["synthetic-test-only"]
+      },
       "credentials": [{ "type": "password", "value": "example-only-change-me", "temporary": false }],
       "realmRoles": ["platform-super-admin"]
     }

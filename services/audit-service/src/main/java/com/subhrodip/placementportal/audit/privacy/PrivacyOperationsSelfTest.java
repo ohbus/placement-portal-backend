@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,7 +44,9 @@ public final class PrivacyOperationsSelfTest {
         var admin = new PrivacyOperations.Admin("admin", true, true, "privacy request review");
         operations.approve(access.requestId(), admin);
         var artifact = operations.createExport(access.requestId(), JSON, admin, "export-key");
-        assert operations.download(artifact, artifact.capability()).contains("Synthetic Person");
+        assert artifact.institutionId().equals(INSTITUTION);
+        assert artifact.downloadCapability().length() >= 32;
+        assert operations.download(artifact, artifact.downloadCapability()).contains("Synthetic Person");
 
         var rectify = operations.submit(new PrivacyOperations.RequestCommand("rectify-key", RECTIFICATION, INSTITUTION, "subject-1", SUBJECT_VERIFIED));
         operations.approve(rectify.requestId(), admin);
@@ -72,7 +75,7 @@ public final class PrivacyOperationsSelfTest {
         assert operations.tombstones().size() == 2;
         assert admission != null;
 
-        var transfer = new PrivacyOperations.Transfer(UUID.randomUUID(), IN, EU, "support", "contract", java.util.List.of("encryption", "approved-subprocessor"), NOW.plusSeconds(60), "");
+        var transfer = new PrivacyOperations.Transfer(UUID.randomUUID(), IN, EU, "support", "contract", List.of("encryption", "approved-subprocessor"), NOW.plusSeconds(60), "");
         expectFailure(() -> operations.approveTransfer(transfer, new PrivacyOperations.Admin("admin", true, true, "")));
         var approvedTransfer = operations.approveTransfer(transfer, admin);
         assert operations.canTransfer(approvedTransfer.transferId(), IN, EU);

@@ -17,6 +17,10 @@ datasources:
 placementportal:
   kafka:
     bootstrap-servers: localhost:9092
+  telemetry:
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  security:
+    mfa-assurance-source: synthetic-test-only
 kafka:
   bootstrap:
     servers: localhost:9092

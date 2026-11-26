@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/errors/error-catalog.schema.json",
+  "title": "Placement Portal governed error catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "problemMediaType", "errors"],
+  "properties": {
+    "version": { "type": "string", "const": "1" },
+    "problemMediaType": { "type": "string", "const": "application/problem+json" },
+    "errors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code", "numericCode", "errorName", "title", "safeDetail", "messageKey", "httpStatus",
+          "source", "owner", "runbook", "severity", "retryPolicy", "disclosurePolicy", "layer", "category"
+        ],
+        "properties": {
+          "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+          "numericCode": { "type": "integer", "minimum": 100000, "maximum": 999999 },
+          "errorName": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "safeDetail": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "messageKey": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$" },
+          "httpStatus": { "type": "integer", "minimum": 400, "maximum": 599 },
+          "source": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "owner": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "runbook": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "severity": { "enum": ["INFO", "WARN", "ERROR", "CRITICAL"] },
+          "retryPolicy": { "enum": ["NEVER", "RETRY_AFTER", "REAUTHENTICATE", "IDEMPOTENT_RETRY", "RESYNC"] },
+          "disclosurePolicy": { "enum": ["PUBLIC", "RESOURCE_HIDDEN_WHEN_UNAUTHORIZED", "INTERNAL_REDACTED"] },
+          "layer": { "enum": ["INTERFACE", "APPLICATION", "DOMAIN", "PERSISTENCE", "MESSAGING", "INTEGRATION", "SECURITY", "INFRASTRUCTURE", "SHARED_RUNTIME"] },
+          "category": { "enum": ["VALIDATION", "MISSING", "CONFLICT", "STATE", "BUSINESS_RULE", "DATA_CONSISTENCY", "COMMUNICATION", "AVAILABILITY", "INTERNAL"] }
+        }
+      }
+    }
+  }
+}

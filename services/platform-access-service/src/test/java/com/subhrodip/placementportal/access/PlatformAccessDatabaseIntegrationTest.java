@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -18,6 +21,7 @@ import java.sql.Statement;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,6 +34,7 @@ import java.util.concurrent.Future;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -57,8 +62,18 @@ class PlatformAccessDatabaseIntegrationTest {
                 assertTrue(hasColumn(connection, "audit_records", "actor_issuer"));
                 assertTrue(hasColumn(connection, "audit_records", "scope_type"));
                 assertTrue(hasColumn(connection, "inbox_events", "retry_status"));
+                assertEquals("YES", columnNullability(connection, "inbox_events", "processed_at"));
+                assertTrue(hasColumn(connection, "inbox_events", "topic"));
+                assertTrue(hasColumn(connection, "inbox_events", "payload"));
+                assertTrue(hasColumn(connection, "inbox_events", "max_attempts"));
+                assertTrue(hasColumn(connection, "inbox_events", "next_retry_at"));
+                assertTrue(hasColumn(connection, "inbox_events", "dead_lettered_at"));
+                assertTrue(hasColumn(connection, "inbox_events", "processing_started_at"));
                 assertTrue(hasTable(connection, "authorization_projection_watermarks"));
                 assertTrue(hasColumn(connection, "authorization_projection_watermarks", "stream"));
+                assertTrue(hasTable(connection, "authorization_event_quarantine"));
+                assertTrue(hasConstraint(connection, "inbox_events", "inbox_events_attempts_bounds"));
+                assertTrue(hasConstraint(connection, "inbox_events", "inbox_events_retry_status_values"));
 
                 statement.executeUpdate("insert into outbox_events (event_id, topic, event_key, payload, available_at) "
                         + "values ('00000000-0000-0000-0000-000000000099', 'topology.campus.v1', "
@@ -216,22 +231,37 @@ class PlatformAccessDatabaseIntegrationTest {
             assertEquals(PlatformError.MFA_REQUIRED, missingMfa.error());
 
             AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
-            String membershipEvent = "{\"id\":\"00000000-0000-0000-0000-000000000020\",\"data\":{"
-                    + "\"principalId\":\"00000000-0000-0000-0000-000000000020\","
-                    + "\"institutionId\":\"00000000-0000-0000-0000-000000000002\","
-                    + "\"roleId\":\"00000000-0000-0000-0000-000000000002\",\"active\":true}}";
+            String membershipEvent = membershipPayload(UUID.fromString("00000000-0000-0000-0000-000000000020"),
+                    "00000000-0000-0000-0000-000000000020", "00000000-0000-0000-0000-000000000002",
+                    "00000000-0000-0000-0000-000000000002");
             listener.membershipChanged(membershipEvent);
             listener.membershipChanged("{\"id\":\"00000000-0000-0000-0000-000000000020\",\"data\":{"
                     + "\"principalId\":\"00000000-0000-0000-0000-000000000020\","
                     + "\"institutionId\":\"00000000-0000-0000-0000-000000000002\","
                     + "\"roleId\":\"00000000-0000-0000-0000-000000000002\",\"active\":false}}");
-            listener.roleChanged("{\"id\":\"00000000-0000-0000-0000-000000000021\",\"data\":{"
-                    + "\"roleId\":\"00000000-0000-0000-0000-000000000002\",\"name\":\"institution-operator\",\"active\":true}}");
-            listener.permissionChanged("{\"id\":\"00000000-0000-0000-0000-000000000022\",\"data\":{"
-                    + "\"permissionId\":\"00000000-0000-0000-0000-000000000101\",\"capability\":\"topology.read\",\"active\":true}}");
-            GovernedException corruptEvent = assertThrows(GovernedException.class,
-                    () -> listener.roleChanged("not-json"));
-            assertEquals("EVENT_CORRUPT", corruptEvent.getMessage());
+            listener.roleChanged(rolePayload(UUID.fromString("00000000-0000-0000-0000-000000000021"),
+                    UUID.fromString("00000000-0000-0000-0000-000000000002")));
+            listener.permissionChanged(permissionPayload(UUID.fromString("00000000-0000-0000-0000-000000000022"),
+                    UUID.fromString("00000000-0000-0000-0000-000000000101")));
+            listener.roleChanged("not-json");
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select raw_payload, payload_digest, error_code, error_name "
+                         + "from authorization_event_quarantine where raw_payload = ?")) {
+                statement.setString(1, "not-json");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("not-json", result.getString("raw_payload"));
+                    assertEquals("0c21a879c732a67910d80988df4919d794f6a070aab610ef865032a28046b021",
+                            result.getString("payload_digest"));
+                    assertEquals("DATA_CONSISTENCY_ERROR", result.getString("error_code"));
+                    assertEquals("EVENT_CORRUPT", result.getString("error_name"));
+                }
+            }
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();
+                 ResultSet result = statement.executeQuery("select count(*) from roles")) {
+                assertTrue(result.next());
+                assertEquals(4, result.getInt(1));
+            }
 
             Authentication projectedOperator = Authentication.build("projection-subject",
                     List.of("institution-operator"),
@@ -381,6 +411,175 @@ class PlatformAccessDatabaseIntegrationTest {
         }
     }
 
+    @Test
+    void retriesDueAuthorizationProjection() throws Exception {
+        try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
+            PGSimpleDataSource dataSource = dataSource(postgres);
+            seedTopology(dataSource);
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000060");
+            String payload = membershipPayload(eventId, "00000000-0000-0000-0000-000000000020",
+                    "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002");
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("insert into inbox_events(event_id, consumer, topic, payload, "
+                         + "processed_at, attempts, max_attempts, retry_status, next_retry_at) values (?, ?, ?, cast(? as jsonb), "
+                         + "null, 1, 5, 'RETRY_PENDING', now() - interval '1 second')")) {
+                statement.setObject(1, eventId);
+                statement.setString(2, "platform-access-authorization");
+                statement.setString(3, "identity.membership.v1");
+                statement.setString(4, payload);
+                statement.executeUpdate();
+            }
+
+            listener.retryDueProjections();
+
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select retry_status, processed_at from inbox_events "
+                         + "where event_id = ? and consumer = ?")) {
+                statement.setObject(1, eventId);
+                statement.setString(2, "platform-access-authorization");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("PROCESSED", result.getString("retry_status"));
+                    assertNotNull(result.getTimestamp("processed_at"));
+                }
+            }
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select count(*) from memberships where principal_id = ? "
+                         + "and institution_id = ? and role_id = ? and active")) {
+                statement.setObject(1, UUID.fromString("00000000-0000-0000-0000-000000000020"));
+                statement.setObject(2, UUID.fromString("00000000-0000-0000-0000-000000000002"));
+                statement.setObject(3, UUID.fromString("00000000-0000-0000-0000-000000000002"));
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(1, result.getInt(1));
+                }
+            }
+        }
+    }
+
+    @Test
+    void deadLettersCorruptDueAuthorizationProjection() throws Exception {
+        try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
+            PGSimpleDataSource dataSource = dataSource(postgres);
+            seedTopology(dataSource);
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000070");
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("insert into inbox_events(event_id, consumer, topic, payload, "
+                         + "processed_at, attempts, max_attempts, retry_status, next_retry_at) values (?, ?, "
+                         + "'identity.membership.v1', '{}'::jsonb, null, 1, 5, 'RETRY_PENDING', now() - interval '1 second')")) {
+                statement.setObject(1, eventId);
+                statement.setString(2, "platform-access-authorization");
+                statement.executeUpdate();
+            }
+
+            listener.retryDueProjections();
+
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select retry_status from inbox_events "
+                         + "where event_id = ? and consumer = ?")) {
+                statement.setObject(1, eventId);
+                statement.setString(2, "platform-access-authorization");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("DEAD_LETTERED", result.getString("retry_status"));
+                }
+            }
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select count(*) from authorization_event_quarantine "
+                         + "where topic = ? and error_name = ?")) {
+                statement.setString(1, "identity.membership.v1");
+                statement.setString(2, "EVENT_CORRUPT");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(1, result.getInt(1));
+                }
+            }
+        }
+    }
+
+    @Test
+    void replaysDeadLetterOnceAndAuditsOutcome() throws Exception {
+        try (PostgreSQLContainer<?> postgres = migratedPostgres()) {
+            PGSimpleDataSource dataSource = dataSource(postgres);
+            seedTopology(dataSource);
+            AuthorizationProjectionListener listener = new AuthorizationProjectionListener(dataSource, new ObjectMapper());
+            UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000061");
+            UUID correlationId = UUID.fromString("00000000-0000-0000-0000-000000000062");
+            String payload = membershipPayload(eventId, "00000000-0000-0000-0000-000000000020",
+                    "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002");
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("insert into inbox_events(event_id, consumer, topic, payload, "
+                         + "processed_at, attempts, max_attempts, retry_status, dead_lettered_at, replay_eligible) values (?, ?, ?, cast(? as jsonb), "
+                         + "null, 5, 5, 'DEAD_LETTERED', now(), true)")) {
+                statement.setObject(1, eventId);
+                statement.setString(2, "platform-access-authorization");
+                statement.setString(3, "identity.membership.v1");
+                statement.setString(4, payload);
+                statement.executeUpdate();
+            }
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("insert into authorization_event_quarantine("
+                         + "quarantine_id, event_id, consumer, topic, raw_payload, payload_digest, error_code, error_name, "
+                         + "attempts, max_attempts, retry_status, dead_lettered_at, created_at, updated_at) "
+                         + "values (?, ?, ?, ?, ?, ?, ?, ?, 5, 5, 'DEAD_LETTERED', now(), now(), now())")) {
+                statement.setObject(1, UUID.randomUUID());
+                statement.setObject(2, eventId);
+                statement.setString(3, "platform-access-authorization");
+                statement.setString(4, "identity.membership.v1");
+                statement.setString(5, payload);
+                statement.setString(6, sha256(payload));
+                statement.setString(7, "DATA_CONSISTENCY_ERROR");
+                statement.setString(8, "EVENT_CORRUPT");
+                statement.executeUpdate();
+            }
+            ReplayAuthorization authorization = new ReplayAuthorization("synthetic-replay-actor", true, true,
+                    "synthetic replay", "https://issuer.example/realms/hei", "synthetic-replay-subject",
+                    correlationId, "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+
+            listener.replay(eventId, authorization);
+
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select retry_status, processed_at from inbox_events "
+                         + "where event_id = ? and consumer = ?")) {
+                statement.setObject(1, eventId);
+                statement.setString(2, "platform-access-authorization");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("PROCESSED", result.getString("retry_status"));
+                    assertNotNull(result.getTimestamp("processed_at"));
+                }
+            }
+            assertReplayAudit(dataSource, eventId, correlationId, "SUCCESS", 1);
+
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement("select retry_status, replayed_at, replay_actor, replay_reason "
+                         + "from authorization_event_quarantine where event_id = ?")) {
+                statement.setObject(1, eventId);
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("REPLAYED", result.getString("retry_status"));
+                    assertNotNull(result.getTimestamp("replayed_at"));
+                    assertEquals("synthetic-replay-actor", result.getString("replay_actor"));
+                    assertEquals("synthetic replay", result.getString("replay_reason"));
+                }
+            }
+
+            assertEquals(1, countMembership(dataSource, "00000000-0000-0000-0000-000000000020",
+                    "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002"));
+            listener.retryDueProjections();
+            assertEquals(1, countMembership(dataSource, "00000000-0000-0000-0000-000000000020",
+                    "00000000-0000-0000-0000-000000000002", "00000000-0000-0000-0000-000000000002"));
+
+            GovernedException duplicateReplay = assertThrows(GovernedException.class,
+                    () -> listener.replay(eventId, authorization));
+            assertEquals("DUPLICATE_EVENT", duplicateReplay.getMessage());
+            assertReplayAudit(dataSource, eventId, correlationId, "SUCCESS", 1);
+            assertReplayAudit(dataSource, eventId, correlationId, "DENIED", 1);
+        }
+    }
+
     private static void assertOutboxState(PGSimpleDataSource dataSource, String eventId, String retryStatus,
                                           String errorName, String failureClass) throws Exception {
         try (Connection connection = dataSource.getConnection();
@@ -407,6 +606,71 @@ class PlatformAccessDatabaseIntegrationTest {
         dataSource.setUser(postgres.getUsername());
         dataSource.setPassword(postgres.getPassword());
         return dataSource;
+    }
+
+    private static PostgreSQLContainer<?> migratedPostgres() {
+        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
+                        System.getenv("TESTCONTAINERS_ENABLED"))),
+                "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
+        PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres.start();
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .load()
+                .migrate();
+        return postgres;
+    }
+
+    private static String membershipPayload(UUID eventId, String principalId, String institutionId, String roleId) {
+        return "{\"specversion\":\"1.0\",\"id\":\"" + eventId + "\",\"type\":\"identity.membership.changed\",\"source\":\"platform-access-service\",\"time\":\"2026-01-01T00:00:00Z\",\"subject\":\"membership\",\"schemaVersion\":\"v1\",\"aggregateId\":\"" + roleId + "\",\"institutionId\":\"" + institutionId + "\",\"actorId\":\"synthetic-test\",\"correlationId\":\"" + eventId + "\",\"causationId\":\"" + eventId + "\",\"datacontenttype\":\"application/json\",\"data\":{\"principalId\":\"" + principalId + "\",\"institutionId\":\"" + institutionId + "\",\"roleId\":\"" + roleId + "\",\"active\":true}}";
+    }
+
+    private static String rolePayload(UUID eventId, UUID roleId) {
+        return "{\"specversion\":\"1.0\",\"id\":\"" + eventId + "\",\"type\":\"identity.role.changed\",\"source\":\"platform-access-service\",\"time\":\"2026-01-01T00:00:00Z\",\"subject\":\"role\",\"schemaVersion\":\"v1\",\"aggregateId\":\"" + roleId + "\",\"institutionId\":\"00000000-0000-0000-0000-000000000002\",\"actorId\":\"synthetic-test\",\"correlationId\":\"" + eventId + "\",\"causationId\":\"" + eventId + "\",\"datacontenttype\":\"application/json\",\"data\":{\"roleId\":\"" + roleId + "\",\"name\":\"institution-operator\",\"active\":true}}";
+    }
+
+    private static String permissionPayload(UUID eventId, UUID permissionId) {
+        return "{\"specversion\":\"1.0\",\"id\":\"" + eventId + "\",\"type\":\"identity.permission.changed\",\"source\":\"platform-access-service\",\"time\":\"2026-01-01T00:00:00Z\",\"subject\":\"permission\",\"schemaVersion\":\"v1\",\"aggregateId\":\"" + permissionId + "\",\"institutionId\":\"00000000-0000-0000-0000-000000000002\",\"actorId\":\"synthetic-test\",\"correlationId\":\"" + eventId + "\",\"causationId\":\"" + eventId + "\",\"datacontenttype\":\"application/json\",\"data\":{\"permissionId\":\"" + permissionId + "\",\"capability\":\"topology.read\",\"active\":true}}";
+    }
+
+    private static String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static int countMembership(PGSimpleDataSource dataSource, String principalId, String institutionId,
+                                       String roleId) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select count(*) from memberships where principal_id = ? "
+                     + "and institution_id = ? and role_id = ? and active")) {
+            statement.setObject(1, UUID.fromString(principalId));
+            statement.setObject(2, UUID.fromString(institutionId));
+            statement.setObject(3, UUID.fromString(roleId));
+            try (ResultSet result = statement.executeQuery()) {
+                assertTrue(result.next());
+                return result.getInt(1);
+            }
+        }
+    }
+
+    private static void assertReplayAudit(PGSimpleDataSource dataSource, UUID eventId, UUID correlationId,
+                                          String outcome, int expectedCount) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select count(*) from audit_records where action = ? "
+                     + "and target_id = ? and correlation_id = ? and outcome = ?")) {
+            statement.setString(1, "authorization.projection.replay");
+            statement.setObject(2, eventId);
+            statement.setObject(3, correlationId);
+            statement.setString(4, outcome);
+            try (ResultSet result = statement.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(expectedCount, result.getInt(1));
+            }
+        }
     }
 
     private static void seedTopology(PGSimpleDataSource dataSource) throws Exception {
@@ -441,10 +705,34 @@ class PlatformAccessDatabaseIntegrationTest {
         }
     }
 
+    private static String columnNullability(Connection connection, String table, String column) throws Exception {
+        try (var statement = connection.prepareStatement("select is_nullable from information_schema.columns "
+                + "where table_name = ? and column_name = ?")) {
+            statement.setString(1, table);
+            statement.setString(2, column);
+            try (ResultSet result = statement.executeQuery()) {
+                assertTrue(result.next());
+                return result.getString("is_nullable");
+            }
+        }
+    }
+
     private static boolean hasTable(Connection connection, String table) throws Exception {
         try (var statement = connection.prepareStatement("select 1 from information_schema.tables "
                 + "where table_name = ?")) {
             statement.setString(1, table);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
+    private static boolean hasConstraint(Connection connection, String table, String constraint) throws Exception {
+        try (var statement = connection.prepareStatement("select 1 from pg_constraint constraint_info "
+                + "join pg_class table_info on table_info.oid = constraint_info.conrelid "
+                + "where table_info.relname = ? and constraint_info.conname = ?")) {
+            statement.setString(1, table);
+            statement.setString(2, constraint);
             try (ResultSet result = statement.executeQuery()) {
                 return result.next();
             }

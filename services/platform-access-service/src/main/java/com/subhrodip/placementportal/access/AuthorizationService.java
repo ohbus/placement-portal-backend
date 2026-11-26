@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.access;
 
+import io.micronaut.context.annotation.Value;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.transaction.Transactional;
 import jakarta.inject.Singleton;
@@ -24,21 +25,28 @@ public class AuthorizationService {
     private static final Duration MAX_PROJECTION_AGE = Duration.ofMinutes(5);
 
     private final DataSource dataSource;
+    private final String mfaAssuranceSource;
 
-    public AuthorizationService(DataSource dataSource) {
+    public AuthorizationService(DataSource dataSource,
+                                @Value("${MFA_ASSURANCE_SOURCE}") String mfaAssuranceSource) {
         this.dataSource = dataSource;
+        if (mfaAssuranceSource == null || mfaAssuranceSource.isBlank()) {
+            throw new IllegalStateException("MFA assurance source must be configured");
+        }
+        this.mfaAssuranceSource = mfaAssuranceSource;
     }
 
     public Principal principal(Authentication authentication) {
-        String issuer = stringAttribute(authentication, "iss", "");
+        String issuer = stringAttribute(authentication, "iss");
         String subject = authentication.getName();
-        if (issuer.isBlank() || subject == null || subject.isBlank()) {
+        if (issuer == null || issuer.isBlank() || subject == null || subject.isBlank()) {
             throw new AccessDeniedException(PlatformError.INVALID_TOKEN);
         }
         boolean superAdmin = hasPlatformSuperAdminRole(authentication);
-        String mfa = stringAttribute(authentication, "mfa_assurance", "");
+        String mfa = stringAttribute(authentication, "mfa_assurance");
+        String source = stringAttribute(authentication, "mfa_assurance_source");
         Principal principal = new Principal(issuer, subject, superAdmin,
-                "MFA_RECENT".equals(mfa));
+                "MFA_RECENT".equals(mfa) && mfaAssuranceSource.equals(source));
         ensurePrincipal(principal);
         return principal;
     }
@@ -173,9 +181,9 @@ public class AuthorizationService {
         }
     }
 
-    private static String stringAttribute(Authentication authentication, String key, String fallback) {
+    private static String stringAttribute(Authentication authentication, String key) {
         Object value = authentication.getAttributes().get(key);
-        return value == null ? fallback : value.toString();
+        return value == null ? null : value.toString();
     }
 
     private static boolean hasPlatformSuperAdminRole(Authentication authentication) {

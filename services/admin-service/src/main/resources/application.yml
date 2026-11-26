@@ -8,5 +8,5 @@ placementportal:
   database: none
   telemetry:
     metrics-enabled: ${METRICS_ENABLED:true}
-    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
     json-logging: ${JSON_LOGGING:true}

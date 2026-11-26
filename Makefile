@@ -117,8 +117,8 @@ self-checks: ## Run foundation reliability and audit privacy self-checks.
 check: format errors imports security-config contracts privacy architecture telemetry openspec test ## Run the Docker-free repository validation gate.
 	@echo "repository check passed"
 
-# `ci` is Docker-free and writes only ignored Gradle output; it needs the full validation toolchain plus Java 25+, is safe for CI, and proves the CI-equivalent gate, build, and executable self-checks.
-ci: doctor check build self-checks ## Run the authoritative CI-equivalent gate.
+# `ci` writes only ignored Gradle output; it needs the full validation toolchain, Java 25+, and Docker for the required Testcontainers reliability proof.
+ci: doctor check build self-checks integration-test ## Run the authoritative CI-equivalent gate.
 	@echo "CI gate passed"
 
 # `compose-config` is read-only, needs Docker Compose and Python, is safe for CI, and proves the core, application, and telemetry Compose configuration resolves with health-gated topology.

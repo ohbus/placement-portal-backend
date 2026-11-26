@@ -34,5 +34,7 @@ placementportal:
     platform-access: ${PLATFORM_ACCESS_URL}
   telemetry:
     metrics-enabled: ${METRICS_ENABLED:true}
-    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
     json-logging: ${JSON_LOGGING:true}
+  security:
+    mfa-assurance-source: ${MFA_ASSURANCE_SOURCE}

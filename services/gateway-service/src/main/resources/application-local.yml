@@ -11,4 +11,8 @@ micronaut:
               url: http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs
 placementportal:
   routing:
-    platform-access: http://localhost:8081
+    platform-access: ${PLATFORM_ACCESS_URL:http://localhost:8081}
+  telemetry:
+    otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  security:
+    mfa-assurance-source: synthetic-test-only

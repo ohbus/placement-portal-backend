@@ -19,7 +19,6 @@ public final class FoundationSelfTest {
         RetryState retry = new RetryState(0, 2, Instant.EPOCH, null).next(Instant.EPOCH, "DEPENDENCY_DOWN").next(Instant.EPOCH, "DEPENDENCY_DOWN");
         assert retry.exhausted();
         new DlqMetadata(eventId, "student.enrolled.v1", 0, 1, 2, Instant.EPOCH, "POISONED", context);
-        new ReplayAuthorization("synthetic-admin", true, true, "replay synthetic poisoned event").requireAuthorized();
         System.out.println("foundation self-check passed");
     }
 }

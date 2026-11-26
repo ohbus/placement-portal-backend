@@ -5,7 +5,9 @@ import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.client.exceptions.HttpClientException;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.http.client.exceptions.ReadTimeoutException;
 import io.micronaut.http.filter.ServerFilterChain;
 import org.junit.jupiter.api.Test;
 import org.reactivestreams.Publisher;
@@ -13,6 +15,9 @@ import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -96,6 +101,35 @@ class GatewayTrustBoundaryTest {
     }
 
     @Test
+    void mapsConnectionFailureToGovernedDependencyError() {
+        MutableHttpResponse<?> response = new ProblemDownstreamExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health"), new HttpClientException("connection refused"));
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody().orElseThrow().toString().contains("DEPENDENCY_UNAVAILABLE"));
+    }
+
+    @Test
+    void mapsReadTimeoutToGovernedDependencyError() {
+        MutableHttpResponse<?> response = new ProblemDownstreamExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health"), ReadTimeoutException.TIMEOUT_EXCEPTION);
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody().orElseThrow().toString().contains("DEPENDENCY_UNAVAILABLE"));
+    }
+
+    @Test
+    void configuresBoundedPlatformClientTimeouts() throws Exception {
+        String configuration = new String(
+                GatewayTrustBoundaryTest.class.getResourceAsStream("/application.yml").readAllBytes(),
+                StandardCharsets.UTF_8);
+
+        assertTrue(configuration.contains("connect-timeout: ${PLATFORM_ACCESS_CONNECT_TIMEOUT:2s}"));
+        assertTrue(configuration.contains("read-timeout: ${PLATFORM_ACCESS_READ_TIMEOUT:5s}"));
+        assertTrue(configuration.contains("request-timeout: ${PLATFORM_ACCESS_REQUEST_TIMEOUT:6s}"));
+    }
+
+    @Test
     void forwardsOnlyACompleteCatalogBackedProblem() {
         String problem = "{" +
                 "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
@@ -110,10 +144,33 @@ class GatewayTrustBoundaryTest {
                 "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
                         .contentType("application/problem+json").body(problem));
 
-        MutableHttpResponse<?> response = handler.handle(HttpRequest.GET("/api/v1/health"), exception);
+        MutableHttpResponse<?> response = handler.handle(
+                HttpRequest.GET("/api/v1/health")
+                        .header("X-Correlation-Id", "00000000-0000-0000-0000-000000000001"), exception);
 
         assertEquals(403, response.getStatus().getCode());
         assertEquals(problem, response.getBody(String.class).orElseThrow());
+    }
+
+    @Test
+    void rejectsGovernedDownstreamProblemWithMismatchedCorrelation() {
+        String problem = "{" +
+                "\"type\":\"https://contracts.placementportal.local/errors/ACCESS_DENIED\"," +
+                "\"title\":\"Access denied\",\"status\":403," +
+                "\"detail\":\"You do not have permission to perform this operation.\"," +
+                "\"code\":\"AUTHORIZATION_ERROR\",\"numericCode\":900201,\"errorName\":\"ACCESS_DENIED\"," +
+                "\"source\":\"placement-platform\",\"requestId\":\"00000000-0000-0000-0000-000000000002\"," +
+                "\"timestamp\":\"2026-01-01T00:00:00Z\",\"messageKey\":\"errors.authorization.denied\"}";
+        HttpClientResponseException exception = new HttpClientResponseException(
+                "downstream", HttpResponse.status(HttpStatus.FORBIDDEN)
+                        .contentType("application/problem+json").body(problem));
+
+        MutableHttpResponse<?> response = new ProblemDownstreamExceptionHandler().handle(
+                HttpRequest.GET("/api/v1/health")
+                        .header("X-Correlation-Id", "00000000-0000-0000-0000-000000000001"), exception);
+
+        assertEquals(503, response.getStatus().getCode());
+        assertTrue(response.getBody(String.class).orElseThrow().contains("DEPENDENCY_UNAVAILABLE"));
     }
 
     @Test
@@ -160,6 +217,60 @@ class GatewayTrustBoundaryTest {
         for (int i = 0; i < 121; i++) {
             assertEquals(200, first(filter.doFilter(request, chain)).getStatus().getCode());
         }
+    }
+
+    @Test
+    void failsClosedWhenTheTrackedKeyBoundIsFull() {
+        RateLimitFilter filter = new RateLimitFilter(Clock.systemUTC(), 2);
+        ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
+
+        assertEquals(200, first(filter.doFilter(
+                HttpRequest.GET("/api/v1/topology/institutions").header("Authorization", "Bearer first"), chain))
+                .getStatus().getCode());
+        assertEquals(200, first(filter.doFilter(
+                HttpRequest.GET("/api/v1/topology/institutions").header("Authorization", "Bearer second"), chain))
+                .getStatus().getCode());
+
+        MutableHttpResponse<?> saturated = first(filter.doFilter(
+                HttpRequest.GET("/api/v1/topology/institutions").header("Authorization", "Bearer third"), chain));
+
+        assertEquals(429, saturated.getStatus().getCode());
+        assertNotNull(saturated.getHeaders().get("Retry-After"));
+    }
+
+    @Test
+    void evictsExpiredWindowsBeforeAdmittingNewKeys() {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.EPOCH);
+        Clock clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneId.of("UTC");
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+        RateLimitFilter filter = new RateLimitFilter(clock, 2);
+        ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
+
+        assertEquals(200, first(filter.doFilter(
+                HttpRequest.GET("/api/v1/topology/institutions").header("Authorization", "Bearer first"), chain))
+                .getStatus().getCode());
+        assertEquals(200, first(filter.doFilter(
+                HttpRequest.GET("/api/v1/topology/institutions").header("Authorization", "Bearer second"), chain))
+                .getStatus().getCode());
+
+        now.set(Instant.ofEpochSecond(60));
+        assertEquals(200, first(filter.doFilter(
+                HttpRequest.GET("/api/v1/topology/institutions").header("Authorization", "Bearer third"), chain))
+                .getStatus().getCode());
     }
 
     private static ServerFilterChain neverCalled() {

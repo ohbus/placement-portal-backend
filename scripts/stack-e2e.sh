@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+gateway_url="${GATEWAY_URL:-http://localhost:8080}"
+keycloak_url="${KEYCLOAK_URL:-http://localhost:8180}"
+compose=(docker compose -f compose.yaml)
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+
+assert_compose_managed_apps() {
+  local project rows row service state health exit_code container labels
+  project="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')"
+  rows="$("${compose[@]}" --profile app ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}|{{.Name}}')"
+  for service in gateway-service platform-access-service; do
+    row="$(printf '%s\n' "$rows" | awk -F '|' -v service="$service" '$1 == service { print; exit }')"
+    [[ -n "$row" ]] || { echo "missing Compose-managed app service: $service" >&2; exit 1; }
+    IFS='|' read -r _ state health exit_code container <<<"$row"
+    [[ "$state" == running && "$health" == healthy && "$exit_code" == 0 ]] || {
+      echo "app service is not healthy under Compose: $service ($row)" >&2
+      exit 1
+    }
+    labels="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}' "$container")"
+    [[ "$labels" == "$project|$service" ]] || {
+      echo "app container is not Compose-managed: $container" >&2
+      exit 1
+    }
+  done
+}
+
+db_query() {
+  local sql="$1"
+  printf "set statement_timeout = '5s';\n%s\n" "$sql" |
+    "${compose[@]}" exec -T postgres sh -c \
+    'PGPASSWORD="${POSTGRES_PASSWORD:-example-only-change-me}" psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "${POSTGRES_USER:-placement}" -d platform_access -At' |
+    tr -d '[:space:]'
+}
+
+json_field() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    value = json.load(source)[sys.argv[2]]
+print(value)
+PY
+}
+
+request_status() {
+  local output="$1"
+  shift
+  curl -sS -o "$output" -w '%{http_code}' "$@"
+}
+
+require_status() {
+  local expected="$1"
+  local actual="$2"
+  local response="$3"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "expected HTTP $expected, received HTTP $actual" >&2
+    sed -n '1,80p' "$response" >&2
+    exit 1
+  fi
+}
+
+assert_compose_managed_apps
+
+token_response="$work_dir/token.json"
+curl -fsS -X POST \
+  "$keycloak_url/realms/placement-portal-local/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'client_id=placement-portal-api' \
+  --data-urlencode 'username=provider-admin' \
+  --data-urlencode 'password=example-only-change-me' >"$token_response"
+access_token="$(json_field "$token_response" access_token)"
+run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')"
+correlation_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+traceparent="00-$(python3 -c 'import secrets; print(secrets.token_hex(16))')-$(python3 -c 'import secrets; print(secrets.token_hex(8))')-01"
+
+common_headers=(
+  -H "Authorization: Bearer $access_token"
+  -H "X-Correlation-Id: $correlation_id"
+  -H "traceparent: $traceparent"
+)
+
+health_response="$work_dir/health.json"
+curl -fsS "$gateway_url/api/v1/health" >"$health_response"
+[[ "$(json_field "$health_response" status)" == "UP" ]]
+
+invalid_response="$work_dir/invalid.json"
+invalid_status="$(request_status "$invalid_response" -H 'Authorization: Bearer not.a.jwt' "$gateway_url/api/v1/topology/institutions")"
+require_status 401 "$invalid_status" "$invalid_response"
+[[ "$(json_field "$invalid_response" errorName)" == INVALID_TOKEN ]]
+
+missing_reason_response="$work_dir/missing-reason.json"
+missing_reason_status="$(request_status "$missing_reason_response" "${common_headers[@]}" "$gateway_url/api/v1/topology/institutions")"
+require_status 422 "$missing_reason_status" "$missing_reason_response"
+[[ "$(json_field "$missing_reason_response" errorName)" == ACCESS_REASON_REQUIRED ]]
+
+create_institution() {
+  local key="$1"
+  local name="$2"
+  local output="$3"
+  request_status "$output" \
+    "${common_headers[@]}" \
+    -H "Idempotency-Key: $key" \
+    -H 'Content-Type: application/json' \
+    -H 'X-Access-Reason: compose synthetic topology setup' \
+    -X POST "$gateway_url/api/v1/topology/institutions" \
+    --data "{\"name\":\"$name\",\"type\":\"UNIVERSITY\",\"reason\":\"compose synthetic topology setup\",\"mfaAssurance\":\"MFA_RECENT\"}"
+}
+
+institution_response="$work_dir/institution.json"
+institution_key="compose-institution-$run_id"
+institution_status="$(create_institution "$institution_key" "Compose University $run_id" "$institution_response")"
+require_status 201 "$institution_status" "$institution_response"
+institution_id="$(json_field "$institution_response" institutionId)"
+
+duplicate_response="$work_dir/institution-duplicate.json"
+duplicate_status="$(create_institution "$institution_key" "Compose University $run_id" "$duplicate_response")"
+require_status 201 "$duplicate_status" "$duplicate_response"
+[[ "$(json_field "$duplicate_response" institutionId)" == "$institution_id" ]]
+
+idempotency_count="$(db_query "select count(*) from idempotency_records where idempotency_key = '$institution_key'")"
+[[ "$idempotency_count" == 1 ]] || {
+  echo "expected exactly one idempotency record, received $idempotency_count" >&2
+  exit 1
+}
+
+institution_outbox_count="$(db_query "select count(*) from outbox_events where topic = 'topology.institution.v1' and event_key = '$institution_id'")"
+[[ "$institution_outbox_count" == 1 ]] || {
+  echo "expected exactly one institution outbox row, received $institution_outbox_count" >&2
+  exit 1
+}
+
+audit_count="$(db_query "select count(*) from audit_records where action = 'topology.institution.create' and target_id = '$institution_id' and correlation_id = '$correlation_id' and traceparent = '$traceparent'")"
+[[ "$audit_count" == 1 ]] || {
+  echo "expected exactly one audit row with the requested correlation and trace context, received $audit_count" >&2
+  exit 1
+}
+
+campus_response="$work_dir/campus.json"
+campus_key="compose-campus-$run_id"
+campus_status="$(request_status "$campus_response" \
+  "${common_headers[@]}" \
+  -H "Idempotency-Key: $campus_key" \
+  -H 'Content-Type: application/json' \
+  -X POST "$gateway_url/api/v1/topology/campuses" \
+  --data "{\"institutionId\":\"$institution_id\",\"name\":\"Main Campus $run_id\",\"reason\":\"compose synthetic topology setup\",\"mfaAssurance\":\"MFA_RECENT\"}")"
+require_status 201 "$campus_status" "$campus_response"
+campus_id="$(json_field "$campus_response" campusId)"
+
+campus_page="$work_dir/campuses.json"
+campus_page_status="$(request_status "$campus_page" \
+  "${common_headers[@]}" \
+  -H 'X-Access-Reason: compose synthetic topology read' \
+  "$gateway_url/api/v1/topology/campuses?institutionId=$institution_id&limit=25")"
+require_status 200 "$campus_page_status" "$campus_page"
+python3 - "$campus_page" "$campus_id" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    items = json.load(source)["items"]
+assert any(item["campusId"] == sys.argv[2] for item in items)
+PY
+
+published_count=0
+for _ in $(seq 1 15); do
+  published_count="$(db_query "select count(*) from outbox_events where topic = 'topology.campus.v1' and event_key = '$campus_id' and published_at is not null")"
+  [[ "$published_count" == 1 ]] && break
+  sleep 1
+done
+[[ "$published_count" == 1 ]] || {
+  echo "expected exactly one published campus outbox row, received $published_count" >&2
+  exit 1
+}
+
+if ! "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:9092 --topic topology.campus.v1 --from-beginning --timeout-ms 5000 2>/dev/null \
+  | grep -Fq "$campus_id"; then
+  echo "campus event was not observed on Kafka" >&2
+  exit 1
+fi
+
+echo "authenticated stack E2E passed: institution=$institution_id campus=$campus_id"

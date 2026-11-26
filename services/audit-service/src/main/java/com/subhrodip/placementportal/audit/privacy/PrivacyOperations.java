@@ -48,7 +48,7 @@ public final class PrivacyOperations {
     }
 
     public record ExportArtifact(UUID artifactId, UUID requestId, ExportFormat format,
-                                 Instant expiresAt, String capability) {}
+                                 Instant expiresAt, String downloadCapability, UUID institutionId) {}
 
     public record ErasureOutcome(RequestStatus status, List<String> deletedOwners,
                                  List<String> anonymizedOwners, List<String> blockedOwners,
@@ -199,8 +199,9 @@ public final class PrivacyOperations {
         UUID existing = artifactKeys.get(key);
         if (existing != null) return artifacts.get(existing);
         Instant expiresAt = now().plus(Duration.ofMinutes(15));
-        String capability = UUID.randomUUID() + UUID.randomUUID().toString();
-        ExportArtifact artifact = new ExportArtifact(UUID.randomUUID(), requestId, format, expiresAt, capability);
+        String downloadCapability = UUID.randomUUID() + UUID.randomUUID().toString();
+        ExportArtifact artifact = new ExportArtifact(UUID.randomUUID(), requestId, format, expiresAt,
+                downloadCapability, request.command.institutionId());
         artifacts.put(artifact.artifactId(), artifact);
         artifactKeys.put(key, artifact.artifactId());
         record("export", request.command.institutionId(), request.command.subjectRef(), admin.actorId(), "created",
@@ -209,8 +210,8 @@ public final class PrivacyOperations {
         return artifact;
     }
 
-    public String download(ExportArtifact artifact, String capability) {
-        if (artifact == null || !artifact.capability().equals(capability) || now().isAfter(artifact.expiresAt())) {
+    public String download(ExportArtifact artifact, String downloadCapability) {
+        if (artifact == null || !artifact.downloadCapability().equals(downloadCapability) || now().isAfter(artifact.expiresAt())) {
             throw new PrivacyException("download capability is invalid or expired");
         }
         MutableRequest request = requiredRequest(artifact.requestId());

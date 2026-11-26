@@ -18,13 +18,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthorizationServiceTest {
+    private static final String SYNTHETIC_MFA_SOURCE = "synthetic-test-only";
     @Test
     void mapsIssuerAndSubjectAndDoesNotUseEmailAsIdentity() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build(
                 "subject-123",
                 List.of("platform-super-admin"),
-                Map.of("iss", "https://issuer.example/realms/hei", "email", "mutable@example.test", "mfa_assurance", "MFA_RECENT"));
+                Map.of("iss", "https://issuer.example/realms/hei", "email", "mutable@example.test", "mfa_assurance", "MFA_RECENT",
+                        "mfa_assurance_source", SYNTHETIC_MFA_SOURCE));
 
         AuthorizationService.Principal principal = service.principal(authentication);
 
@@ -36,7 +38,7 @@ class AuthorizationServiceTest {
 
     @Test
     void requiresMfaForProviderAdministration() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build(
                 "subject-123", List.of("platform-super-admin"), Map.of("iss", "https://issuer.example", "acr", "1"));
 
@@ -52,13 +54,13 @@ class AuthorizationServiceTest {
 
     @Test
     void mapsKeycloakRealmAccessSuperAdminRoleWithoutUsingOtherClaims() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build(
                 "subject-123", List.of(), Map.of(
                         "iss", "https://issuer.example/realms/hei",
                         "email", "ordinary-user@example.test",
                         "realm_access", Map.of("roles", List.of("platform-super-admin")),
-                        "mfa_assurance", "MFA_RECENT"));
+                        "mfa_assurance", "MFA_RECENT", "mfa_assurance_source", SYNTHETIC_MFA_SOURCE));
 
         AuthorizationService.Principal principal = service.principal(authentication);
 
@@ -69,13 +71,13 @@ class AuthorizationServiceTest {
                 "subject-456", List.of(), Map.of(
                         "iss", "https://issuer.example/realms/hei",
                         "realm_access", Map.of("roles", List.of("platform-admin")),
-                        "mfa_assurance", "MFA_RECENT"));
+                        "mfa_assurance", "MFA_RECENT", "mfa_assurance_source", SYNTHETIC_MFA_SOURCE));
         assertFalse(service.principal(unrelatedRole).superAdmin());
     }
 
     @Test
     void requiresExplicitRecentMfaAssuranceForProviderAdministration() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build(
                 "subject-123", List.of("platform-super-admin"),
                 Map.of("iss", "https://issuer.example", "acr", "2"));
@@ -87,7 +89,7 @@ class AuthorizationServiceTest {
 
     @Test
     void doesNotUseInstitutionMembershipWhenSuperAdminMfaIsStale() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build(
                 "subject-123", List.of("platform-super-admin"),
                 Map.of("iss", "https://issuer.example"));
@@ -97,7 +99,7 @@ class AuthorizationServiceTest {
 
     @Test
     void superAdminWithoutRecentMfaCannotFallBackToInstitutionMembership() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build(
                 "subject-123", List.of("platform-super-admin"),
                 Map.of("iss", "https://issuer.example", "mfa_assurance", "MFA_REQUIRED"));
@@ -107,7 +109,7 @@ class AuthorizationServiceTest {
 
     @Test
     void rejectsMissingIssuerInsteadOfCreatingAnUnscopedPrincipal() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build("subject-123", List.of(), Map.of());
 
         assertThrows(AuthorizationService.AccessDeniedException.class, () -> service.principal(authentication));
@@ -115,7 +117,7 @@ class AuthorizationServiceTest {
 
     @Test
     void rejectsOverlongReasonBeforeAuthenticationLookup() {
-        AuthorizationService service = new AuthorizationService(noopDataSource());
+        AuthorizationService service = service();
         Authentication authentication = Authentication.build("subject-123", List.of(), Map.of());
 
         AuthorizationService.AccessDeniedException exception = assertThrows(
@@ -123,6 +125,21 @@ class AuthorizationServiceTest {
                 () -> service.requireGlobalMutation(authentication, "x".repeat(501)));
 
         assertEquals(PlatformError.INVALID_REQUEST, exception.error());
+    }
+
+    @Test
+    void rejectsRecentMfaWithUnexpectedProvenance() {
+        AuthorizationService service = service();
+        Authentication authentication = Authentication.build(
+                "subject-123", List.of("platform-super-admin"),
+                Map.of("iss", "https://issuer.example", "mfa_assurance", "MFA_RECENT",
+                        "mfa_assurance_source", "synthetic-test-only-other"));
+
+        assertFalse(service.principal(authentication).mfaRecent());
+    }
+
+    private static AuthorizationService service() {
+        return new AuthorizationService(noopDataSource(), SYNTHETIC_MFA_SOURCE);
     }
 
     private static DataSource noopDataSource() {

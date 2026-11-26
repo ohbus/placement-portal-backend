@@ -15,10 +15,11 @@ public final class ProblemUnexpectedExceptionHandler implements ExceptionHandler
     @Override
     @SuppressWarnings("rawtypes")
     public MutableHttpResponse<?> handle(HttpRequest request, Exception exception) {
-        LOG.error("unhandled request failure errorName={} code={} correlationId={}",
+        LOG.error("unhandled request failure errorName={} code={} correlationId={} exceptionType={}",
                 ErrorCatalog.UNEXPECTED_INTERNAL_ERROR.errorName(),
                 ErrorCatalog.UNEXPECTED_INTERNAL_ERROR.code(),
-                request.getHeaders().get("X-Correlation-Id"));
+                request.getHeaders().get("X-Correlation-Id"),
+                exception.getClass().getName());
         return ProblemResponses.of(ErrorCatalog.UNEXPECTED_INTERNAL_ERROR,
                 request.getHeaders().get("X-Correlation-Id"));
     }

@@ -1,11 +1,10 @@
 package com.subhrodip.placementportal.gateway;
 
+import com.subhrodip.placementportal.errors.ErrorCatalog;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.annotation.Order;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.http.HttpRequest;
-import io.micronaut.http.HttpResponse;
-import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.annotation.Filter;
 import io.micronaut.http.filter.HttpServerFilter;
@@ -23,8 +22,6 @@ public final class ApiVersionFilter implements HttpServerFilter {
             return chain.proceed(request);
         }
         String correlationId = request.getHeaders().get("X-Correlation-Id");
-        return Publishers.just(HttpResponse.status(HttpStatus.NOT_FOUND)
-                .contentType("application/problem+json")
-                .body(ProblemDetails.of(HttpStatus.NOT_FOUND, "unsupported API version", correlationId)));
+        return Publishers.just(ProblemResponses.of(ErrorCatalog.API_VERSION_UNSUPPORTED, correlationId));
     }
 }

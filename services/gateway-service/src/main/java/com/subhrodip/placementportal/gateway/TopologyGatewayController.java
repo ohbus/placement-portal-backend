@@ -10,11 +10,15 @@ import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
 
 import io.micronaut.core.annotation.Nullable;
+import java.util.UUID;
 
 @Controller("/api/v1/topology")
 @Secured(SecurityRule.IS_AUTHENTICATED)
+@ExecuteOn(TaskExecutors.BLOCKING)
 public final class TopologyGatewayController {
     private final PlatformAccessClient platformAccessClient;
 
@@ -48,5 +52,50 @@ public final class TopologyGatewayController {
                 request.getHeaders().get("traceparent"),
                 command.reason(),
                 command);
+    }
+
+    @Get("/campuses")
+    public HttpResponse<CampusPage> listCampuses(HttpRequest<?> request, @QueryValue UUID institutionId,
+                                                  @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        return platformAccessClient.listCampuses(request.getHeaders().get("Authorization"),
+                request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"),
+                request.getHeaders().get("X-Access-Reason"), institutionId, limit, cursor);
+    }
+
+    @Post("/campuses")
+    public HttpResponse<Campus> createCampus(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
+                                             @Body CampusCommand command) {
+        return platformAccessClient.createCampus(request.getHeaders().get("Authorization"), idempotencyKey,
+                request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"), command);
+    }
+
+    @Get("/departments")
+    public HttpResponse<DepartmentPage> listDepartments(HttpRequest<?> request, @QueryValue UUID institutionId,
+                                                        @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        return platformAccessClient.listDepartments(request.getHeaders().get("Authorization"),
+                request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"),
+                request.getHeaders().get("X-Access-Reason"), institutionId, limit, cursor);
+    }
+
+    @Post("/departments")
+    public HttpResponse<Department> createDepartment(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
+                                                     @Body DepartmentCommand command) {
+        return platformAccessClient.createDepartment(request.getHeaders().get("Authorization"), idempotencyKey,
+                request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"), command);
+    }
+
+    @Get("/relationships")
+    public HttpResponse<RelationshipPage> listRelationships(HttpRequest<?> request, @QueryValue UUID institutionId,
+                                                             @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        return platformAccessClient.listRelationships(request.getHeaders().get("Authorization"),
+                request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"),
+                request.getHeaders().get("X-Access-Reason"), institutionId, limit, cursor);
+    }
+
+    @Post("/relationships")
+    public HttpResponse<Relationship> createRelationship(HttpRequest<?> request, @Header("Idempotency-Key") String idempotencyKey,
+                                                         @Body RelationshipCommand command) {
+        return platformAccessClient.createRelationship(request.getHeaders().get("Authorization"), idempotencyKey,
+                request.getHeaders().get("X-Correlation-Id"), request.getHeaders().get("traceparent"), command);
     }
 }

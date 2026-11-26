@@ -10,6 +10,8 @@ opentelemetry = "1.56.0"
 prometheus = "1.16.0"
 testcontainers = "1.21.3"
 micronaut-data = "5.2.5"
+flyway = "12.11.0"
+logback = "1.5.18"
 
 [libraries]
 micronaut-bom = { module = "io.micronaut.platform:micronaut-platform", version.ref = "micronaut-platform" }
@@ -27,6 +29,8 @@ micronaut-data-jdbc = { module = "io.micronaut.data:micronaut-data-jdbc" }
 micronaut-data-processor = { module = "io.micronaut.data:micronaut-data-processor", version.ref = "micronaut-data" }
 micronaut-jdbc-hikari = { module = "io.micronaut.sql:micronaut-jdbc-hikari" }
 micronaut-flyway = { module = "io.micronaut.flyway:micronaut-flyway" }
+flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 micronaut-kafka = { module = "io.micronaut.kafka:micronaut-kafka" }
 postgresql = { module = "org.postgresql:postgresql" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

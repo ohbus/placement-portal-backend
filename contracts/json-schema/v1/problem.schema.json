@@ -3,15 +3,36 @@
   "$id": "https://contracts.placementportal.local/json-schema/v1/problem.schema.json",
   "title": "RFC 9457 problem",
   "type": "object",
-  "required": ["type", "title", "status"],
+  "required": ["type", "title", "status", "code", "numericCode", "errorName", "source", "requestId", "detail", "timestamp"],
   "properties": {
     "type": { "type": "string", "format": "uri" },
     "title": { "type": "string", "minLength": 1 },
     "status": { "type": "integer", "minimum": 400, "maximum": 599 },
     "detail": { "type": "string" },
     "instance": { "type": "string", "format": "uri-reference" },
+    "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+    "numericCode": { "type": "integer", "minimum": 100000, "maximum": 999999 },
+    "errorName": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$" },
+    "source": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "requestId": { "type": "string", "format": "uuid" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "messageKey": { "type": "string", "maxLength": 160 },
     "correlationId": { "type": "string", "format": "uuid" },
-    "errors": { "type": "array", "items": { "type": "object" } }
+    "violations": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["field", "message"],
+        "properties": {
+          "field": { "type": "string", "maxLength": 256 },
+          "message": { "type": "string", "maxLength": 512 },
+          "messageKey": { "type": "string", "maxLength": 160 },
+          "rejectedValue": { "type": ["string", "null"], "maxLength": 128 }
+        },
+        "additionalProperties": false
+      }
+    }
   },
   "additionalProperties": false
 }

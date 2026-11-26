@@ -11,10 +11,14 @@ services:
       context: ../..
       dockerfile: infra/docker/gateway.Dockerfile
     environment:
-      PORT: 8080
+      MICRONAUT_ENVIRONMENTS: local
+      MICRONAUT_SERVER_PORT: 8080
       PLATFORM_ACCESS_URL: http://platform-access-service:8081
-      KEYCLOAK_ISSUER: http://keycloak:8080/realms/placement-portal-local
-      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      MFA_ASSURANCE_SOURCE: synthetic-test-only
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
     depends_on:
       platform-access-service: { condition: service_healthy }
       keycloak: { condition: service_healthy }
@@ -31,13 +35,18 @@ services:
       context: ../..
       dockerfile: infra/docker/platform-access.Dockerfile
     environment:
-      PORT: 8081
-      DB_URL: jdbc:postgresql://postgres:5432/platform_access
-      DB_USERNAME: platform_access
-      DB_PASSWORD: ${PLATFORM_ACCESS_DB_PASSWORD:-example-only-change-me}
+      MICRONAUT_ENVIRONMENTS: local
+      MICRONAUT_SERVER_PORT: 8081
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      MFA_ASSURANCE_SOURCE: synthetic-test-only
+      DATASOURCES_DEFAULT_URL: jdbc:postgresql://postgres:5432/platform_access
+      DATASOURCES_DEFAULT_USERNAME: platform_access
+      DATASOURCES_DEFAULT_PASSWORD: ${PLATFORM_ACCESS_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_DATASOURCES_DEFAULT_ENABLED: "true"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      KEYCLOAK_ISSUER: http://keycloak:8080/realms/placement-portal-local
-      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
     depends_on:
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
@@ -104,6 +113,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-example-only-change-me}
     volumes: [../keycloak/realm-export.json:/opt/keycloak/data/import/placement-portal-local-realm.json:ro]
+    ports: ["8180:8080"]
     healthcheck:
       test: [CMD-SHELL, "timeout 5 bash -c '</dev/tcp/localhost/8080'"]
       interval: 10s

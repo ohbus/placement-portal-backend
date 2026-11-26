@@ -48,6 +48,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuditPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /topology/institutions:
     get:
@@ -59,6 +60,7 @@ paths:
           description: Institution page
           content: { application/json: { schema: { $ref: '#/components/schemas/InstitutionPage' } } }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
     post:
       operationId: createInstitution
       security: [{ bearerAuth: [] }]
@@ -66,6 +68,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InstitutionCommand' } } } }
       responses:
         '201': { description: Institution created, content: { application/json: { schema: { $ref: '#/components/schemas/Institution' } } } }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '409': { $ref: '#/components/responses/Conflict' }
   /topology/campuses:
     get:
@@ -79,6 +82,7 @@ paths:
       responses:
         '200': { description: Campus page, content: { application/json: { schema: { $ref: '#/components/schemas/CampusPage' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       operationId: createCampus
@@ -87,6 +91,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampusCommand' } } } }
       responses:
         '201': { description: Campus created, content: { application/json: { schema: { $ref: '#/components/schemas/Campus' } } } }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '409': { $ref: '#/components/responses/Conflict' }
   /topology/departments:
     get:
@@ -100,6 +105,7 @@ paths:
       responses:
         '200': { description: Department page, content: { application/json: { schema: { $ref: '#/components/schemas/DepartmentPage' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       operationId: createDepartment
@@ -108,6 +114,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DepartmentCommand' } } } }
       responses:
         '201': { description: Department created, content: { application/json: { schema: { $ref: '#/components/schemas/Department' } } } }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '409': { $ref: '#/components/responses/Conflict' }
   /topology/relationships:
     get:
@@ -121,6 +128,7 @@ paths:
       responses:
         '200': { description: Relationship page, content: { application/json: { schema: { $ref: '#/components/schemas/RelationshipPage' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       operationId: createRelationship
@@ -129,6 +137,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RelationshipCommand' } } } }
       responses:
         '201': { description: Relationship created, content: { application/json: { schema: { $ref: '#/components/schemas/Relationship' } } } }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '409': { $ref: '#/components/responses/Conflict' }
 components:
   securitySchemes:
@@ -230,6 +239,11 @@ components:
   responses:
     BadRequest:
       description: Invalid request
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnprocessableEntity:
+      description: Validation or pagination failure
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

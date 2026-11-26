@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/errors/problem.schema.json",
+  "title": "Placement Portal governed RFC 9457 problem",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "title",
+    "status",
+    "detail",
+    "code",
+    "numericCode",
+    "errorName",
+    "source",
+    "requestId",
+    "timestamp",
+    "correlationId"
+  ],
+  "properties": {
+    "type": { "type": "string", "format": "uri" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+    "detail": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "instance": { "type": "string", "format": "uri-reference", "maxLength": 256 },
+    "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "maxLength": 80 },
+    "numericCode": { "type": "integer", "minimum": 100000, "maximum": 999999 },
+    "errorName": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$", "maxLength": 100 },
+    "source": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "requestId": { "type": "string", "format": "uuid" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "messageKey": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$", "maxLength": 160 },
+    "violations": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "message"],
+        "properties": {
+          "field": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "message": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "messageKey": { "type": "string", "maxLength": 160 },
+          "rejectedValue": { "type": ["string", "null"], "maxLength": 128 }
+        }
+      }
+    }
+  }
+}

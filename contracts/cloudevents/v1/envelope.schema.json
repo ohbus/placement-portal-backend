@@ -18,6 +18,7 @@
     "correlationId": { "type": "string", "format": "uuid" },
     "causationId": { "type": "string", "format": "uuid" },
     "datacontenttype": { "const": "application/json" },
+    "traceparent": { "type": "string", "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" },
     "dataschema": { "type": "string", "format": "uri" },
     "data": { "type": "object" },
     "privacy": { "$ref": "../../privacy/v1/privacy-envelope.schema.json" }

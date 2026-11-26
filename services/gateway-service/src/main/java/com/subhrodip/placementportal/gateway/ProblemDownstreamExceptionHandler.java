@@ -37,7 +37,8 @@ public final class ProblemDownstreamExceptionHandler
                 .filter("application/problem+json"::equalsIgnoreCase)
                 .isPresent()) {
             String problem = responseException.getResponse().getBody(String.class).orElse("");
-            if (isGoverned(problem, responseException.getStatus().getCode())) {
+            if (isGoverned(problem, responseException.getStatus().getCode(),
+                    request.getHeaders().get("X-Correlation-Id"))) {
                 MutableHttpResponse<?> response = HttpResponse.status(responseException.getStatus())
                         .contentType("application/problem+json")
                         .body(problem);
@@ -52,7 +53,7 @@ public final class ProblemDownstreamExceptionHandler
                 request.getHeaders().get("X-Correlation-Id"));
     }
 
-    private static boolean isGoverned(String body, int responseStatus) {
+    private static boolean isGoverned(String body, int responseStatus, String expectedCorrelationId) {
         try {
             JsonNode problem = JSON.readValue(body, JsonNode.class);
             if (problem == null || !problem.isObject() || !hasOnlyAllowedFields(problem)
@@ -69,12 +70,33 @@ public final class ProblemDownstreamExceptionHandler
                     && definition.source().equals(text(problem, "source"))
                     && (TYPE_BASE + errorName).equals(text(problem, "type"))
                     && isUuid(problem, "requestId")
+                    && matchesCorrelation(problem, expectedCorrelationId)
                     && isTimestamp(problem, "timestamp")
                     && isOptionalInstance(problem)
                     && isOptionalMessageKey(problem, definition.messageKey())
                     && isOptionalCorrelationId(problem)
                     && isOptionalViolations(problem);
         } catch (IOException | RuntimeException exception) {
+            return false;
+        }
+    }
+
+    private static boolean matchesCorrelation(JsonNode problem, String expectedCorrelationId) {
+        if (expectedCorrelationId == null || !isCanonicalUuid(expectedCorrelationId)) {
+            return false;
+        }
+        UUID requestId = UUID.fromString(expectedCorrelationId);
+        if (!requestId.toString().equalsIgnoreCase(text(problem, "requestId"))) {
+            return false;
+        }
+        JsonNode correlationId = problem.get("correlationId");
+        return correlationId == null || requestId.toString().equalsIgnoreCase(text(problem, "correlationId"));
+    }
+
+    private static boolean isCanonicalUuid(String value) {
+        try {
+            return UUID.fromString(value).toString().equalsIgnoreCase(value);
+        } catch (IllegalArgumentException exception) {
             return false;
         }
     }

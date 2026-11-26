@@ -286,7 +286,7 @@ public class InstitutionService {
         }
     }
 
-    @Transactional
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
     public void recordDenied(Authentication authentication, String action, String reason, UUID correlationId,
                              String traceparent) {
         AuthorizationService.Principal principal = authorizationService.principal(authentication);

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @MicronautTest
 class GatewayHttpTest {
@@ -30,5 +31,8 @@ class GatewayHttpTest {
 
         assertEquals(401, failure.getStatus().getCode());
         assertEquals("application/problem+json", failure.getResponse().getContentType().orElseThrow().toString());
+        String problem = failure.getResponse().getBody(String.class).orElseThrow();
+        assertTrue(problem.contains("INVALID_TOKEN"), problem);
+        assertTrue(problem.contains("requestId"), problem);
     }
 }

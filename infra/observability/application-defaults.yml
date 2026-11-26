@@ -1,6 +1,7 @@
 version: 1
-# Local telemetry is retained for seven days and excludes PII, document bytes,
-# request/response bodies, and database query text.
+# This baseline excludes PII, document bytes, request/response bodies, and
+# database query text. The OTLP endpoint is supplied by the selected runtime
+# profile; localhost is allowed only in the service-local profile.
 metrics:
   registry: prometheus
   endpoint: /prometheus
@@ -8,7 +9,7 @@ metrics:
   exclude: [request_body, response_body, query_text, document_content, personal_values]
 tracing:
   exporter: otlp
-  endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
   propagation: [tracecontext, baggage]
   kafkaPropagation: w3c-trace-context-headers
 logging:

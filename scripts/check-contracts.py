@@ -67,6 +67,38 @@ def check_fixture(path: Path) -> None:
         event = document["event"]
         if not UUID.match(event["eventId"]) or not UUID.match(event["aggregateId"]):
             raise SystemExit(f"duplicate fixture has invalid event identity: {path}")
+    if path.name == "topology-events.json":
+        check_topology_events(document, path)
+
+
+def check_topology_events(document: dict, path: Path) -> None:
+    expected_schema = "https://contracts.placementportal.local/json-schema/v1/topology-event.schema.json"
+    required = {
+        "specversion", "id", "type", "source", "time", "subject", "schemaVersion",
+        "aggregateId", "institutionId", "actorId", "correlationId", "causationId",
+        "datacontenttype", "dataschema", "data",
+    }
+    typed_fields = {
+        "topology.institution.created": {"institutionId", "name", "type", "awardingInstitutionId", "active"},
+        "topology.campus.created": {"campusId", "institutionId", "name", "active"},
+        "topology.department.created": {"departmentId", "institutionId", "campusId", "name", "active"},
+        "topology.relationship.created": {
+            "relationshipId", "institutionId", "relatedInstitutionId", "relationshipType", "active",
+        },
+    }
+    events = document.get("events", [])
+    if len(events) != document.get("expected", {}).get("typedEvents") or len(events) != len(typed_fields):
+        raise SystemExit(f"topology event fixture count is incomplete: {path}")
+    for event in events:
+        if set(event) != required or event["specversion"] != "1.0" or event["schemaVersion"] != "v1":
+            raise SystemExit(f"topology event envelope is incomplete: {path}")
+        if not UUID.match(event["id"]) or not UUID.match(event["aggregateId"]):
+            raise SystemExit(f"topology event identity is invalid: {path}")
+        if event["datacontenttype"] != "application/json" or event["dataschema"] != expected_schema:
+            raise SystemExit(f"topology event schema metadata is invalid: {path}")
+        event_type = event["type"]
+        if event_type not in typed_fields or set(event["data"]) != typed_fields[event_type]:
+            raise SystemExit(f"topology event data is not typed: {path}: {event_type}")
 
 
 def main(root: Path) -> None:
