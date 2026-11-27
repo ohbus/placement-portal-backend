@@ -21,7 +21,12 @@ The authoritative tracker is [`openspec/changes/bootstrap-india-hei-erp-mvp/task
 Tasks 3.1–3.5 are verified. The current evidence includes the full `make ci`
 gate, which covers the Docker-free checks, service tests, and the serialized
 PostgreSQL/Kafka integration target, plus the authenticated Compose E2E on the
-documented Compose stack. The E2E verifies healthy Compose-managed
+documented Compose stack. The authenticated E2E was run against verified
+commit `16dbfc3` with
+`COMPOSE_PROJECT_NAME=placement-portal-e2e make stack-e2e`.
+The E2E verifies healthy Compose-managed
 applications, JWT rejection, idempotency, transactionally paired audit/outbox
 rows, published Kafka delivery, and topology read/write behavior. The
 OpenSpec task tracker is authoritative for the individual acceptance evidence.
+This evidence does not claim runtime telemetry wiring; telemetry remains a
+separate, explicitly tracked concern.

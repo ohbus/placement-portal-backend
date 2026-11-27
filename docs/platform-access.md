@@ -31,3 +31,5 @@ reliability proof. `make integration-test` requires Docker, starts isolated
 PostgreSQL and Kafka Testcontainers, and is the reliability proof included by
 `make ci`; use synthetic data only. The verified authenticated Compose E2E is
 run separately with `COMPOSE_PROJECT_NAME=placement-portal-e2e make stack-e2e`.
+The latest verified run was against commit `16dbfc3`. This E2E evidence covers
+the application journey only and does not claim runtime telemetry wiring.

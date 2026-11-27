@@ -106,6 +106,11 @@ class PlatformPersistenceErrorTest {
             public Principal principal(Authentication authentication) {
                 return new Principal("https://issuer.example", authentication.getName(), true, true);
             }
+
+            @Override
+            public void requireInstitutionRead(Authentication authentication, UUID institutionId, String reason) {
+                // Let the topology service reach its failing datasource so this test covers persistence mapping.
+            }
         };
     }
 
