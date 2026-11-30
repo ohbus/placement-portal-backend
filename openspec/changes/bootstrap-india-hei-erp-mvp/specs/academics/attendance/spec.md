@@ -40,8 +40,19 @@ The system SHALL make session creation, marking, and correction commands idempot
 - **THEN** the attendance remains durable, publication retries, and recovery does not duplicate shortage reports
 
 ### Requirement: Shortages and activity are observable
-The system SHALL calculate configured attendance thresholds, expose shortage reporting only within scope, audit changes and exports, emit metrics and traces, and publish compatible event contracts.
+The system SHALL calculate configured attendance thresholds, expose shortage reporting only within scope, audit changes and exports, emit metrics and traces, and publish compatible event contracts. Events and telemetry SHALL exclude PII, secrets, SQL text, and raw exception data.
 
 #### Scenario: Report a shortage
 - **WHEN** a student's attendance falls below the configured threshold
 - **THEN** the authorized report includes the shortage status and audit, metric, and trace records identify the institution and correlation without PII
+
+### Requirement: Attendance delivery is verified from contract through Compose
+The attendance workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
+
+#### Scenario: Verify attendance and correction
+- **WHEN** the attendance workstream is accepted from a clean checkout
+- **THEN** contracts and migrations validate, unit and integration suites cover marking, locking, correction, and shortage decisions, and the isolated Compose journey preserves versioned history
+
+#### Scenario: Recover attendance safely
+- **WHEN** a database or Kafka dependency is unavailable, an event is duplicated or poisoned, or identity, institution scope, faculty assignment, MFA, or required correction reason is missing or invalid
+- **THEN** mutations fail closed or retry within policy, poisoned work reaches the DLQ for authorized replay, and recovery does not duplicate sessions, marks, corrections, or shortages

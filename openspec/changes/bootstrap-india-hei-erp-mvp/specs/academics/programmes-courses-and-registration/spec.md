@@ -40,8 +40,19 @@ The system SHALL require idempotency for retriable setup and registration comman
 - **THEN** it rejects or quarantines the event, emits a metric, and does not mutate local state
 
 ### Requirement: Academic activity is auditable and compatible
-The system SHALL audit structural and registration decisions, expose registration and capacity metrics, propagate W3C traces, and reject incompatible REST or event changes without a new version.
+The system SHALL audit structural and registration decisions, expose registration and capacity metrics, propagate W3C traces, and reject incompatible REST or event changes without a new version. Events and telemetry SHALL exclude PII, secrets, SQL text, and raw exception data.
 
 #### Scenario: Audit a capacity failure
 - **WHEN** a registration is rejected because capacity is exhausted
 - **THEN** the decision and actor are searchable in audit history and the trace and metric contain institution and correlation identifiers without PII
+
+### Requirement: Academic delivery is verified from contract through Compose
+The academic workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
+
+#### Scenario: Verify academic setup and registration
+- **WHEN** the academic workstream is accepted from a clean checkout
+- **THEN** contracts and migrations validate, unit and integration suites cover valid and invalid registration decisions, and the isolated Compose journey registers one student without duplicate state
+
+#### Scenario: Recover without weakening scope
+- **WHEN** a database or Kafka dependency is unavailable, an event is duplicated or poisoned, or identity, institution scope, authority, MFA, or required reason is missing or invalid
+- **THEN** mutations fail closed or retry within policy, poisoned work reaches the DLQ for authorized replay, and recovery creates no duplicate academic state

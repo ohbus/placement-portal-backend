@@ -165,8 +165,7 @@ atomically. An associated authorization quarantine status MAY become `REPLAYED`
 only as bookkeeping and SHALL NOT make its raw payload replayable. Audit
 metadata SHALL include issuer, subject, explicit replay scope, reason, outcome,
 event identity, correlation ID, and W3C trace context when available, without
-raw payload or PII. No public replay HTTP route is executable or advertised in
-this slice.
+raw payload or PII.
 
 #### Scenario: Serialize and audit controlled replay
 - **WHEN** two authorized operators attempt to replay the same eligible
@@ -176,15 +175,24 @@ this slice.
   authorization effect
 - **AND** the winning replay's state transition, projection effect, and audit
   record commit atomically
-- **AND** no public replay HTTP route is executable or advertised in this slice
+- **AND** a missing, invalid, stale, ambiguous, or unavailable role, MFA,
+  scope, reason, idempotency, audit, or replay dependency denies the command
+  without changing replay, quarantine, projection, or business state
+
+### Requirement: Authorization replay is an executable provider operation
+The provider control plane SHALL expose the replay command through its
+versioned executable HTTP contract and SHALL require provider role, recent MFA
+with valid provenance, explicit scope, reason, idempotency key, and audit
+correlation before claiming an eligible record.
+
+#### Scenario: Deny an incomplete replay command
+- **WHEN** a provider replay request lacks any required role, recent MFA,
+  scope, reason, idempotency key, or audit correlation
+- **THEN** the command is denied before any replay record is claimed or any
+  quarantine, projection, or business state changes
 
 ### Requirement: Authorization decisions are auditable and compatible
 The system SHALL audit denials, global reads, exports, and mutations, emit metrics and W3C-correlated traces, and version authorization events compatibly.
-
-The public replay HTTP route is future-only in this change. No replay HTTP
-endpoint is executable or advertised by the current OpenAPI; controlled replay
-is an internal, authenticated operator capability until a separately specified
-durable control-plane implementation exists.
 
 #### Scenario: Audit a denial and export
 - **WHEN** an operator is denied cross-tenant access or a super-admin exports data
@@ -193,6 +201,18 @@ durable control-plane implementation exists.
 #### Scenario: Reject incompatible role contracts
 - **WHEN** a permission projection removes a required field without a new schema version
 - **THEN** compatibility checks reject the change before consumers are deployed
+
+### Requirement: Critical authorization decisions are exhaustively verified
+Executable modules SHALL enforce 100% branch coverage for authorization, MFA,
+tenant isolation, replay, idempotency, and mutation-decision logic. Generated
+code and unavoidable framework bootstrap MAY be excluded; security,
+persistence, projection, and adapter code SHALL NOT be excluded.
+
+#### Scenario: Reject an uncovered authorization decision
+- **WHEN** a change leaves any authorization, MFA, tenant-isolation, replay,
+  idempotency, or mutation-decision branch unexecuted
+- **THEN** coverage verification fails `make check` and CI and publishes the
+  module's HTML/XML coverage reports and threshold summary
 
 ### Requirement: Review closure is delegated and iterative
 The repository SHALL use delegation-first operation. It SHALL spawn as many

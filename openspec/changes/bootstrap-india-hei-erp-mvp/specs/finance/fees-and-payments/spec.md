@@ -40,8 +40,19 @@ The system SHALL deduplicate payment commands and callbacks by idempotency key a
 - **THEN** the system quarantines the callback, raises an audit event, and does not alter the receivable
 
 ### Requirement: Finance is scoped, auditable, and observable
-The system SHALL prevent cross-institution finance access, audit demands, concessions, payments, exports, and reconciliation, expose collection metrics and W3C traces, and version compatible contracts.
+The system SHALL prevent cross-institution finance access, audit demands, concessions, payments, exports, and reconciliation, expose collection metrics and W3C traces, and version compatible contracts. Events and telemetry SHALL exclude PII, payment credentials, secrets, SQL text, and raw exception data.
 
 #### Scenario: Reconcile after dependency recovery
 - **WHEN** the accounting projection is unavailable during payment success and later recovers
 - **THEN** reconciliation retries from durable state without duplicate balance changes, and the delay is visible in metrics and audit history
+
+### Requirement: Finance delivery is verified from contract through Compose
+The finance workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
+
+#### Scenario: Verify fees and deterministic payments
+- **WHEN** the finance workstream is accepted from a clean checkout
+- **THEN** contracts and migrations validate, unit and integration suites cover calculation, payment, callback, and reconciliation decisions, and the isolated Compose journey changes one balance once without invoking an external provider
+
+#### Scenario: Recover finance safely
+- **WHEN** the database, Kafka, accounting projection, or local payment adapter is unavailable, a callback or event is duplicated or poisoned, or identity, institution scope, authority, MFA, or required reason is missing or invalid
+- **THEN** mutations fail closed or retry within policy, conflicts are quarantined, poisoned work reaches the DLQ for authorized replay, and recovery does not duplicate balances, payments, or receipts

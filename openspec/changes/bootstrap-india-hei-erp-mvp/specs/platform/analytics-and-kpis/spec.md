@@ -29,7 +29,10 @@ The system SHALL return KPI views only for the caller's institution or approved 
 - **THEN** the aggregate export is permitted and audited; without the reason it is denied
 
 ### Requirement: Projections are idempotent and recoverable
-The system SHALL deduplicate events, track projection offsets and freshness, retry transient failures, and support controlled rebuilds without duplicating aggregate values.
+The system SHALL deduplicate events, track projection offsets and freshness,
+retry transient failures with bounded policy, quarantine poisoned events in a
+DLQ, and support authorized replay and controlled rebuilds without duplicating
+aggregate values.
 
 #### Scenario: Duplicate event
 - **WHEN** the same payment event is delivered twice
@@ -39,8 +42,14 @@ The system SHALL deduplicate events, track projection offsets and freshness, ret
 - **WHEN** a projection is rebuilt after consumer failure
 - **THEN** it converges to the event history, exposes lag during rebuild, and preserves query scope
 
+#### Scenario: Replay a poisoned event
+- **WHEN** an authorized operator replays a corrected quarantined event with MFA and a reason
+- **THEN** the projection applies the business effect at most once and records replay, correlation, scope, and outcome in append-only audit history
+
 ### Requirement: Analytics is observable and compatible
-The system SHALL expose projection lag, freshness, query latency, and failure metrics with W3C traces, structured logs without PII, audit exports, and schema compatibility results.
+The system SHALL expose projection lag, freshness, query latency, and failure
+metrics with W3C traces, structured logs without PII, audit exports, dashboard
+views and links, freshness alerts, and schema compatibility results.
 
 #### Scenario: Stale KPI
 - **WHEN** an upstream outage makes a KPI older than its freshness target

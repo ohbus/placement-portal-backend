@@ -27,6 +27,18 @@ The system SHALL log stable error identity and bounded correlation metadata, rec
 - **WHEN** a cross-tenant or MFA authorization check fails
 - **THEN** the response and telemetry use the catalog identity without exposing protected resource existence, token contents, or free-form access reasons
 
+### Requirement: Critical error decisions are exhaustively verified
+Executable modules SHALL enforce 100% branch coverage for governed error
+mapping, retry classification, and disclosure/redaction decisions. Generated
+code and unavoidable framework bootstrap MAY be excluded; catalog, mapping,
+sanitization, persistence, security, and adapter code SHALL NOT be excluded.
+
+#### Scenario: Reject an uncovered error decision
+- **WHEN** a change leaves any error-mapping, retry, or disclosure decision
+  branch unexecuted
+- **THEN** coverage verification fails `make check` and CI and publishes the
+  module's HTML/XML coverage reports and threshold summary
+
 ### Requirement: Operational failures have explicit retry semantics
 The system SHALL classify transient, malformed, permanent, duplicate, retry-exhausted, parking, fatal, and cancellation outcomes. Outbox, inbox, retry, and DLQ metadata MAY carry error identity, failure class, attempts, next retry, terminal state, correlation ID, and W3C trace context, but business events SHALL NOT carry processing errors. Fatal, cancellation, and interruption failures SHALL NOT be acknowledged.
 

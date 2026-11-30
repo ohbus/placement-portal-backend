@@ -136,7 +136,9 @@ Must/Should fixes and the result is ship-ready.
   unresolved finding SHALL NOT be waived
 
 ### Requirement: Local dependencies are reproducible
-The system SHALL provision pinned PostgreSQL, Apache Kafka 4.4 in KRaft mode, Keycloak, MinIO, Mailpit, ClamAV, and observability services with private volumes and health checks.
+Both Docker Compose modes SHALL use pinned dependencies, private networks,
+named volumes, service-owned databases, dependency health gates, example-only
+credentials, isolated project names, and deterministic synthetic fixtures.
 
 #### Scenario: Start local infrastructure
 - **WHEN** a developer starts the documented compose environment
@@ -145,6 +147,58 @@ The system SHALL provision pinned PostgreSQL, Apache Kafka 4.4 in KRaft mode, Ke
 #### Scenario: Dependency is unhealthy
 - **WHEN** a stateful dependency fails its health check
 - **THEN** dependent services do not report ready and the failure is visible in logs and metrics
+
+### Requirement: Local runtime has core and full verification modes
+Core mode SHALL provision every implemented application service with
+PostgreSQL, Apache Kafka 4.4 in KRaft mode, Keycloak, MinIO, Mailpit, and
+ClamAV. Full verification mode SHALL add Prometheus, Grafana, Tempo, Loki,
+Alloy, Alertmanager, and the PostgreSQL exporter.
+
+#### Scenario: Run the fast core mode
+- **WHEN** a developer starts core mode from a clean checkout
+- **THEN** the gateway, every implemented application service, and all required
+  functional dependencies become ready and the documented fast health and
+  functional checks pass without starting observability backends
+
+#### Scenario: Run the full verification mode
+- **WHEN** the canonical full verification profile starts
+- **THEN** it includes core mode and every required observability service and
+  does not pass until mandatory telemetry smoke and correlation assertions pass
+
+### Requirement: Application health distinguishes liveness from readiness
+Every application service SHALL expose separate liveness and readiness
+semantics. Liveness SHALL describe whether the process can continue. Readiness
+SHALL fail while its required database, migrations, Kafka, or identity
+dependency is missing, unhealthy, stale, or incompatible. Health and metrics
+endpoints SHALL remain outside business authorization and rate-limit accounting.
+
+#### Scenario: Required dependency is unavailable
+- **WHEN** a service process is alive but its required database, completed
+  migration state, Kafka broker, or identity dependency is unavailable
+- **THEN** liveness remains truthful, readiness fails closed, and no business
+  traffic is admitted to that service
+
+#### Scenario: Probe an operational endpoint
+- **WHEN** an authorized or anonymous local probe calls a documented health or
+  metrics endpoint
+- **THEN** the probe is not charged to a business rate limit and is not forced
+  through business authorization
+
+### Requirement: Database migration authority is separate from runtime authority
+Each service-owned database SHALL use a migration-owner role distinct from the
+runtime role. Docker Compose SHALL run migrations through a dedicated one-shot
+migration service before the application can become ready. Runtime credentials
+SHALL NOT alter schemas, disable audit triggers, or modify audit protection.
+
+#### Scenario: Runtime attempts schema or audit mutation
+- **WHEN** an application runtime credential attempts DDL, disables an audit
+  trigger, or changes audit protection
+- **THEN** PostgreSQL denies the operation and the failed attempt is observable
+
+#### Scenario: Start with pending migrations
+- **WHEN** a clean or existing compatible database is started
+- **THEN** the one-shot migration service applies the required migrations with
+  owner credentials before the application runtime starts accepting traffic
 
 ### Requirement: Non-local configuration fails closed
 The gateway, platform-access, and admin base configurations SHALL require
@@ -174,6 +228,19 @@ The system SHALL build every non-admin service as a fat JAR, GraalVM native exec
 #### Scenario: Admin packaging
 - **WHEN** the `includeAdminUi` profile is enabled
 - **THEN** the Angular production build is generated and served from the admin service classpath without intercepting API routes
+
+### Requirement: Application OCI builds are Docker-first and hardened
+Every application OCI image SHALL use a multi-stage Dockerfile, a pinned
+minimal Java runtime base, a non-root user, a read-only-root-filesystem-
+compatible layout, an explicit health check, and no committed secret. Docker
+SHALL build and start the local stack from a clean checkout without a
+host-installed application runtime.
+
+#### Scenario: Build OCI images from a clean checkout
+- **WHEN** the documented Docker-only package build runs from a clean checkout
+- **THEN** every application image is rebuilt reproducibly without a
+  host-installed JDK, Gradle, Node, or application runtime and passes its
+  non-root, read-only-filesystem-compatible startup and readiness smoke checks
 
 ### Requirement: Shared Gradle output operations are serialized
 The repository SHALL serialize `test`, `integration-test`, `build`, `clean`, and
@@ -217,6 +284,32 @@ The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schem
 - **WHEN** a contributor runs the ordinary `make check` target without Docker
 - **THEN** the Docker-free repository validation gate remains runnable, but its result does not claim the Testcontainers reliability proof
 
+### Requirement: Executable modules enforce coverage thresholds
+Every executable Gradle module SHALL require at least 95% line coverage and 90%
+branch coverage. Every source-bearing Gradle module that contains authorization,
+MFA, tenant isolation, privacy, error mapping, idempotency, retry, or
+mutation-decision logic, including library modules, SHALL enforce 100% branch
+coverage for that critical logic. Coverage verification SHALL block `make
+check`, `make ci`, and required CI jobs.
+
+#### Scenario: A module misses a threshold
+- **WHEN** an executable module falls below a general threshold or any
+  source-bearing module leaves a critical branch uncovered
+- **THEN** local and CI verification fail with the module, metric, actual
+  coverage, and required coverage in the summary
+
+### Requirement: Coverage reports and exclusions are governed
+Every executable Gradle module and every source-bearing module containing
+critical logic SHALL produce JaCoCo HTML and XML reports and a concise threshold
+summary. Only generated code and unavoidable framework bootstrap MAY be
+excluded; domain, security, persistence, and adapter code SHALL NOT be excluded.
+
+#### Scenario: Coverage exclusion is reviewed
+- **WHEN** code is excluded from coverage measurement
+- **THEN** the exclusion check accepts only generated code or unavoidable
+  framework bootstrap and rejects an exclusion for domain, security,
+  persistence, or adapter code
+
 ### Requirement: Delivery failures are diagnosable and compatible
 The system SHALL expose build and verification logs, correlate integration failures with telemetry, retain artifact provenance metadata, and use new API/event versions for incompatible changes.
 
@@ -250,3 +343,19 @@ published to the versioned Kafka topic.
   an access reason
 - **THEN** the request is denied with the cataloged reason-required problem and
   no institution data is returned
+
+### Requirement: Full local verification owns its isolated lifecycle
+The canonical full verification command SHALL rebuild application images, start
+an isolated full-mode stack, run one-shot migrations, wait for readiness,
+execute authenticated end-to-end journeys, verify telemetry and correlation,
+and tear down only its own Compose project and named volumes.
+
+#### Scenario: Run the canonical full verification flow
+- **WHEN** full verification runs from a clean checkout
+- **THEN** it proves packaged OCI startup, migrations, authenticated functional
+  behavior, telemetry, and readiness before reporting success
+
+#### Scenario: Tear down an isolated verification stack
+- **WHEN** full verification succeeds or fails
+- **THEN** cleanup targets only the invocation's explicit Compose project and
+  volumes and leaves unrelated projects and volumes unchanged

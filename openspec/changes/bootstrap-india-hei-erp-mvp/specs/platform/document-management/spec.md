@@ -7,7 +7,9 @@ Defines private, validated document storage and retrieval for admissions, compli
 ## ADDED Requirements
 
 ### Requirement: Documents are validated before availability
-The system SHALL validate document type, size, checksum, ownership, and malware status before making an uploaded or generated document available to authorized readers.
+The system SHALL store document bytes only in private MinIO storage and SHALL
+validate document type, size, checksum, ownership, and a successful ClamAV scan
+before making an uploaded or generated document available to authorized readers.
 
 #### Scenario: Accept a clean upload
 - **WHEN** an authorized user uploads an allowed document with a valid checksum and clean scan
@@ -17,8 +19,14 @@ The system SHALL validate document type, size, checksum, ownership, and malware 
 - **WHEN** ClamAV or validation identifies a disallowed document
 - **THEN** the document is quarantined, unavailable for download, and the reason is auditable without publishing content
 
+#### Scenario: Scanner unavailable
+- **WHEN** ClamAV is unavailable or returns an invalid or ambiguous result
+- **THEN** the document remains unavailable and quarantined or pending, retry is bounded, and the system does not treat the document as clean
+
 ### Requirement: Downloads are private and expiring
-The system SHALL require current authorization for every download and SHALL issue only short-lived, scoped download access that cannot be used outside the owning institution or approved global scope.
+The system SHALL require current authorization for every download and SHALL
+issue only expiry-bound, short-lived, scoped download access that cannot be
+used outside the owning institution or approved global scope.
 
 #### Scenario: Authorized download
 - **WHEN** an authorized user requests a clean document
@@ -38,6 +46,10 @@ The system SHALL deduplicate uploads and generation requests by idempotency key 
 #### Scenario: Storage failure
 - **WHEN** object storage is unavailable during a document transaction
 - **THEN** the business record remains pending or rolls back atomically according to its state, retries are bounded, and no broken download is issued
+
+#### Scenario: Checksum mismatch
+- **WHEN** uploaded bytes do not match the declared checksum
+- **THEN** no available document is created, the bytes are not exposed, and the rejected outcome is audited with safe metadata
 
 ### Requirement: Document activity is auditable and compatible
 The system SHALL audit upload, scan, quarantine, generation, download, and export events, emit document and failure metrics with W3C traces, and keep document contents out of Kafka and logs while versioning metadata contracts compatibly.

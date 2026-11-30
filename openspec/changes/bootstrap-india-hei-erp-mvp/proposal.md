@@ -13,10 +13,10 @@ Standalone universities, autonomous colleges, and affiliated-college networks ne
 - Define the first executable topology slice through flat `/api/v1/topology/campuses`, `/api/v1/topology/departments`, and `/api/v1/topology/relationships` commands and queries, with institution scope, pagination, idempotency, audit, and versioned events.
 - Specify the academic lifecycle: admissions, enrolment, student registry, programmes, curricula, courses, offerings, registration, attendance, fees, examinations, marks, results, grades, transcripts, notices, and private documents.
 - Define CloudEvents over Apache Kafka 4.4 with AsyncAPI/JSON Schema contracts, transactional outbox, inbox deduplication, bounded retries, DLQs, replay, and compatibility rules.
-- Define local development and delivery infrastructure for PostgreSQL, Kafka, Keycloak, MinIO, Mailpit, ClamAV, and the Prometheus/Grafana/Tempo/Loki/Alloy/Alertmanager observability stack.
+- Define Docker-only local delivery in a fast core mode (all application services plus PostgreSQL, Kafka, Keycloak, MinIO, Mailpit, and ClamAV) and a full verification mode that adds Prometheus, Grafana, Tempo, Loki, Alloy, Alertmanager, and PostgreSQL exporter with mandatory telemetry smoke proof.
 - Package a provider-only Angular 22/Material control-plane SPA in the admin service, including production build, static-resource serving, generated API client, and fat-JAR/OCI release behavior.
-- Add audit, privacy, consent, retention, access/export tracking, non-PII KPI projections, SLOs, telemetry verification, CI gates, SBOMs, checksums, and future artifact attestation hooks.
-- Extend the privacy authority for GDPR and India DPDP operations: subject rights, policy-driven erasure/anonymization, legal holds, processing records, breach evidence, transfer controls, expiring exports, and privacy-safe propagation across every personal-data workflow.
+- Add audit, privacy, consent, retention, access/export tracking, non-PII KPI projections, SLOs, telemetry verification, per-module JaCoCo gates, CI gates, SBOMs, checksums, and future artifact attestation hooks.
+- Extend the privacy authority with durable self-service and administrator HTTP operations for GDPR and India DPDP subject rights, policy-driven erasure/anonymization, legal holds, processing records, breach evidence, transfer controls, expiring exports, and privacy-safe propagation across every personal-data workflow.
 - Explicitly defer library, online exams, placements, alumni, assets, health cards, identity cards, HR/payroll, hostel, transport, research, accreditation, scholarships, grievance, convocation, affiliation governance workflows, and live ABC/NAD/APAAR integrations.
 
 ## Capabilities
@@ -48,8 +48,9 @@ Standalone universities, autonomous colleges, and affiliated-college networks ne
 ## Impact
 
 - Adds all OpenSpec requirements, architecture decisions, interface contracts, acceptance scenarios, and implementation work packages under this change.
-- Establishes future public REST, AsyncAPI, JSON Schema, event, authorization, audit, KPI, and SLO contracts for the planned services and admin SPA.
+- Establishes executable public REST contracts for every in-scope command, including admissions and durable privacy operations, plus AsyncAPI, typed JSON Schema, event, authorization, audit, KPI, and SLO contracts for the services and admin SPA.
 - Introduces pinned platform baselines: Java 25, Kotlin 2.4.21, Gradle 9.9.1, Micronaut Platform 5.2.7, Angular 22/Material, Apache Kafka 4.4, and the specified local infrastructure.
-- Requires separate service databases and migrations, Keycloak realm configuration, Kafka topics, MinIO buckets, observability configuration, CI workflows, and release packaging.
+- Requires separate service databases, migration-owner and restricted runtime roles, one-shot Docker migration services, Keycloak realm configuration, Kafka topics, MinIO buckets, observability configuration, CI workflows, reproducible local OCI images, and packaged-startup verification.
+- Requires every implementation unit to advance in order from OpenSpec requirement to machine contract, code, tests, documentation, verification evidence, and only then its task checkbox.
 - The repository is the implementation home as well as the planning home: backend source, contracts, infrastructure, tests, documentation, and this OpenSpec change will evolve together.
 - No existing production API, data, external credential, remote repository, cloud deployment, or production legal certification is migrated by this change.

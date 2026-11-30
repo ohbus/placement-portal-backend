@@ -7,15 +7,49 @@ Defines measurable operational behavior and privacy-safe telemetry needed to ope
 ## ADDED Requirements
 
 ### Requirement: Services emit correlated telemetry
-Every service SHALL expose Prometheus metrics with bounded `service`, `code`, `errorName`, `category`, and `statusClass` labels matching the `ErrorTelemetry` helper and error-handling documentation. Request, trace, actor, institution, and resource identifiers SHALL remain out of metric dimensions. Services SHALL also emit structured JSON logs and OpenTelemetry traces with service, trace, correlation, institution, and actor identifiers while excluding PII and document contents.
+Every service SHALL expose real Micrometer Prometheus metrics endpoints with
+bounded `service`, `code`, `errorName`, `category`, and `statusClass` labels
+matching the `ErrorTelemetry` helper and error-handling documentation. Request,
+trace, actor, institution, and resource identifiers SHALL remain out of metric
+dimensions. Services SHALL emit structured JSON logs with correlation IDs and
+OpenTelemetry OTLP traces. W3C trace context SHALL propagate through HTTP and
+Kafka.
 
 #### Scenario: Trace a user journey
 - **WHEN** a request triggers HTTP and Kafka work
 - **THEN** W3C trace context links the spans, logs, and metrics across the journey
 
+### Requirement: Telemetry excludes sensitive data
+Logs and traces MAY include the minimum service, trace, correlation,
+institution, and actor identifiers needed for governed operations. They SHALL
+exclude PII, document contents, secrets, SQL text, and raw exception data.
+
 #### Scenario: Prevent PII leakage
 - **WHEN** telemetry records a request, event, or error
-- **THEN** sensitive payloads are omitted or redacted and a telemetry test fails if PII appears
+- **THEN** sensitive payloads and raw exception data are omitted or redacted
+  and a telemetry test fails if PII, document bytes, secrets, or SQL text appear
+
+### Requirement: Runtime telemetry claims require full-mode evidence
+Runtime telemetry SHALL NOT be marked complete from static configuration or
+unit tests alone. A full verification mode smoke test SHALL prove Prometheus
+scraping, searchable Tempo traces, correlated Loki logs, Alloy forwarding,
+Grafana datasources and dashboards, Alertmanager rules, PostgreSQL exporter
+metrics without query text, privacy redaction, W3C HTTP/Kafka correlation, and
+seven-day local retention.
+
+#### Scenario: Prove a correlated smoke request
+- **WHEN** the dedicated full-mode telemetry smoke test sends an authenticated
+  synthetic request that produces Kafka work
+- **THEN** bounded metrics, a searchable end-to-end trace, and structured logs
+  are found in the running backends with the same trace and correlation context
+  and no prohibited data
+
+#### Scenario: Reject configuration-only telemetry evidence
+- **WHEN** collectors, dashboards, or exporters are configured but the full
+  runtime smoke test has not passed
+- **THEN** telemetry implementation tasks remain incomplete and delivery gates
+  do not claim metrics, traces, logs, redaction, correlation, alerts, or
+  retention as verified
 
 ### Requirement: SLOs are measured and alertable
 The system SHALL measure API p95 under 500 ms, 5xx below 1% over 15 minutes, event propagation p95 under 60 seconds, outbox oldest row under 60 seconds, zero sustained DLQ growth, and 99.5% monthly availability.
@@ -41,6 +75,13 @@ The system SHALL forward logs and traces through the configured collectors, reta
 #### Scenario: Collector outage
 - **WHEN** the log or trace backend is temporarily unavailable
 - **THEN** bounded buffering and health metrics expose the loss risk, application behavior remains safe, and recovery does not silently mislabel missing data
+
+#### Scenario: Verify local retention
+- **WHEN** the full verification profile is inspected by its automated smoke
+  checks
+- **THEN** Prometheus, Tempo, and Loki expose configured seven-day local
+  retention and the check fails if any backend uses an unbounded or shorter
+  retention setting
 
 ### Requirement: OTLP endpoint configuration fails closed
 Service and observability base configuration SHALL require

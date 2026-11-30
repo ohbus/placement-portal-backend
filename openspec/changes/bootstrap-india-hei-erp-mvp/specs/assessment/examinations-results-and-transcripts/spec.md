@@ -40,8 +40,19 @@ The system SHALL calculate grades, SGPA, and CGPA using the published curriculum
 - **THEN** the system denies the request without revealing document existence
 
 ### Requirement: Assessment processing is reliable and observable
-The system SHALL make marks, approval, publication, correction, and transcript commands idempotent, retry document generation safely, audit access and exports, emit completion metrics and traces, and preserve compatible REST/event schemas.
+The system SHALL make marks, approval, publication, correction, and transcript commands idempotent, retry document generation safely, audit access and exports, emit completion metrics and traces, and preserve compatible REST/event schemas. Events and telemetry SHALL exclude PII, document bytes, secrets, SQL text, and raw exception data.
 
 #### Scenario: Retry transcript generation
 - **WHEN** document generation fails after result publication and the command is retried
 - **THEN** the published result remains unchanged and at most one equivalent transcript document is retained after recovery
+
+### Requirement: Assessment delivery is verified from contract through Compose
+The assessment workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
+
+#### Scenario: Verify publication and transcript generation
+- **WHEN** the assessment workstream is accepted from a clean checkout
+- **THEN** contracts and migrations validate, unit and integration suites cover every publication gate and correction authority, and the isolated Compose journey produces one immutable result version and one private transcript reference
+
+#### Scenario: Recover assessment safely
+- **WHEN** a database, Kafka, or object-storage dependency is unavailable, an event is duplicated or poisoned, or identity, institution scope, publication authority, MFA, or required correction reason is missing or invalid
+- **THEN** mutations fail closed or retry within policy, poisoned work reaches the DLQ for authorized replay, and recovery preserves prior publications without duplicate results or transcript documents

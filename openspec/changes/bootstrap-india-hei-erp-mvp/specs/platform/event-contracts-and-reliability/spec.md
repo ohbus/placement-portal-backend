@@ -17,6 +17,17 @@ The system SHALL publish CloudEvents structured JSON over Kafka with event ID, t
 - **WHEN** a consumer receives an event missing required metadata or with an unknown schema
 - **THEN** it rejects or quarantines the event without applying business state
 
+### Requirement: Domain event data is typed
+AsyncAPI SHALL bind each executable domain event to a versioned JSON Schema for its event data rather than only the generic envelope. In particular, `student.application.submitted` SHALL use a typed application-submitted schema and `student.enrolled` SHALL use a typed student-enrolled schema; both SHALL contain stable identifiers and required scope while excluding direct PII and document bytes.
+
+#### Scenario: Validate application submission data
+- **WHEN** an application submission event is linted or consumed
+- **THEN** both its CloudEvent envelope and its `student.application.submitted` data validate against registered schemas before any consumer state is changed
+
+#### Scenario: Reject generic admissions event data
+- **WHEN** an executable admissions message points only to a generic event-envelope schema without its domain data schema
+- **THEN** the AsyncAPI and contract gate fail before the corresponding implementation task can be completed
+
 ### Requirement: Producers and consumers are at-least-once safe
 The system SHALL write business state and outbox rows atomically, process each consumer event through an inbox deduplication record, and acknowledge offsets only after local work succeeds.
 
@@ -59,7 +70,10 @@ The system SHALL use bounded retries, explicit dead-letter queues, operator-visi
 - **AND** an associated authorization quarantine status may become `REPLAYED`
   only as bookkeeping for that valid projection replay and never makes its raw
   payload replayable
-- **AND** no public replay HTTP route is part of this slice
+- **AND** the versioned provider replay HTTP route requires an authorized
+  operator, current MFA, explicit scope and reason, an idempotency key, atomic
+  audit evidence, and available authorization and audit dependencies before
+  starting the governed replay transition
 
 ### Requirement: Due authorization retries are consumed
 For authorization projections, a durable retry state SHALL be consumed by a

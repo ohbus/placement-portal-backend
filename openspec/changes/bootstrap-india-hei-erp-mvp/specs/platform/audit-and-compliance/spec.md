@@ -2,11 +2,9 @@
 
 ## Purpose
 
-Defines tamper-evident operational history and the future durable privacy
-workflows so institution activity, privileged access, retention, and data
-requests remain accountable. The current executable slice exposes audit
-search/topology behavior and a dependency-free privacy policy self-check; it
-does not expose public privacy HTTP operations.
+Defines tamper-evident operational history and durable privacy workflows so
+institution activity, privileged access, retention, and data requests remain
+accountable through executable self-service and administration HTTP operations.
 
 ## ADDED Requirements
 
@@ -22,11 +20,10 @@ The system SHALL record security, authorization, lifecycle, workflow, export, do
 - **THEN** the operation is denied and an integrity failure is exposed
 
 ### Requirement: Privacy and consent records are scoped
-The privacy policy core and future durable runtime SHALL present applicable
-privacy notices, store consent and withdrawal records with purpose and time, and
-enforce institution and lawful workflow scope for access. The current
-executable slice SHALL keep these operations in the self-check/contract-only
-boundary until durable HTTP ownership exists.
+The durable privacy runtime SHALL present applicable privacy notices, store
+consent and withdrawal records with purpose and time, and enforce institution
+and lawful workflow scope for access through versioned self-service and
+administration HTTP operations.
 
 #### Scenario: Withdraw consent
 - **WHEN** a person withdraws a revocable consent
@@ -37,10 +34,9 @@ boundary until durable HTTP ownership exists.
 - **THEN** access is denied without disclosing its existence
 
 ### Requirement: Data requests and retention are controlled
-The future durable privacy runtime SHALL accept authorized data-access,
-correction, and deletion or retention requests, apply configured retention
-rules, and preserve legally or operationally required audit evidence. The
-current slice SHALL not advertise or expose these request operations over HTTP.
+The durable privacy runtime SHALL accept authorized data-access, correction,
+deletion, and retention requests over HTTP, apply configured retention rules,
+and preserve legally or operationally required audit evidence.
 
 #### Scenario: Process a data request
 - **WHEN** an authorized request is submitted with a valid subject and institution scope
@@ -69,12 +65,11 @@ The system SHALL require an active privacy policy for every personal-data workfl
 - **THEN** the operation is rejected before persistence or publication and the audit record contains only safe identifiers
 
 ### Requirement: Data-subject rights are approved and idempotent
-The future durable privacy runtime SHALL accept access, rectification,
-erasure, restriction, portability, objection, and consent-withdrawal requests
-through a verified subject or documented administrator verification. Requests
-SHALL be institution-scoped, idempotent, tracked, and pending until platform
-super-admin approval with MFA and a reason. The current slice SHALL retain only
-the versioned contracts and dependency-free self-check behavior.
+The durable privacy runtime SHALL accept access, rectification, erasure,
+restriction, portability, objection, and consent-withdrawal requests through
+versioned HTTP operations for a verified subject or documented administrator
+verification. Requests SHALL be institution-scoped, idempotent by operation,
+scope, institution, and key, audited, and tracked through terminal status.
 
 #### Scenario: Approve an access request
 - **WHEN** a verified subject submits an access request and a platform super-admin approves it with MFA and reason
@@ -88,8 +83,18 @@ the versioned contracts and dependency-free self-check behavior.
 - **WHEN** an approved rectification names fields permitted by the active policy
 - **THEN** only those fields change, old/new values are protected from telemetry, and the audit history records field names, hashes, actor, reason, and correlation
 
+### Requirement: Privacy approval fails closed
+Privacy requests SHALL remain pending until platform super-admin approval or
+rejection with MFA and a reason. Missing, stale, invalid, or ambiguous identity,
+scope, policy, verification, MFA, reason, audit capability, or required
+dependency SHALL fail closed.
+
+#### Scenario: Deny an incomplete approval
+- **WHEN** an approval lacks any required current authority, scope, policy, verification, MFA, reason, audit capability, or dependency
+- **THEN** the request remains unchanged and no protected data or subject-existence signal is returned
+
 ### Requirement: Erasure preserves mandatory evidence
-The future durable privacy runtime SHALL delete eligible personal data and
+The durable privacy runtime SHALL delete eligible personal data and
 irreversibly anonymize data required for academic, financial, statutory,
 operational, or audit retention. It SHALL preserve minimal immutable tombstones
 and SHALL refuse destructive work while a legal or operational hold is active.
@@ -103,7 +108,7 @@ and SHALL refuse destructive work while a legal or operational hold is active.
 - **THEN** destructive work is skipped, the request records a blocked outcome, and the hold decision is auditable
 
 ### Requirement: Optional processing follows restriction, objection, and consent
-The future durable privacy runtime SHALL propagate restriction, objection, and
+The durable privacy runtime SHALL propagate restriction, objection, and
 consent withdrawal to every downstream owner. Consent-dependent optional
 processing SHALL stop at the effective time while mandatory academic,
 financial, security, and audit processing continues.
@@ -113,17 +118,33 @@ financial, security, and audit processing continues.
 - **THEN** the change is recorded once, downstream optional work is stopped or suppressed, and the response reports safe per-owner outcomes
 
 ### Requirement: Privacy operations cover governance and incidents
-The future durable privacy runtime SHALL retain versioned notices, processing
-activities, data inventories, retention policies, consent records, legal holds,
-DPIAs, subprocessors/transfers, breach records, notification decisions,
-approvals, evidence, and audit history. Regulator communication SHALL remain
-manual/export-driven unless an explicitly configured endpoint exists. The
-current slice provides only the contract and self-check boundary for these
-operations.
+The durable privacy runtime SHALL expose institution-scoped administration HTTP
+operations for versioned notices, processing activities, data inventories,
+retention policies, consent, holds, DPIAs, transfers, breaches, approvals,
+evidence, and audit history. Provider administrators SHALL remain
+institution-scoped. Regulator communication SHALL remain manual/export-driven
+unless an explicitly configured endpoint exists.
 
 #### Scenario: Record a breach decision
 - **WHEN** an administrator records discovery, risk, affected scope, notification deadline, decision, approval, and evidence
 - **THEN** the breach register is append-only, searchable by safe identifiers, and exports the evidence package without silently calling a regulator endpoint
+
+#### Scenario: Reject an invalid governance mutation
+- **WHEN** an administrator attempts to change a notice, policy, hold, transfer, retention rule, or breach record without current MFA, a reason, an institution scope, and an available audit dependency
+- **THEN** the operation fails closed without changing governance state or exposing protected data
+
+### Requirement: Privacy HTTP status and artifacts are durable
+The system SHALL expose durable status responses for every privacy request and
+SHALL coordinate expiry-bound private JSON or CSV access and portability
+artifacts without returning personal-data payloads in events or telemetry.
+
+#### Scenario: Retry a privacy command
+- **WHEN** a caller retries the same institution-scoped privacy command with the same idempotency key
+- **THEN** the original request or outcome is returned without duplicate approval, mutation, artifact, or audit business effect
+
+#### Scenario: Download an approved artifact
+- **WHEN** a verified subject requests an unexpired artifact for an approved access or portability request
+- **THEN** current authorization is rechecked, the private artifact is returned through expiry-bound access, and the download outcome is audited
 
 ### Requirement: Installations do not silently share data
 The system SHALL default to India hosting and SHALL treat an EU installation as separately deployed. Cross-installation reads, replication, and callbacks SHALL require an explicit, approved, non-expired transfer record containing purpose, legal basis, safeguards, scope, and audit correlation.

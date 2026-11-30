@@ -28,8 +28,16 @@ The system SHALL resolve each tenant-owned operation to an institution and SHALL
 - **WHEN** a platform super-admin with MFA supplies an institution scope and mutation reason
 - **THEN** the operation may cross institutions and creates an auditable access record containing actor, scope, reason, and correlation ID
 
+#### Scenario: Deny an inactive authority
+- **WHEN** a workflow resolves to an inactive operating or awarding authority
+- **THEN** authorization fails closed before protected data is read or mutated
+  and no default or previously active authority is used
+
 ### Requirement: Topology commands are idempotent and consistent
-The system SHALL accept an idempotency key for retriable topology commands and SHALL commit a valid topology mutation atomically with its audit and event records.
+The system SHALL accept an idempotency key for retriable topology commands,
+namespace each record by operation, scope, institution or explicit global
+scope, and key, and SHALL commit a valid topology mutation atomically with its
+audit and event records.
 
 Every topology command SHALL require the exact `mfaAssurance=MFA_RECENT` field at the service command boundary; missing, null, or alternate assurance values SHALL be rejected before mutation.
 
@@ -41,6 +49,12 @@ Every topology command SHALL require the exact `mfaAssurance=MFA_RECENT` field a
 - **WHEN** the same idempotency key and equivalent command are submitted twice
 - **THEN** the second request returns the original result without creating another institution or event
 
+#### Scenario: Reuse a key in independent scopes
+- **WHEN** two institutions, or an institution and global scope, submit the
+  same idempotency key for independent commands
+- **THEN** each namespaced command is evaluated independently and neither can
+  observe, collide with, or reuse the other's result
+
 #### Scenario: Dependency failure
 - **WHEN** event publication is unavailable after the database transaction commits
 - **THEN** the command remains durable, exposes pending propagation status, and retries publication without duplicating the topology mutation
@@ -50,8 +64,20 @@ The system SHALL emit versioned topology events and audit records, expose operat
 
 #### Scenario: Trace and audit a topology change
 - **WHEN** an authorized operator changes an affiliation relationship
-- **THEN** the audit record, event, metric, and distributed trace contain the event ID, institution ID, actor ID, correlation ID, and schema version without PII
+- **THEN** the audit record contains the governed institution and actor identifiers; the event contains only its contract-required safe identifiers and schema version; traces and logs contain permitted correlation context; and metrics use only bounded non-PII labels
 
 #### Scenario: Preserve consumers
 - **WHEN** a proposed event change removes or changes the meaning of a required field without a new schema version
 - **THEN** contract validation fails before release
+
+### Requirement: Critical topology decisions are exhaustively verified
+Executable modules SHALL enforce 100% branch coverage for tenant isolation,
+active-authority checks, idempotency, and topology mutation decisions.
+Generated code and unavoidable framework bootstrap MAY be excluded; domain,
+security, persistence, and adapter code SHALL NOT be excluded.
+
+#### Scenario: Reject an uncovered topology decision
+- **WHEN** a change leaves any tenant-isolation, active-authority,
+  idempotency, or mutation-decision branch unexecuted
+- **THEN** coverage verification fails `make check` and CI and publishes the
+  module's HTML/XML coverage reports and threshold summary

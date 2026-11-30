@@ -35,7 +35,7 @@ Collection page contracts SHALL permit `nextCursor` to be null on a final page.
 - **THEN** the system returns only records in the resolved institution scope with continuation metadata
 
 ### Requirement: Retriable commands are idempotent
-The system SHALL require `Idempotency-Key` for retriable state-changing commands and SHALL return the original response for an equivalent duplicate while rejecting a reused key with different intent.
+The system SHALL require `Idempotency-Key` for retriable state-changing commands and SHALL return the original response for an equivalent duplicate while rejecting a reused key with different intent. Idempotency records SHALL be keyed by operation, resolved scope, institution identifier or explicit global scope, and caller-supplied key; the request fingerprint SHALL remain part of the equivalence decision.
 
 #### Scenario: Duplicate command
 - **WHEN** a client retries a completed command with the same key and request fingerprint
@@ -44,6 +44,21 @@ The system SHALL require `Idempotency-Key` for retriable state-changing commands
 #### Scenario: Key conflict
 - **WHEN** the same key is reused with a different request fingerprint
 - **THEN** the system returns a conflict problem and performs no new mutation
+
+#### Scenario: Tenant-local key reuse
+- **WHEN** callers submit commands for two distinct institutions using the same operation and caller-supplied key
+- **THEN** each command is evaluated in its own institution namespace and cannot return, conflict with, or mutate the other institution's result
+
+### Requirement: Admissions commands have executable typed REST contracts
+The executable OpenAPI SHALL include the application lifecycle and enrolment commands owned by `admissions-student-service`; those operations SHALL NOT be marked future-only or contract-only. Each operation SHALL use named typed request and response schemas, declare institution-scoped authorization and `Idempotency-Key` behavior, and declare governed RFC 9457 problems for validation, authorization, conflict, dependency, and unexpected failures.
+
+#### Scenario: Inspect executable admissions operations
+- **WHEN** the checked-in executable OpenAPI is validated after the admissions contract unit
+- **THEN** application submission, lifecycle decisions through acceptance or withdrawal, and enrolment are present with typed schemas and no future-only marker
+
+#### Scenario: Reject an untyped admissions payload
+- **WHEN** an admissions operation or success response uses a free-form object or omits its registered application/enrolment schema
+- **THEN** the contract gate fails before implementation or release can be marked complete
 
 ### Requirement: Failures remain safe and observable
 The system SHALL fail closed on missing institution resolution or authorization.
