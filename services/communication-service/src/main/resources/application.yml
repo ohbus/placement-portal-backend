@@ -14,3 +14,6 @@ flyway:
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
   institution-scope-required: true
+  mailpit:
+    endpoint: ${MAILPIT_ENDPOINT:http://mailpit:8025/api/v1/send}
+    sender: ${MAILPIT_SENDER:no-reply@placementportal.local}
