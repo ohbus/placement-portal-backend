@@ -1,6 +1,22 @@
 micronaut:
   application: { name: audit-service }
   server: { port: ${PORT:8088} }
+  security:
+    enabled: true
+    authentication: bearer
+    intercept-url-map:
+      - pattern: /api/v1/health
+        access: [isAnonymous()]
+    token:
+      jwt:
+        claims-validators:
+          issuer: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER:}
+          audience: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE:}
+          not-before: true
+        signatures:
+          jwks:
+            keycloak:
+              url: ${MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL:}
 datasources:
   default:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/audit}
@@ -14,3 +30,11 @@ flyway:
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
   institution-scope-required: true
+  security:
+    mfa-assurance-source: ${MFA_ASSURANCE_SOURCE:}
+  privacy:
+    artifact-endpoint: ${PRIVACY_ARTIFACT_STORAGE_ENDPOINT:http://localhost:9000}
+    artifact-region: ${PRIVACY_ARTIFACT_STORAGE_REGION:us-east-1}
+    artifact-access-key: ${PRIVACY_ARTIFACT_STORAGE_ACCESS_KEY:minioadmin}
+    artifact-secret-key: ${PRIVACY_ARTIFACT_STORAGE_SECRET_KEY:example-only-change-me}
+    artifact-bucket: ${PRIVACY_ARTIFACT_STORAGE_BUCKET:private-privacy-exports}

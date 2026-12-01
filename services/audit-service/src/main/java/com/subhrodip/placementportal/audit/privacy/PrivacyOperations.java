@@ -191,13 +191,14 @@ public final class PrivacyOperations {
 
     public ExportArtifact createExport(UUID requestId, ExportFormat format, Admin admin, String idempotencyKey) {
         admin.requireApprovalAuthority();
-        MutableRequest request = approvedRequest(requestId);
-        if (request.command.type() != RequestType.ACCESS && request.command.type() != RequestType.PORTABILITY) {
-            throw new PrivacyException("request does not produce an export");
-        }
+        MutableRequest request = requiredRequest(requestId);
         String key = requestId + ":" + idempotencyKey;
         UUID existing = artifactKeys.get(key);
         if (existing != null) return artifacts.get(existing);
+        request = approvedRequest(requestId);
+        if (request.command.type() != RequestType.ACCESS && request.command.type() != RequestType.PORTABILITY) {
+            throw new PrivacyException("request does not produce an export");
+        }
         Instant expiresAt = now().plus(Duration.ofMinutes(15));
         String downloadCapability = UUID.randomUUID() + UUID.randomUUID().toString();
         ExportArtifact artifact = new ExportArtifact(UUID.randomUUID(), requestId, format, expiresAt,
@@ -422,6 +423,8 @@ public final class PrivacyOperations {
     }
 
     public static final class PrivacyException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public PrivacyException(String message) {
             super(message);
         }

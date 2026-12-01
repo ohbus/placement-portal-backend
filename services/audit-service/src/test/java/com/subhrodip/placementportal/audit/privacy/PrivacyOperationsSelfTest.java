@@ -82,7 +82,7 @@ public final class PrivacyOperationsSelfTest {
         System.out.println("privacy self-check passed");
     }
 
-    private static void expectFailure(Runnable action) {
+    static void expectFailure(Runnable action) {
         try {
             action.run();
             throw new AssertionError("expected privacy operation to fail");
