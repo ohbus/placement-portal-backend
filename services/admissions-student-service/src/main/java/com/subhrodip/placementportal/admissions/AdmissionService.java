@@ -138,6 +138,54 @@ public final class AdmissionService {
         }
     }
 
+    public Enrolment enrol(Authentication authentication, EnrolmentCommand command, String idempotencyKey,
+                           String reason, UUID correlationId) {
+        if (command == null || command.applicationId() == null || command.institutionId() == null
+                || command.operatingInstitutionId() == null || command.awardingInstitutionId() == null
+                || !command.institutionId().equals(command.operatingInstitutionId())
+                || !command.institutionId().equals(command.awardingInstitutionId())
+                || correlationId == null) {
+            throw new AdmissionException(AdmissionError.INVALID_REQUEST);
+        }
+        AdmissionAuthorization.requireOperator(authentication, command.institutionId(), reason);
+        requireKey(idempotencyKey);
+        String intent = fingerprint(command);
+        return inTransaction(connection -> {
+            AdmissionApplication application = load(connection, command.applicationId(), command.institutionId());
+            if (!"ACCEPTED".equals(application.state())) {
+                throw new AdmissionException(AdmissionError.INVALID_REQUEST);
+            }
+            Idempotent prior = claim(connection, "admissions.enrol", command.institutionId(), idempotencyKey, intent);
+            if (prior != null) {
+                return read(prior.resultJson(), Enrolment.class);
+            }
+            Enrolment existing = existingEnrolment(connection, command.applicationId(), command.institutionId());
+            if (existing != null) {
+                String existingJson = json(existing);
+                saveResult(connection, "admissions.enrol", command.institutionId(), idempotencyKey, intent,
+                        existingJson);
+                return existing;
+            }
+            UUID studentId = UUID.randomUUID();
+            UUID linkageId = UUID.randomUUID();
+            UUID enrolmentId = UUID.randomUUID();
+            Instant now = Instant.now();
+            insertStudent(connection, studentId, command.institutionId(), command.applicationId(), now);
+            insertLink(connection, linkageId, command.applicationId(), studentId, command.institutionId(), now);
+            Enrolment enrolment = new Enrolment(enrolmentId, command.applicationId(), studentId, linkageId,
+                    command.institutionId(), command.operatingInstitutionId(), command.awardingInstitutionId(),
+                    "ENROLLED", now);
+            insertEnrolment(connection, enrolment, authentication.getName());
+            outboxEnrolled(connection, enrolment, authentication, correlationId,
+                    causationId("admissions.enrol", idempotencyKey));
+            audit(connection, authentication, "admissions.enrol", studentId, command.institutionId(),
+                    "SUCCESS", reason, correlationId);
+            saveResult(connection, "admissions.enrol", command.institutionId(), idempotencyKey, intent,
+                    json(enrolment));
+            return enrolment;
+        });
+    }
+
     public AdmissionApplication transition(Authentication authentication, UUID applicationId,
                                            ApplicationTransitionCommand command, String idempotencyKey,
                                            String reason, UUID correlationId) {
@@ -227,6 +275,78 @@ public final class AdmissionService {
                 }
                 return readApplication(result);
             }
+        }
+    }
+
+    private Enrolment existingEnrolment(Connection connection, UUID applicationId, UUID institutionId)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select enrolment_id, application_id, student_id, linkage_id, institution_id, "
+                        + "operating_institution_id, awarding_institution_id, status, enrolled_at "
+                        + "from enrolments where application_id = ? and institution_id = ?")) {
+            statement.setObject(1, applicationId);
+            statement.setObject(2, institutionId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return null;
+                }
+                return readEnrolment(result);
+            }
+        }
+    }
+
+    private Enrolment readEnrolment(ResultSet result) throws SQLException {
+        return new Enrolment(result.getObject(1, UUID.class), result.getObject(2, UUID.class),
+                result.getObject(3, UUID.class), result.getObject(4, UUID.class),
+                result.getObject(5, UUID.class), result.getObject(6, UUID.class),
+                result.getObject(7, UUID.class), result.getString(8), result.getTimestamp(9).toInstant());
+    }
+
+    private static void insertStudent(Connection connection, UUID studentId, UUID institutionId,
+                                      UUID applicationId, Instant now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "insert into students(student_id, institution_id, source_application_id, created_at, updated_at) "
+                        + "values (?, ?, ?, ?, ?)")) {
+            statement.setObject(1, studentId);
+            statement.setObject(2, institutionId);
+            statement.setObject(3, applicationId);
+            statement.setTimestamp(4, Timestamp.from(now));
+            statement.setTimestamp(5, Timestamp.from(now));
+            statement.executeUpdate();
+        }
+    }
+
+    private static void insertLink(Connection connection, UUID linkageId, UUID applicationId, UUID studentId,
+                                   UUID institutionId, Instant now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "insert into application_student_links(linkage_id, application_id, student_id, institution_id, linked_at) "
+                        + "values (?, ?, ?, ?, ?)")) {
+            statement.setObject(1, linkageId);
+            statement.setObject(2, applicationId);
+            statement.setObject(3, studentId);
+            statement.setObject(4, institutionId);
+            statement.setTimestamp(5, Timestamp.from(now));
+            statement.executeUpdate();
+        }
+    }
+
+    private static void insertEnrolment(Connection connection, Enrolment enrolment, String actorSubject)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "insert into enrolments(enrolment_id, application_id, student_id, linkage_id, institution_id, "
+                        + "operating_institution_id, awarding_institution_id, status, actor_subject, enrolled_at) "
+                        + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            statement.setObject(1, enrolment.enrolmentId());
+            statement.setObject(2, enrolment.applicationId());
+            statement.setObject(3, enrolment.studentId());
+            statement.setObject(4, enrolment.linkageId());
+            statement.setObject(5, enrolment.institutionId());
+            statement.setObject(6, enrolment.operatingInstitutionId());
+            statement.setObject(7, enrolment.awardingInstitutionId());
+            statement.setString(8, enrolment.status());
+            statement.setString(9, actorSubject);
+            statement.setTimestamp(10, Timestamp.from(enrolment.enrolledAt()));
+            statement.executeUpdate();
         }
     }
 
@@ -407,6 +527,57 @@ public final class AdmissionService {
         }
     }
 
+    private void outboxEnrolled(Connection connection, Enrolment enrolment, Authentication authentication,
+                                UUID correlationId, UUID causationId) throws SQLException {
+        UUID eventId = UUID.randomUUID();
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("specversion", "1.0");
+        event.put("id", eventId);
+        event.put("type", "student.enrolled");
+        event.put("source", "admissions-student-service");
+        event.put("time", enrolment.enrolledAt());
+        event.put("subject", "student/" + enrolment.studentId());
+        event.put("schemaVersion", "v1");
+        event.put("aggregateId", enrolment.studentId());
+        event.put("institutionId", enrolment.institutionId());
+        event.put("actorId", authentication.getName());
+        event.put("correlationId", correlationId);
+        event.put("causationId", causationId);
+        event.put("datacontenttype", "application/json");
+        event.put("dataschema", "https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json");
+        event.put("privacy", enrolledPrivacy(enrolment));
+        event.put("data", Map.of("studentId", enrolment.studentId(), "institutionId", enrolment.institutionId(),
+                "applicationId", enrolment.applicationId(), "enrolmentId", enrolment.enrolmentId(),
+                "linkageId", enrolment.linkageId(), "operatingInstitutionId", enrolment.operatingInstitutionId(),
+                "awardingInstitutionId", enrolment.awardingInstitutionId()));
+        validateStudentEnrolledEvent(event);
+        try (PreparedStatement statement = connection.prepareStatement(
+                "insert into outbox_events(event_id, topic, event_key, payload, attempts, available_at, correlation_id) "
+                        + "values (?, ?, ?, cast(? as jsonb), 0, ?, ?)")) {
+            statement.setObject(1, eventId);
+            statement.setString(2, "student.enrolled.v1");
+            statement.setString(3, enrolment.studentId().toString());
+            statement.setString(4, json(event));
+            statement.setTimestamp(5, Timestamp.from(enrolment.enrolledAt()));
+            statement.setObject(6, correlationId);
+            statement.executeUpdate();
+        }
+    }
+
+    private Map<String, Object> enrolledPrivacy(Enrolment enrolment) {
+        Map<String, Object> privacy = new LinkedHashMap<>();
+        privacy.put("purpose", "academic-administration");
+        privacy.put("jurisdiction", "IN_DPDP");
+        privacy.put("legalBasis", "requested-service");
+        privacy.put("noticeVersion", "v1");
+        privacy.put("retentionClass", "academic-statutory");
+        privacy.put("institutionId", enrolment.institutionId());
+        privacy.put("installationRegion", installationRegion);
+        privacy.put("dataSubjectRef", "student:" + enrolment.studentId());
+        privacy.put("processingRestriction", "NONE");
+        return privacy;
+    }
+
     private Map<String, Object> privacyEnvelope(AdmissionApplication application, String dataSubjectRef) {
         Map<String, Object> privacy = new LinkedHashMap<>();
         privacy.put("purpose", "admissions");
@@ -471,6 +642,7 @@ public final class AdmissionService {
                 "schemaVersion", "aggregateId", "institutionId", "actorId", "correlationId", "causationId",
                 "datacontenttype", "dataschema", "privacy", "data");
         if (!event.keySet().containsAll(required)
+                || !event.keySet().stream().allMatch(key -> required.contains(key) || "traceparent".equals(key))
                 || !"1.0".equals(event.get("specversion"))
                 || !"student.application.submitted".equals(event.get("type"))
                 || !"admissions-student-service".equals(event.get("source"))
@@ -500,8 +672,46 @@ public final class AdmissionService {
         }
     }
 
+    static void validateStudentEnrolledEvent(Map<String, Object> event) {
+        List<String> required = List.of("specversion", "id", "type", "source", "time", "subject",
+                "schemaVersion", "aggregateId", "institutionId", "actorId", "correlationId", "causationId",
+                "datacontenttype", "dataschema", "privacy", "data");
+        if (!event.keySet().containsAll(required)
+                || !event.keySet().stream().allMatch(key -> required.contains(key) || "traceparent".equals(key))
+                || !"1.0".equals(event.get("specversion"))
+                || !"student.enrolled".equals(event.get("type"))
+                || !"admissions-student-service".equals(event.get("source"))
+                || !(event.get("id") instanceof UUID)
+                || !(event.get("time") instanceof Instant)
+                || !(event.get("aggregateId") instanceof UUID)
+                || !(event.get("institutionId") instanceof UUID)
+                || !(event.get("actorId") instanceof String actor) || actor.isBlank()
+                || !(event.get("correlationId") instanceof UUID)
+                || !(event.get("causationId") instanceof UUID)
+                || !"v1".equals(event.get("schemaVersion"))
+                || !"application/json".equals(event.get("datacontenttype"))
+                || !"https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json"
+                .equals(event.get("dataschema"))
+                || !(event.get("subject") instanceof String subject)
+                || !subject.matches("^student/[0-9a-f-]{36}$")
+                || !(event.get("privacy") instanceof Map<?, ?> privacy)
+                || !privacy.keySet().containsAll(List.of("purpose", "jurisdiction", "legalBasis", "noticeVersion",
+                "retentionClass", "institutionId", "installationRegion", "dataSubjectRef", "processingRestriction"))
+                || !(event.get("data") instanceof Map<?, ?> data)
+                || !data.keySet().equals(Map.of("studentId", true, "institutionId", true, "applicationId", true,
+                "enrolmentId", true, "linkageId", true, "operatingInstitutionId", true,
+                "awardingInstitutionId", true).keySet())
+                || data.values().stream().anyMatch(value -> !(value instanceof UUID))) {
+            throw new AdmissionException(AdmissionError.UNEXPECTED);
+        }
+    }
+
     private static UUID causationId(String idempotencyKey) {
-        return UUID.nameUUIDFromBytes(("admissions.submit-application:" + idempotencyKey)
+        return causationId("admissions.submit-application", idempotencyKey);
+    }
+
+    private static UUID causationId(String operation, String idempotencyKey) {
+        return UUID.nameUUIDFromBytes((operation + ":" + idempotencyKey)
                 .getBytes(StandardCharsets.UTF_8));
     }
 

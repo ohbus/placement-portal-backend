@@ -254,6 +254,9 @@ class AdmissionServiceIntegrationTest {
                 "cycle-malformed", "setup", UUID.randomUUID());
         service.createCycle(operator, cycleCommand(INSTITUTION, "cycle-null-correlation"),
                 "cycle-null-correlation", "setup", null);
+        assertThrows(AdmissionException.class, () -> service.submit(null,
+                new ApplicationCommand(INSTITUTION, cycle.cycleId(), PROGRAMME, "anonymous", List.of()),
+                "anonymous-submit", "reason", UUID.randomUUID(), null));
         AdmissionCycleCommand placeholderCommand = cycleCommand(INSTITUTION, "placeholder");
         service.createCycle(operator, placeholderCommand, "placeholder-key", "reason", UUID.randomUUID());
         try (Connection connection = dataSource.getConnection();
@@ -427,6 +430,9 @@ class AdmissionServiceIntegrationTest {
         HttpResponse<?> invalidTransition = controller.transition(operator(INSTITUTION), UUID.randomUUID(),
                 "controller-transition", "reason", UUID.randomUUID().toString(), null);
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, invalidTransition.getStatus());
+        HttpResponse<?> invalidEnrolment = controller.enrol(operator, "controller-enrolment", "reason",
+                UUID.randomUUID().toString(), null);
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, invalidEnrolment.getStatus());
         Authentication exploding = (Authentication) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{Authentication.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getAttributes")) {
@@ -457,6 +463,9 @@ class AdmissionServiceIntegrationTest {
         invalidDataFields.put("extra", "field");
         invalidData.put("data", invalidDataFields);
         assertThrows(AdmissionException.class, () -> AdmissionService.validateApplicationSubmittedEvent(invalidData));
+        Map<String, Object> extraApplicationEnvelope = validEvent();
+        extraApplicationEnvelope.put("unexpected", "field");
+        assertThrows(AdmissionException.class, () -> AdmissionService.validateApplicationSubmittedEvent(extraApplicationEnvelope));
         assertInvalidEvent("specversion", "2.0");
         assertInvalidEvent("type", "wrong.type");
         assertInvalidEvent("source", "wrong-source");
@@ -507,10 +516,156 @@ class AdmissionServiceIntegrationTest {
         assertThrows(AdmissionException.class, () -> service.get(operator, INSTITUTION, application.applicationId(), "reason"));
     }
 
+    @Test
+    void enrolsAcceptedApplicationExactlyOnceWithStableStudentAndEvent() throws Exception {
+        Authentication operator = operator(INSTITUTION);
+        AdmissionCycle cycle = service.createCycle(operator, cycleCommand(INSTITUTION, "cycle-enrol"),
+                "cycle-enrol", "setup", UUID.randomUUID());
+        AdmissionApplication application = submit(operator, cycle, "enrol-applicant", "submit-enrol");
+        service.transition(operator, application.applicationId(), transition(INSTITUTION, "START_REVIEW", null, "verified"),
+                "review-enrol", "verified", UUID.randomUUID());
+        service.transition(operator, application.applicationId(), transition(INSTITUTION, "OFFER", null, "offer"),
+                "offer-enrol", "offer", UUID.randomUUID());
+        service.transition(operator, application.applicationId(), transition(INSTITUTION, "ACCEPT", null, "accept"),
+                "accept-enrol", "accept", UUID.randomUUID());
+
+        EnrolmentCommand command = new EnrolmentCommand(application.applicationId(), INSTITUTION, INSTITUTION, INSTITUTION);
+        Enrolment first = service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID());
+        assertEquals("ENROLLED", first.status());
+        assertEquals(first, service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID()));
+        assertEquals(first, service.enrol(operator, command, "enrol-key-second", "enrol applicant", UUID.randomUUID()));
+        HttpResponse<?> controllerResult = new AdmissionController(service).enrol(operator, "enrol-controller",
+                "enrol applicant", UUID.randomUUID().toString(), command);
+        assertEquals(HttpStatus.CREATED, controllerResult.getStatus());
+
+        try (Connection connection = dataSource.getConnection();
+             var students = connection.prepareStatement("select count(*) from students where source_application_id = ?");
+             var links = connection.prepareStatement("select count(*) from application_student_links where application_id = ?");
+             var enrolments = connection.prepareStatement("select count(*) from enrolments where application_id = ?");
+             var events = connection.prepareStatement("select count(*), min(payload::text) from outbox_events where topic = 'student.enrolled.v1' and event_key = ?")) {
+            students.setObject(1, application.applicationId());
+            links.setObject(1, application.applicationId());
+            enrolments.setObject(1, application.applicationId());
+            events.setString(1, first.studentId().toString());
+            try (ResultSet result = students.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+            }
+            try (ResultSet result = links.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+            }
+            try (ResultSet result = enrolments.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+            }
+            try (ResultSet result = events.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1));
+                assertTrue(result.getString(2).contains("student.enrolled"));
+                assertTrue(result.getString(2).contains(first.studentId().toString()));
+                assertFalse(result.getString(2).contains("enrol-applicant"));
+            }
+        }
+    }
+
+    @Test
+    void enrolmentRequiresAcceptedApplicationAndScopedFreshAuthority() {
+        Authentication operator = operator(INSTITUTION);
+        AdmissionCycle cycle = service.createCycle(operator, cycleCommand(INSTITUTION, "cycle-enrol-denied"),
+                "cycle-enrol-denied", "setup", UUID.randomUUID());
+        AdmissionApplication application = submit(operator, cycle, "not-accepted", "submit-not-accepted");
+        EnrolmentCommand command = new EnrolmentCommand(application.applicationId(), INSTITUTION, INSTITUTION, INSTITUTION);
+        assertThrows(AdmissionException.class, () -> service.enrol(operator, null, "enrol-null-command", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(null, INSTITUTION, INSTITUTION, INSTITUTION), "enrol-null-application", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(application.applicationId(), null, INSTITUTION, INSTITUTION), "enrol-null-institution", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(application.applicationId(), INSTITUTION, null, INSTITUTION), "enrol-null-operating", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(application.applicationId(), INSTITUTION, INSTITUTION, null), "enrol-null-awarding", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator, command, "enrol-not-accepted", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator(INSTITUTION, false), command,
+                "enrol-stale", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator(OTHER_INSTITUTION), command,
+                "enrol-cross-tenant", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator, command, "enrol-no-correlation", "reason", null));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator, command, "short", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(application.applicationId(), OTHER_INSTITUTION, INSTITUTION, INSTITUTION),
+                "enrol-wrong-tenant", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(application.applicationId(), INSTITUTION, OTHER_INSTITUTION, INSTITUTION),
+                "enrol-wrong-operating", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(application.applicationId(), INSTITUTION, INSTITUTION, OTHER_INSTITUTION),
+                "enrol-wrong-awarding", "reason", UUID.randomUUID()));
+        assertThrows(AdmissionException.class, () -> service.enrol(null, command, "enrol-no-auth", "reason", UUID.randomUUID()));
+    }
+
+    @Test
+    void validatesStudentEnrolledEventEnvelope() {
+        Map<String, Object> event = validEnrolledEvent();
+        AdmissionService.validateStudentEnrolledEvent(event);
+        assertInvalidEnrolledEvent("specversion", "2.0");
+        assertInvalidEnrolledEvent("type", "wrong");
+        assertInvalidEnrolledEvent("source", "wrong");
+        assertInvalidEnrolledEvent("id", "not-uuid");
+        assertInvalidEnrolledEvent("time", "not-time");
+        assertInvalidEnrolledEvent("aggregateId", "not-uuid");
+        assertInvalidEnrolledEvent("institutionId", "not-uuid");
+        assertInvalidEnrolledEvent("actorId", "");
+        assertInvalidEnrolledEvent("correlationId", "not-uuid");
+        assertInvalidEnrolledEvent("causationId", "not-uuid");
+        assertInvalidEnrolledEvent("schemaVersion", "v2");
+        assertInvalidEnrolledEvent("datacontenttype", "text/plain");
+        assertInvalidEnrolledEvent("dataschema", "wrong");
+        assertInvalidEnrolledEvent("subject", "student/not-a-uuid");
+        assertInvalidEnrolledEvent("subject", 42);
+        assertInvalidEnrolledEvent("privacy", "not-map");
+        assertInvalidEnrolledEvent("data", "not-map");
+        Map<String, Object> missingPrivacy = validEnrolledEvent();
+        missingPrivacy.put("privacy", Map.of("purpose", "academic-administration"));
+        assertThrows(AdmissionException.class, () -> AdmissionService.validateStudentEnrolledEvent(missingPrivacy));
+        Map<String, Object> extraData = validEnrolledEvent();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("studentId", UUID.randomUUID());
+        data.put("institutionId", UUID.randomUUID());
+        data.put("applicationId", UUID.randomUUID());
+        data.put("enrolmentId", UUID.randomUUID());
+        data.put("linkageId", UUID.randomUUID());
+        data.put("operatingInstitutionId", UUID.randomUUID());
+        data.put("awardingInstitutionId", UUID.randomUUID());
+        data.put("extra", "field");
+        extraData.put("data", data);
+        assertThrows(AdmissionException.class, () -> AdmissionService.validateStudentEnrolledEvent(extraData));
+        Map<String, Object> invalidValueData = validEnrolledEvent();
+        Map<String, Object> stringData = new LinkedHashMap<>();
+        stringData.put("studentId", "not-uuid");
+        stringData.put("institutionId", "not-uuid");
+        stringData.put("applicationId", "not-uuid");
+        stringData.put("enrolmentId", "not-uuid");
+        stringData.put("linkageId", "not-uuid");
+        stringData.put("operatingInstitutionId", "not-uuid");
+        stringData.put("awardingInstitutionId", "not-uuid");
+        invalidValueData.put("data", stringData);
+        assertThrows(AdmissionException.class, () -> AdmissionService.validateStudentEnrolledEvent(invalidValueData));
+        Map<String, Object> extraEnrolledEnvelope = validEnrolledEvent();
+        extraEnrolledEnvelope.put("unexpected", "field");
+        assertThrows(AdmissionException.class, () -> AdmissionService.validateStudentEnrolledEvent(extraEnrolledEnvelope));
+    }
+
     private static void assertInvalidEvent(String key, Object value) {
         Map<String, Object> event = validEvent();
         event.put(key, value);
         assertThrows(AdmissionException.class, () -> AdmissionService.validateApplicationSubmittedEvent(event));
+    }
+
+    private static void assertInvalidEnrolledEvent(String key, Object value) {
+        Map<String, Object> event = validEnrolledEvent();
+        event.put(key, value);
+        assertThrows(AdmissionException.class, () -> AdmissionService.validateStudentEnrolledEvent(event));
     }
 
     private static AdmissionApplication submit(Authentication operator, AdmissionCycle cycle, String applicant, String key) {
@@ -611,6 +766,47 @@ class AdmissionServiceIntegrationTest {
         event.put("causationId", UUID.randomUUID());
         event.put("datacontenttype", "application/json");
         event.put("dataschema", "https://contracts.placementportal.local/json-schema/v1/application-submitted-event.schema.json");
+        event.put("privacy", privacy);
+        event.put("data", data);
+        return event;
+    }
+
+    private static Map<String, Object> validEnrolledEvent() {
+        UUID student = UUID.randomUUID();
+        UUID institution = UUID.randomUUID();
+        Map<String, Object> privacy = new LinkedHashMap<>();
+        privacy.put("purpose", "academic-administration");
+        privacy.put("jurisdiction", "IN_DPDP");
+        privacy.put("legalBasis", "requested-service");
+        privacy.put("noticeVersion", "v1");
+        privacy.put("retentionClass", "academic-statutory");
+        privacy.put("institutionId", institution);
+        privacy.put("installationRegion", "IN");
+        privacy.put("dataSubjectRef", "student:" + student);
+        privacy.put("processingRestriction", "NONE");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("studentId", student);
+        data.put("institutionId", institution);
+        data.put("applicationId", UUID.randomUUID());
+        data.put("enrolmentId", UUID.randomUUID());
+        data.put("linkageId", UUID.randomUUID());
+        data.put("operatingInstitutionId", institution);
+        data.put("awardingInstitutionId", institution);
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("specversion", "1.0");
+        event.put("id", UUID.randomUUID());
+        event.put("type", "student.enrolled");
+        event.put("source", "admissions-student-service");
+        event.put("time", Instant.now());
+        event.put("subject", "student/" + student);
+        event.put("schemaVersion", "v1");
+        event.put("aggregateId", student);
+        event.put("institutionId", institution);
+        event.put("actorId", "operator");
+        event.put("correlationId", UUID.randomUUID());
+        event.put("causationId", UUID.randomUUID());
+        event.put("datacontenttype", "application/json");
+        event.put("dataschema", "https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json");
         event.put("privacy", privacy);
         event.put("data", data);
         return event;

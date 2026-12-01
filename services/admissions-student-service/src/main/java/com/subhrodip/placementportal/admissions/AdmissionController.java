@@ -59,6 +59,16 @@ public final class AdmissionController {
                 institutionFrom(authentication), applicationId, reason)));
     }
 
+    @Post("/enrolments")
+    public HttpResponse<?> enrol(Authentication authentication,
+                                 @Header("Idempotency-Key") String idempotencyKey,
+                                 @Header("X-Access-Reason") @Nullable String reason,
+                                 @Header("X-Correlation-Id") @Nullable String correlation,
+                                 @Body EnrolmentCommand command) {
+        return execute(correlation, () -> HttpResponse.created(service.enrol(authentication, command,
+                idempotencyKey, reason, correlationId(correlation))));
+    }
+
     @Post("/applications/{applicationId}/transitions")
     public HttpResponse<?> transition(Authentication authentication, @PathVariable UUID applicationId,
                                       @Header("Idempotency-Key") String idempotencyKey,
