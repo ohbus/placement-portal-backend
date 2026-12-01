@@ -24,7 +24,7 @@ INIT_SERVICES := kafka-init minio-init
 MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
-.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down full-verification package package-smoke
+.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification package package-smoke
 
 # Serialize only commands that can mutate this checkout's shared Gradle output.
 # `mkdir` is the portable atomic lock primitive; EXIT cleanup also runs on the
@@ -212,6 +212,9 @@ full-up: ## Build and start the isolated full application and telemetry stack.
 
 full-down: ## Remove only this project's full stack and named volumes.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry down --volumes --remove-orphans
+
+core-verification: ## Rebuild, verify, exercise, and tear down an isolated core stack.
+	FULL_TELEMETRY=false bash scripts/full-verification.sh
 
 package: ## Build JVM artifacts and emit checksums plus a CycloneDX evidence file.
 	$(call run-gradle-locked,bash scripts/package-artifacts.sh)

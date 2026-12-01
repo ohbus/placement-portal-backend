@@ -11,7 +11,10 @@ import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.annotation.Filter;
 import io.micronaut.http.filter.HttpServerFilter;
 import io.micronaut.http.filter.ServerFilterChain;
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Scope;
 import org.slf4j.MDC;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
@@ -32,6 +35,13 @@ public final class CorrelationFilter implements HttpServerFilter {
     private static final Pattern TRACEPARENT = Pattern.compile("^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$");
     private static final Logger LOG = LoggerFactory.getLogger(CorrelationFilter.class);
 
+    public CorrelationFilter() {
+    }
+
+    @Inject
+    public CorrelationFilter(GatewayTelemetry ignored) {
+    }
+
     @Override
     public Publisher<MutableHttpResponse<?>> doFilter(HttpRequest<?> request, ServerFilterChain chain) {
         String correlationId = request.getHeaders().get("X-Correlation-Id");
@@ -48,11 +58,15 @@ public final class CorrelationFilter implements HttpServerFilter {
             return Publishers.just(ProblemResponses.of(ErrorCatalog.MALFORMED_REQUEST, correlationId));
         }
 
-        HttpRequest<?> enriched = request.mutate()
-                .header("X-Correlation-Id", correlationId)
-                .header("traceparent", traceparent == null ? newTraceparent() : traceparent);
         String finalCorrelationId = correlationId;
-        String finalTraceparent = enriched.getHeaders().get("traceparent");
+        String requestedTraceparent = traceparent == null ? newTraceparent() : traceparent;
+        Span span = GatewayTelemetry.startServerSpan(request.getMethodName(), requestedTraceparent, finalCorrelationId);
+        String finalTraceparent = GatewayTelemetry.propagatedTraceparent(span, requestedTraceparent);
+        HttpRequest<?> enriched = request.mutate()
+                .header("X-Correlation-Id", finalCorrelationId)
+                .header("traceparent", finalTraceparent);
+        String traceId = span.getSpanContext().getTraceId();
+        String spanId = span.getSpanContext().getSpanId();
         Map<String, String> mdc = new HashMap<>();
         Map<String, String> previous = MDC.getCopyOfContextMap();
         if (previous != null) {
@@ -60,12 +74,22 @@ public final class CorrelationFilter implements HttpServerFilter {
         }
         mdc.put("correlation_id", finalCorrelationId);
         mdc.put("traceparent", finalTraceparent);
+        if (!traceId.isBlank()) {
+            mdc.put("trace_id", traceId);
+            mdc.put("span_id", spanId);
+        }
         PropagatedContext propagation = PropagatedContext.getOrEmpty().plus(new MdcPropagationContext(mdc));
         Publisher<MutableHttpResponse<?>> response = propagation.propagate(() -> {
-            LOG.info("request received");
-            return Publishers.map(chain.proceed(enriched), value ->
-                    value.header("X-Correlation-Id", finalCorrelationId)
-                            .header("traceparent", finalTraceparent));
+            try (Scope ignored = GatewayTelemetry.makeCurrent(span)) {
+                LOG.info("request received");
+                return Publishers.map(chain.proceed(enriched), value ->
+                        value.header("X-Correlation-Id", finalCorrelationId)
+                                .header("traceparent", finalTraceparent));
+            } catch (RuntimeException exception) {
+                GatewayTelemetry.markFailure(span);
+                span.end();
+                throw exception;
+            }
         });
         return subscriber -> propagation.propagate(() ->
                 response.subscribe(new Subscriber<>() {
@@ -76,6 +100,7 @@ public final class CorrelationFilter implements HttpServerFilter {
                             }
                             @Override public void cancel() {
                                 propagation.propagate(subscription::cancel);
+                                span.end();
                             }
                         }));
                     }
@@ -83,9 +108,12 @@ public final class CorrelationFilter implements HttpServerFilter {
                         propagation.propagate(() -> subscriber.onNext(value));
                     }
                     @Override public void onError(Throwable error) {
+                        GatewayTelemetry.markFailure(span);
+                        span.end();
                         propagation.propagate(() -> subscriber.onError(error));
                     }
                     @Override public void onComplete() {
+                        span.end();
                         propagation.propagate(subscriber::onComplete);
                     }
                 }));

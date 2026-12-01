@@ -15,6 +15,7 @@ interface. Run `make help` for the complete target list.
 make help
 make doctor
 make core-up
+make core-verification
 make full-verification
 make package-smoke
 make check
@@ -27,8 +28,10 @@ make infra-down
 authoritative CI-equivalent gate: it adds the build, executable self-checks,
 and the PostgreSQL/Kafka Testcontainers reliability proof. `make ci` therefore
 requires a working Docker daemon. `make core-up` and `make full-up` change only
-the configured Compose project; `make full-verification` owns an isolated
-rebuild, telemetry smoke, and volume-scoped teardown. `make infra-down` removes
+the configured Compose project. `make core-verification` and
+`make full-verification` own isolated rebuilds, one-shot migration checks,
+health-gated E2E, and volume-scoped teardown; the latter also runs telemetry
+smoke. `make infra-down` removes
 containers but preserves named volumes. `make package-smoke` emits local
 checksum and CycloneDX evidence.
 

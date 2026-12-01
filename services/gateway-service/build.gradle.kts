@@ -15,6 +15,8 @@ dependencies {
     implementation(libs.micronaut.validation)
     implementation(libs.micronaut.kafka)
     implementation(libs.micrometer.prometheus)
+    implementation(libs.opentelemetry.sdk)
+    implementation(libs.opentelemetry.exporter.otlp)
     annotationProcessor(libs.micronaut.inject.java)
     runtimeOnly(libs.micronaut.jdbc.hikari)
     runtimeOnly(libs.postgresql)

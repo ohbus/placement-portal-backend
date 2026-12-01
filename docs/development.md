@@ -15,6 +15,7 @@ make ci
 make self-checks
 make integration-test # requires Docker
 make core-up
+make core-verification # isolated core-mode rebuild, migrations, health, and E2E
 make full-verification # rebuilds, exercises, and tears down an isolated stack
 make package-smoke
 ```
@@ -30,10 +31,12 @@ confirming no Gradle target is still running.
 `make check` is the Docker-free local repository gate. The serialized
 `make integration-test` target is the PostgreSQL/Kafka Testcontainers
 reliability proof and is included by the authoritative `make ci` gate. The
-integration target and `make ci` require Docker. `make full-verification` is
-the isolated Compose gate: it rebuilds application images, applies one-shot
-migrations, waits for every application health gate, runs authenticated E2E,
-and checks telemetry before removing only its project and volumes.
+integration target and `make ci` require Docker. `make core-verification` is
+the isolated core Compose gate: it rebuilds application images without
+telemetry, applies and verifies one-shot migrations, waits for every
+application health gate, runs authenticated E2E, and removes only its project
+and volumes. `make full-verification` performs the same flow with telemetry
+enabled and a live telemetry assertion.
 
 New Java code must use the `com.subhrodip.placementportal` base package and
 the Gradle group `com.subhrodip`; this applies to service code, tests, and
