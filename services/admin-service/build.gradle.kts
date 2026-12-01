@@ -1,3 +1,5 @@
+import org.gradle.language.jvm.tasks.ProcessResources
+
 plugins {
     id("erp.service-conventions")
     application
@@ -20,4 +22,31 @@ dependencies {
 
 application {
     mainClass.set("com.subhrodip.placementportal.admin.Application")
+}
+
+val includeAdminUi = providers.gradleProperty("includeAdminUi")
+    .map(String::toBoolean)
+    .orElse(false)
+val frontendDir = layout.projectDirectory.dir("frontend")
+val frontendInstall = tasks.register<Exec>("frontendNpmCi") {
+    onlyIf { includeAdminUi.get() }
+    workingDir(frontendDir)
+    commandLine("npm", "ci", "--ignore-scripts", "--legacy-peer-deps")
+}
+val frontendBuild = tasks.register<Exec>("frontendBuild") {
+    onlyIf { includeAdminUi.get() }
+    dependsOn(frontendInstall)
+    workingDir(frontendDir)
+    commandLine("npm", "run", "build")
+}
+tasks.named<ProcessResources>("processResources") {
+    dependsOn(frontendBuild)
+    if (includeAdminUi.get()) {
+        exclude("static/index.html", "static/admin.js", "static/admin.css")
+    }
+    if (includeAdminUi.get()) {
+        from(frontendDir.dir("dist/placement-portal-admin/browser")) {
+            into("static")
+        }
+    }
 }
