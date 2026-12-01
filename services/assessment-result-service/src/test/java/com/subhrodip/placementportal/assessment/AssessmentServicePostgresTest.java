@@ -1,0 +1,276 @@
+package com.subhrodip.placementportal.assessment;
+
+import io.micronaut.security.authentication.Authentication;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import javax.sql.DataSource;
+import java.io.PrintWriter;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class AssessmentServicePostgresTest {
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final UUID INSTITUTION = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID OTHER_INSTITUTION = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID COURSE = UUID.fromString("00000000-0000-0000-0000-000000000011");
+    private static final UUID TERM = UUID.fromString("00000000-0000-0000-0000-000000000012");
+    private static final UUID STUDENT = UUID.fromString("00000000-0000-0000-0000-000000000013");
+    private DataSource dataSource;
+    private AssessmentService service;
+
+    @BeforeAll
+    static void startDatabase() {
+        POSTGRES.start();
+    }
+
+    @AfterAll
+    static void stopDatabase() {
+        POSTGRES.stop();
+    }
+
+    @BeforeEach
+    void migrate() {
+        PGSimpleDataSource source = new PGSimpleDataSource();
+        source.setURL(POSTGRES.getJdbcUrl());
+        source.setUser(POSTGRES.getUsername());
+        source.setPassword(POSTGRES.getPassword());
+        dataSource = source;
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "truncate table assessment_outbox,assessment_audit,assessment_idempotency,transcript_documents,result_versions,marks,examinations,assessment_schemes")) {
+            statement.executeUpdate();
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+        service = new AssessmentService(dataSource);
+    }
+
+    @Test
+    void gatesPublicationAndPreservesCorrectionHistory() {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        UUID scheme = service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "Final", BigDecimal.valueOf(40), BigDecimal.valueOf(100), "setup"),
+                "scheme-key-1");
+        UUID examination = service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup"), "exam-key-1");
+        service.recordMark(operator, new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(85), "entry"),
+                "mark-key-1");
+        assertThrows(AssessmentException.class, () -> service.publish(operator, INSTITUTION, examination, STUDENT,
+                "publish-key-1", "publish attempt"));
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-key-1", "review");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "MODERATED", "moderate-key-1", "moderate");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "APPROVED", "approve-key-1", "approve");
+        ResultView first = service.publish(operator, INSTITUTION, examination, STUDENT, "publish-key-1", "publish");
+        assertEquals("B", first.grade());
+        assertEquals(first.resultId(), service.publish(operator, INSTITUTION, examination, STUDENT,
+                "publish-key-1", "publish retry").resultId());
+        Authentication authority = Authentication.build("authority", List.of("assessment-authority"),
+                Map.of("institution_id", INSTITUTION.toString(), "mfa_assurance", "MFA_RECENT"));
+        ResultView corrected = service.correctPublished(authority, INSTITUTION, first.resultId(), BigDecimal.valueOf(95),
+                "correction-key-1", "approved correction");
+        assertEquals("A", corrected.grade());
+        assertEquals(2, corrected.version());
+        assertNotEquals(first.resultId(), corrected.resultId());
+        assertEquals("B", service.getResult(operator, INSTITUTION, first.resultId(), "history").grade());
+    }
+
+    @Test
+    void transcriptIsPrivateExpiringAndTenantScoped() {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        UUID scheme = service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "Final", BigDecimal.valueOf(40), BigDecimal.valueOf(100), "setup"),
+                "scheme-key-2");
+        UUID examination = service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup"), "exam-key-2");
+        service.recordMark(operator, new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(95), "entry"),
+                "mark-key-2");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-key-2", "review");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "MODERATED", "moderate-key-2", "moderate");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "APPROVED", "approve-key-2", "approve");
+        service.publish(operator, INSTITUTION, examination, STUDENT, "publish-key-2", "publish");
+        TranscriptView transcript = service.generateTranscript(operator, INSTITUTION, STUDENT, "transcript-key-1", "download");
+        assertEquals("private://transcripts/" + transcript.transcriptId(), transcript.documentReference());
+        assertEquals(transcript.transcriptId(), service.getTranscript(operator, INSTITUTION, transcript.transcriptId(), "download").transcriptId());
+        assertEquals(transcript.transcriptId(), service.generateTranscript(operator, INSTITUTION, STUDENT,
+                "transcript-key-1", "download retry").transcriptId());
+        assertThrows(AssessmentException.class, () -> service.getTranscript(operator, OTHER_INSTITUTION,
+                transcript.transcriptId(), "cross tenant"));
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "update transcript_documents set expires_at=now() where transcript_id=?")) {
+            statement.setObject(1, transcript.transcriptId());
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
+        assertThrows(AssessmentException.class, () -> service.getTranscript(operator, INSTITUTION,
+                transcript.transcriptId(), "expired"));
+    }
+
+    @Test
+    void retriesAreIdempotentAndInvalidTransitionsAreRejected() {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        AssessmentSchemeCommand schemeCommand = new AssessmentSchemeCommand(INSTITUTION, "Final",
+                BigDecimal.valueOf(40), BigDecimal.valueOf(100), "setup");
+        UUID scheme = service.createScheme(operator, schemeCommand, "scheme-key-3");
+        assertEquals(scheme, service.createScheme(operator, schemeCommand, "scheme-key-3"));
+        ExaminationCommand examCommand = new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup");
+        UUID examination = service.createExamination(operator, examCommand, "exam-key-3");
+        assertEquals(examination, service.createExamination(operator, examCommand, "exam-key-3"));
+        MarkCommand markCommand = new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(85), "entry");
+        UUID mark = service.recordMark(operator, markCommand, "mark-key-3");
+        assertEquals(mark, service.recordMark(operator, markCommand, "mark-key-3"));
+        assertThrows(AssessmentException.class, () -> service.advanceMark(operator, INSTITUTION, examination, STUDENT,
+                "MODERATED", "bad-transition-1", "bad transition"));
+        assertThrows(AssessmentException.class, () -> service.advanceMark(operator, INSTITUTION, examination, STUDENT,
+                "UNKNOWN", "bad-state-1", "bad state"));
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-key-3", "review");
+        assertEquals(mark, service.advanceMark(operator, INSTITUTION, examination, STUDENT,
+                "REVIEWED", "review-key-3", "review retry"));
+    }
+
+    @Test
+    void invalidCommandsAndDatabaseFailuresFailClosed() {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator, null, "valid-key-1"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(null, "x", BigDecimal.ONE, BigDecimal.TEN, "r"), "valid-key-2"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, " ", BigDecimal.ONE, BigDecimal.TEN, "r"), "valid-key-3"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "x", null, BigDecimal.TEN, "r"), "valid-key-4"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE, null, "r"), "valid-key-5"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE.negate(), BigDecimal.TEN, "r"), "valid-key-6"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.valueOf(11), BigDecimal.TEN, "r"), "valid-key-7"));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE, BigDecimal.TEN, "r"), null));
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE, BigDecimal.TEN, "r"), "short"));
+        assertThrows(AssessmentException.class, () -> service.createExamination(operator, null, "valid-key-8"));
+        assertThrows(AssessmentException.class, () -> service.recordMark(operator, null, "valid-key-9"));
+        assertThrows(AssessmentException.class, () -> service.advanceMark(operator, null, UUID.randomUUID(), STUDENT,
+                "REVIEWED", "valid-key-10", "reason"));
+        assertThrows(AssessmentException.class, () -> service.publish(operator, null, UUID.randomUUID(), STUDENT,
+                "valid-key-11", "reason"));
+        assertThrows(AssessmentException.class, () -> service.correctPublished(operator, null, UUID.randomUUID(),
+                BigDecimal.ONE, "valid-key-12", "reason"));
+        assertThrows(AssessmentException.class, () -> service.generateTranscript(operator, null, STUDENT,
+                "valid-key-13", "reason"));
+        assertThrows(AssessmentException.class, () -> service.getTranscript(operator, null, UUID.randomUUID(), "reason"));
+        assertThrows(AssessmentException.class, () -> service.getResult(operator, null, UUID.randomUUID(), "reason"));
+
+        AssessmentService failing = new AssessmentService(new FailingDataSource());
+        AssessmentSchemeCommand scheme = new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE,
+                BigDecimal.TEN, "reason");
+        assertThrows(AssessmentException.class, () -> failing.createScheme(operator, scheme, "failure-key-1"));
+        assertThrows(AssessmentException.class, () -> failing.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, UUID.randomUUID(), COURSE, TERM, Instant.now(), "reason"), "failure-key-2"));
+        assertThrows(AssessmentException.class, () -> failing.recordMark(operator,
+                new MarkCommand(INSTITUTION, UUID.randomUUID(), STUDENT, BigDecimal.ONE, "reason"), "failure-key-3"));
+        assertThrows(AssessmentException.class, () -> failing.publish(operator, INSTITUTION, UUID.randomUUID(), STUDENT,
+                "failure-key-4", "reason"));
+        assertThrows(AssessmentException.class, () -> failing.correctPublished(operator, INSTITUTION, UUID.randomUUID(),
+                BigDecimal.ONE, "failure-key-5", "reason"));
+        assertThrows(AssessmentException.class, () -> failing.generateTranscript(operator, INSTITUTION, STUDENT,
+                "failure-key-6", "reason"));
+        assertThrows(AssessmentException.class, () -> failing.getTranscript(operator, INSTITUTION, UUID.randomUUID(), "reason"));
+        assertThrows(AssessmentException.class, () -> failing.getResult(operator, INSTITUTION, UUID.randomUUID(), "reason"));
+    }
+
+    @Test
+    void missingAggregatesAndConflictingRetriesFailClosed() {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        UUID missingExam = UUID.randomUUID();
+        UUID missingStudent = UUID.randomUUID();
+        assertThrows(AssessmentException.class, () -> service.advanceMark(operator, INSTITUTION, missingExam,
+                missingStudent, "REVIEWED", "missing-mark-1", "review"));
+        assertThrows(AssessmentException.class, () -> service.publish(operator, INSTITUTION, missingExam,
+                missingStudent, "missing-publish-1", "publish"));
+        Authentication staleMfa = operator(INSTITUTION, "MFA_STALE");
+        assertThrows(AssessmentException.class, () -> service.publish(staleMfa, INSTITUTION, missingExam,
+                missingStudent, "missing-publish-2", "publish"));
+        assertThrows(AssessmentException.class, () -> service.generateTranscript(operator, INSTITUTION,
+                missingStudent, "missing-transcript-1", "download"));
+        assertThrows(AssessmentException.class, () -> service.getResult(operator, INSTITUTION, UUID.randomUUID(), "read"));
+        assertThrows(AssessmentException.class, () -> service.getTranscript(operator, INSTITUTION, UUID.randomUUID(), "read"));
+
+        AssessmentSchemeCommand first = new AssessmentSchemeCommand(INSTITUTION, "First", BigDecimal.ONE,
+                BigDecimal.TEN, "setup");
+        service.createScheme(operator, first, "conflict-key-1");
+        assertThrows(AssessmentException.class, () -> service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "Different", BigDecimal.ONE, BigDecimal.TEN, "setup"),
+                "conflict-key-1"));
+
+        UUID scheme = service.createScheme(operator, new AssessmentSchemeCommand(INSTITUTION, "Second",
+                BigDecimal.ONE, BigDecimal.TEN, "setup"), "missing-scheme-1");
+        assertThrows(AssessmentException.class, () -> service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, UUID.randomUUID(), COURSE, TERM, Instant.now(), "setup"),
+                "unknown-scheme-1"));
+        UUID examination = service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup"), "exam-missing-1");
+        assertThrows(AssessmentException.class, () -> service.recordMark(operator,
+                new MarkCommand(INSTITUTION, UUID.randomUUID(), STUDENT, BigDecimal.ONE, "entry"),
+                "unknown-exam-1"));
+        service.recordMark(operator, new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.ONE, "entry"),
+                "mark-missing-1");
+        assertThrows(AssessmentException.class, () -> service.correctPublished(operator, INSTITUTION, UUID.randomUUID(),
+                BigDecimal.ONE, "correction-missing-1", "correction"));
+    }
+
+    private static Authentication operator(UUID institution, String mfa) {
+        return Authentication.build("operator", List.of("institution-operator"),
+                Map.of("institution_id", institution.toString(), "mfa_assurance", mfa));
+    }
+
+    private static final class FailingDataSource implements DataSource {
+        @Override
+        public Connection getConnection() throws SQLException {
+            throw new SQLException("synthetic database outage");
+        }
+
+        @Override
+        public Connection getConnection(String username, String password) throws SQLException {
+            throw new SQLException("synthetic database outage");
+        }
+
+        @Override
+        public PrintWriter getLogWriter() { return null; }
+
+        @Override
+        public void setLogWriter(PrintWriter out) { }
+
+        @Override
+        public void setLoginTimeout(int seconds) { }
+
+        @Override
+        public int getLoginTimeout() { return 0; }
+
+        @Override
+        public Logger getParentLogger() { return Logger.getGlobal(); }
+
+        @Override
+        public <T> T unwrap(Class<T> iface) throws SQLException { throw new SQLException("unsupported"); }
+
+        @Override
+        public boolean isWrapperFor(Class<?> iface) { return false; }
+    }
+}
