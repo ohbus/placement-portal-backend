@@ -2,6 +2,7 @@ package com.subhrodip.placementportal.access;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.LayoutBase;
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 
 import java.time.Instant;
 import java.util.Map;
@@ -10,7 +11,7 @@ import java.util.regex.Pattern;
 public final class StructuredJsonLayout extends LayoutBase<ILoggingEvent> {
     private static final Pattern SENSITIVE = Pattern.compile(
             "(?i)(password|token|secret|authorization|email|phone|aadhaar|apaar|roll_number)"
-                    + "(?:\\s*[:=]\\s*)(?:Bearer\\s+)?[^\\s,}]+");
+                    + "[\"']?\\s*[:=]\\s*(?:\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'|(?:Bearer\\s+)?[^\\s,}]+)");
     private String serviceName = "platform-access-service";
 
     public void setServiceName(String serviceName) {
@@ -59,7 +60,6 @@ public final class StructuredJsonLayout extends LayoutBase<ILoggingEvent> {
     }
 
     private static String escape(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
+        return new String(JsonStringEncoder.getInstance().quoteAsString(value));
     }
 }

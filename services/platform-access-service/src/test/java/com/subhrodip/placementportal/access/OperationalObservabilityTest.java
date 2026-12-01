@@ -40,14 +40,14 @@ class OperationalObservabilityTest {
 
     @Test
     void readinessReflectsDatabaseStatusAndFailures() throws Exception {
-        assertTrue(new OperationalReadiness(dataSource(true, false), true).dependenciesReady());
-        assertFalse(new OperationalReadiness(dataSource(false, false), true).dependenciesReady());
-        assertFalse(new OperationalReadiness(dataSource(false, true), true).dependenciesReady());
+        assertFalse(OperationalReadiness.databaseReady(dataSource(true, false)));
+        assertFalse(OperationalReadiness.databaseReady(dataSource(false, false)));
+        assertFalse(OperationalReadiness.databaseReady(dataSource(false, true)));
     }
 
     @Test
     void healthControllerExposesLivenessAndReadyResponses() {
-        HealthController controller = new HealthController(new OperationalReadiness(dataSource(true, false), true));
+        HealthController controller = new HealthController(new OperationalReadiness(true, () -> true, () -> true, () -> true));
         assertEquals("UP", controller.health().get("status"));
         assertEquals("liveness", controller.liveness().get("probe"));
         assertEquals(200, controller.readiness().getStatus().getCode());

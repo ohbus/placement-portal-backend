@@ -178,6 +178,14 @@ endpoints SHALL remain outside business authorization and rate-limit accounting.
 - **THEN** liveness remains truthful, readiness fails closed, and no business
   traffic is admitted to that service
 
+#### Scenario: Local readiness requires live dependency evidence
+- **WHEN** local readiness probing is enabled but a packaged migration is
+  pending or invalid, Kafka metadata cannot be fetched, or the configured
+  identity JWKS is unavailable or has no usable keys
+- **THEN** platform-access readiness returns unavailable with bounded network
+  waits, and gateway readiness also remains unavailable
+- **AND** a previous successful probe or enable flag cannot make it ready
+
 #### Scenario: Probe an operational endpoint
 - **WHEN** an authorized or anonymous local probe calls a documented health or
   metrics endpoint
