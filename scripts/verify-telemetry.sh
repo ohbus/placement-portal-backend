@@ -58,7 +58,7 @@ NODE
     now_ns="$(date +%s%N)"
     start_ns="$((now_ns - 120000000000))"
     loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
-      --data-urlencode "query={container=~\".*gateway-service.*\"} |= \"$correlation\"" \
+      --data-urlencode "query={service_name=~\".+\"} |= \"$correlation\"" \
       --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" || {
       echo "telemetry smoke failed: Loki correlation query returned an error" >&2
       exit 1
