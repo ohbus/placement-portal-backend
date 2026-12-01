@@ -3,6 +3,8 @@ package com.subhrodip.placementportal.gateway;
 import com.subhrodip.placementportal.errors.ErrorCatalog;
 import io.micronaut.core.async.publisher.Publishers;
 import io.micronaut.core.order.Ordered;
+import io.micronaut.core.propagation.PropagatedContext;
+import io.micronaut.context.propagation.slf4j.MdcPropagationContext;
 import io.micronaut.core.annotation.Order;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
@@ -12,6 +14,11 @@ import io.micronaut.http.filter.ServerFilterChain;
 import jakarta.inject.Singleton;
 import org.slf4j.MDC;
 import org.reactivestreams.Publisher;
+import org.reactivestreams.Subscriber;
+import org.reactivestreams.Subscription;
+
+import java.util.HashMap;
+import java.util.Map;
 
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -43,17 +50,40 @@ public final class CorrelationFilter implements HttpServerFilter {
                 .header("traceparent", traceparent == null ? newTraceparent() : traceparent);
         String finalCorrelationId = correlationId;
         String finalTraceparent = enriched.getHeaders().get("traceparent");
-        MDC.put("correlation_id", finalCorrelationId);
-        MDC.put("traceparent", finalTraceparent);
-        return Publishers.map(chain.proceed(enriched), response -> {
-            try {
-                return response.header("X-Correlation-Id", finalCorrelationId)
-                        .header("traceparent", finalTraceparent);
-            } finally {
-                MDC.remove("correlation_id");
-                MDC.remove("traceparent");
-            }
-        });
+        Map<String, String> mdc = new HashMap<>();
+        Map<String, String> previous = MDC.getCopyOfContextMap();
+        if (previous != null) {
+            mdc.putAll(previous);
+        }
+        mdc.put("correlation_id", finalCorrelationId);
+        mdc.put("traceparent", finalTraceparent);
+        PropagatedContext propagation = PropagatedContext.getOrEmpty().plus(new MdcPropagationContext(mdc));
+        Publisher<MutableHttpResponse<?>> response = propagation.propagate(() ->
+                Publishers.map(chain.proceed(enriched), value ->
+                        value.header("X-Correlation-Id", finalCorrelationId)
+                                .header("traceparent", finalTraceparent)));
+        return subscriber -> propagation.propagate(() ->
+                response.subscribe(new Subscriber<>() {
+                    @Override public void onSubscribe(Subscription subscription) {
+                        propagation.propagate(() -> subscriber.onSubscribe(new Subscription() {
+                            @Override public void request(long amount) {
+                                propagation.propagate(() -> subscription.request(amount));
+                            }
+                            @Override public void cancel() {
+                                propagation.propagate(subscription::cancel);
+                            }
+                        }));
+                    }
+                    @Override public void onNext(MutableHttpResponse<?> value) {
+                        propagation.propagate(() -> subscriber.onNext(value));
+                    }
+                    @Override public void onError(Throwable error) {
+                        propagation.propagate(() -> subscriber.onError(error));
+                    }
+                    @Override public void onComplete() {
+                        propagation.propagate(subscriber::onComplete);
+                    }
+                }));
     }
 
     private static String newTraceparent() {

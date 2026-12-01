@@ -5,6 +5,8 @@ import io.micronaut.http.annotation.Get;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.annotation.Secured;
 
 import java.util.Map;
@@ -30,6 +32,7 @@ public final class HealthController {
         return Map.of("status", "UP", "probe", "liveness");
     }
 
+    @ExecuteOn(TaskExecutors.BLOCKING)
     @Get("/readiness")
     @Secured(SecurityRule.IS_ANONYMOUS)
     public HttpResponse<Map<String, Object>> readiness() {

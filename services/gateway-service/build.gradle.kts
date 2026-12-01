@@ -21,6 +21,7 @@ dependencies {
     runtimeOnly(libs.logback.classic)
     compileOnly(libs.logback.classic)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.jackson.databind)
     testImplementation(libs.micronaut.test.junit5)
     testCompileOnly(libs.logback.classic)
     testAnnotationProcessor(libs.micronaut.inject.java)

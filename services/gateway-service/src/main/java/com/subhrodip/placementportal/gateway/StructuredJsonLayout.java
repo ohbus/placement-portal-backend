@@ -2,6 +2,7 @@ package com.subhrodip.placementportal.gateway;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.LayoutBase;
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 
 import java.time.Instant;
 import java.util.Map;
@@ -10,8 +11,7 @@ import java.util.regex.Pattern;
 public final class StructuredJsonLayout extends LayoutBase<ILoggingEvent> {
     private static final Pattern SENSITIVE = Pattern.compile(
             "(?i)(password|token|secret|authorization|email|phone|aadhaar|apaar|roll_number)"
-                    + "(?:\\s*[:=]\\s*)(?:Bearer\\s+)?[^\\s,}]+")
-            ;
+                    + "[\"']?\\s*[:=]\\s*(?:\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'|(?:Bearer\\s+)?[^\\s,}]+)");
     private String serviceName = "gateway-service";
 
     public void setServiceName(String serviceName) {
@@ -23,8 +23,8 @@ public final class StructuredJsonLayout extends LayoutBase<ILoggingEvent> {
         Map<String, String> mdc = event.getMDCPropertyMap();
         String correlation = value(mdc, "correlation_id", "X-Correlation-Id");
         String traceparent = mdc.getOrDefault("traceparent", "");
-        String trace = value(mdc, "trace_id", "")
-                .isBlank() ? traceId(traceparent) : value(mdc, "trace_id", "");
+        String trace = value(mdc, "trace_id", "").isBlank()
+                ? traceId(traceparent) : value(mdc, "trace_id", "");
         String span = value(mdc, "span_id", "spanId");
         if (span.isBlank()) {
             span = spanId(traceparent);
@@ -60,7 +60,6 @@ public final class StructuredJsonLayout extends LayoutBase<ILoggingEvent> {
     }
 
     private static String escape(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
+        return new String(JsonStringEncoder.getInstance().quoteAsString(value));
     }
 }
