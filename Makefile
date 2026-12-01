@@ -7,7 +7,8 @@ SHELL := /bin/bash
 GRADLE ?= ./gradlew
 COMPOSE ?= docker compose
 COMPOSE_FILE ?= compose.yaml
-COMPOSE_ARGS ?= -f $(COMPOSE_FILE)
+COMPOSE_PROJECT_NAME ?= placement-portal-local
+COMPOSE_ARGS ?= -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE)
 OPENSPEC ?= openspec
 NODE ?= node
 PYTHON ?= python3
@@ -18,11 +19,12 @@ HEALTH_WAIT ?= 10
 GRADLE_OUTPUT_LOCK ?= $(CURDIR)/.gradle-output.lock
 
 CORE_SERVICES := postgres kafka keycloak minio mailpit clamav
-APP_SERVICES := gateway-service platform-access-service
+APP_SERVICES := gateway-service platform-access-service admissions-student-service academics-attendance-service finance-service assessment-result-service communication-service document-service audit-service analytics-service admin-service
 INIT_SERVICES := kafka-init minio-init
+MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
-.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down
+.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down full-verification package package-smoke
 
 # Serialize only commands that can mutate this checkout's shared Gradle output.
 # `mkdir` is the portable atomic lock primitive; EXIT cleanup also runs on the
@@ -124,7 +126,7 @@ ci: doctor check build self-checks integration-test ## Run the authoritative CI-
 # `compose-config` is read-only, needs Docker Compose and Python, is safe for CI, and proves the core, application, and telemetry Compose configuration resolves with health-gated topology.
 compose-config: ## Validate the local Compose configuration.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry config --format json | \
-	$(PYTHON) -c 'import json, sys; services = json.load(sys.stdin)["services"]; long_running = "$(CORE_SERVICES) $(APP_SERVICES) $(TELEMETRY_SERVICES)".split(); missing = [service for service in long_running if service not in services or "healthcheck" not in services[service]]; implicit = [(service, dependency) for service, definition in services.items() for dependency, condition in definition.get("depends_on", {}).items() if not isinstance(condition, dict) or condition.get("condition", "service_started") == "service_started"]; errors = ([f"missing healthcheck: {service}" for service in missing] + [f"implicit service_started dependency: {service} -> {dependency}" for service, dependency in implicit]); print("\n".join(errors), file=sys.stderr) if errors else None; raise SystemExit(1 if errors else 0)'
+	$(PYTHON) -c 'import json, sys; services = json.load(sys.stdin)["services"]; long_running = "$(CORE_SERVICES) $(APP_SERVICES) $(TELEMETRY_SERVICES)".split(); migrations = "$(MIGRATION_SERVICES)".split(); missing = [service for service in long_running if service not in services or "healthcheck" not in services[service]]; missing_migrations = [service for service in migrations if service not in services or services[service].get("restart") != "no"]; implicit = [(service, dependency) for service, definition in services.items() for dependency, condition in definition.get("depends_on", {}).items() if not isinstance(condition, dict) or condition.get("condition", "service_started") == "service_started"]; errors = ([f"missing healthcheck: {service}" for service in missing] + [f"migration is not one-shot: {service}" for service in missing_migrations] + [f"implicit service_started dependency: {service} -> {dependency}" for service, dependency in implicit]); print("\n".join(errors), file=sys.stderr) if errors else None; raise SystemExit(1 if errors else 0)'
 	echo "compose configuration passed"
 
 # `infra-up` mutates local Docker containers and named volumes but not repository files; it needs Docker Compose and is not a CI validation target. Success means the core stack was requested.
@@ -166,7 +168,7 @@ infra-logs: ## Show recent local infrastructure logs.
 
 # `infra-down` mutates all local Docker containers across core and telemetry profiles but deliberately preserves named volumes; it needs Docker Compose and is not a CI validation target. Success means the project stack was stopped and removed.
 infra-down: ## Stop and remove the local stack while preserving named volumes.
-	$(COMPOSE) $(COMPOSE_ARGS) --profile telemetry down
+	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry down
 
 stack-up: ## Build and start the gateway and platform-access services with local dependencies.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app up -d --build
@@ -201,3 +203,24 @@ stack-logs: ## Show recent application service logs.
 
 stack-down: ## Stop the application stack while preserving dependency volumes.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app down
+
+core-up: ## Build and start every application service and core dependency.
+	$(COMPOSE) $(COMPOSE_ARGS) --profile app up -d --build
+
+full-up: ## Build and start the isolated full application and telemetry stack.
+	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry up -d --build
+
+full-down: ## Remove only this project's full stack and named volumes.
+	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry down --volumes --remove-orphans
+
+package: ## Build JVM artifacts and emit checksums plus a CycloneDX evidence file.
+	$(call run-gradle-locked,bash scripts/package-artifacts.sh)
+
+package-smoke: package ## Verify a packaged application artifact has checksum and SBOM evidence.
+	test -s build/package-evidence/checksums.sha256
+	test -s build/package-evidence/bom.json
+	$(NODE) -e 'const b=require("./build/package-evidence/bom.json"); if (b.bomFormat !== "CycloneDX" || !Array.isArray(b.components) || !b.components.some(c => c.type === "library" && c.purl && c.hashes?.some(h => h.alg === "SHA-256" && /^[a-f0-9]{64}$$/.test(h.content)))) process.exit(1)'
+	echo "package smoke passed"
+
+full-verification: ## Rebuild, verify, exercise, and tear down an isolated full stack.
+	bash scripts/full-verification.sh

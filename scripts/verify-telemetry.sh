@@ -4,6 +4,9 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 defaults="$repo_root/infra/observability/application-defaults.yml"
 fixture="$repo_root/contracts/fixtures/telemetry-smoke.json"
+prometheus_url="${PROMETHEUS_URL:-http://localhost:9090}"
+loki_url="${LOKI_URL:-http://localhost:3100}"
+tempo_url="${TEMPO_URL:-http://localhost:3200}"
 for required in prometheus otlp tracecontext baggage kafkaPropagation json queryText pg_stat_statements; do
   rg -q "$required" "$defaults" || { echo "telemetry default missing: $required" >&2; exit 1; }
 done
@@ -32,5 +35,30 @@ node -e 'const f=JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
 if rg -n "(email|phone|aadhaar|apaar|roll[-_ ]?number|document[-_ ]?content|query_text)" "$fixture"; then
   echo "telemetry smoke fixture contains prohibited data" >&2
   exit 1
+fi
+if [[ "${TELEMETRY_RUNTIME:-false}" == true ]]; then
+  curl --fail --silent --show-error --max-time 10 "$prometheus_url/-/ready" >/dev/null
+  curl --fail --silent --show-error --max-time 10 "$loki_url/ready" >/dev/null
+  curl --fail --silent --show-error --max-time 10 "$tempo_url/ready" >/dev/null
+  node - "$prometheus_url/api/v1/query" <<'NODE'
+const https = require('https');
+const http = require('http');
+const endpoint = process.argv[2];
+const client = endpoint.startsWith('https:') ? https : http;
+client.get(`${endpoint}?query=${encodeURIComponent('up{job="services"} == 1')}`, (response) => {
+  let body = '';
+  response.on('data', (chunk) => { body += chunk; });
+  response.on('end', () => {
+    if (response.statusCode !== 200 || !JSON.parse(body).data?.result?.length) process.exit(1);
+  });
+}).on('error', () => process.exit(1));
+NODE
+  correlation="${TELEMETRY_SMOKE_CORRELATION_ID:-}"
+  if [[ -n "$correlation" ]]; then
+    loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query" --data-urlencode "query={container=~\".*gateway-service.*\"} |= \"$correlation\"")"
+    node -e 'const x=JSON.parse(process.argv[1]); if (!x.data?.result?.length) process.exit(1)' "$loki_response"
+    tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" --data-urlencode "q=$correlation")"
+    node -e 'const x=JSON.parse(process.argv[1]); if (!(x.traces?.length || x.traces?.data?.length)) process.exit(1)' "$tempo_response"
+  fi
 fi
 echo "telemetry smoke contract passed"

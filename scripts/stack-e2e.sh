@@ -3,7 +3,7 @@ set -euo pipefail
 
 gateway_url="${GATEWAY_URL:-http://localhost:8080}"
 keycloak_url="${KEYCLOAK_URL:-http://localhost:8180}"
-compose=(docker compose -f compose.yaml)
+compose=(docker compose -p "${COMPOSE_PROJECT_NAME:-placement-portal-local}" -f "${COMPOSE_FILE:-compose.yaml}")
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 

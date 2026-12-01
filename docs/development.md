@@ -14,6 +14,9 @@ make check
 make ci
 make self-checks
 make integration-test # requires Docker
+make core-up
+make full-verification # rebuilds, exercises, and tears down an isolated stack
+make package-smoke
 ```
 
 The `test`, `integration-test`, `build`, `clean`, and `self-checks` targets
@@ -27,10 +30,10 @@ confirming no Gradle target is still running.
 `make check` is the Docker-free local repository gate. The serialized
 `make integration-test` target is the PostgreSQL/Kafka Testcontainers
 reliability proof and is included by the authoritative `make ci` gate. The
-integration target and `make ci` require Docker. Authenticated Compose E2E is
-a separate gate (`scripts/stack-e2e.sh`); it fails closed when the
-Compose-managed gateway or platform-access service is not healthy, so a
-passing integration run does not establish Compose E2E readiness.
+integration target and `make ci` require Docker. `make full-verification` is
+the isolated Compose gate: it rebuilds application images, applies one-shot
+migrations, waits for every application health gate, runs authenticated E2E,
+and checks telemetry before removing only its project and volumes.
 
 New Java code must use the `com.subhrodip.placementportal` base package and
 the Gradle group `com.subhrodip`; this applies to service code, tests, and

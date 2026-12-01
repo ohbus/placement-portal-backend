@@ -43,3 +43,10 @@ checks that Compose owns and healthchecks both application containers, verifies
 exactly one idempotency and outbox result plus the persisted correlation and
 traceparent audit fields, and checks both the outbox publication and the
 `topology.campus.v1` Kafka record with bounded database/Kafka queries.
+
+`make package-smoke` builds JVM artifacts and writes SHA-256 checksums plus a
+CycloneDX SBOM under `build/package-evidence/`. The SBOM lists actual Gradle
+runtime artifacts with resolved versions, Maven package URLs, and artifact
+hashes; it does not infer versions from a printed dependency tree. CI builds
+each of the eleven application images and nine migration images separately,
+without publishing images or requiring registry credentials.

@@ -1,0 +1,9 @@
+.git
+.gradle
+**/build
+**/.idea
+**/.run
+**/node_modules
+**/dist
+.DS_Store
+*.iml

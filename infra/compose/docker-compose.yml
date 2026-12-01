@@ -1,15 +1,23 @@
-# Local-only stack. Core services are unprofiled; observability is opt-in via
-# the telemetry profile and is started through `make infra-up-telemetry`.
+# Local-only stack. Core infrastructure is unprofiled; application services
+# use the app profile and telemetry is opt-in through the telemetry profile.
 # Image tags are pinned to the tested mirrors; platform-specific images may
 # require Docker emulation on hosts with a different CPU architecture.
 name: placement-portal
 
 services:
+  # Application containers are intentionally read-only and unprivileged. The
+  # only writable path is the bounded JVM temp directory supplied by Compose.
+  # Build arguments keep every image reproducible from a clean checkout.
   gateway-service:
     profiles: [app]
     build:
       context: ../..
-      dockerfile: infra/docker/gateway.Dockerfile
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: gateway-service, PORT: 8080 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:
       MICRONAUT_ENVIRONMENTS: local
       MICRONAUT_SERVER_PORT: 8080
@@ -24,7 +32,7 @@ services:
       keycloak: { condition: service_healthy }
     ports: ["8080:8080"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c '</dev/tcp/127.0.0.1/8080' >/dev/null 2>&1"]
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -33,7 +41,12 @@ services:
     profiles: [app]
     build:
       context: ../..
-      dockerfile: infra/docker/platform-access.Dockerfile
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: platform-access-service, PORT: 8081 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:
       MICRONAUT_ENVIRONMENTS: local
       MICRONAUT_SERVER_PORT: 8081
@@ -42,7 +55,7 @@ services:
       DATASOURCES_DEFAULT_URL: jdbc:postgresql://postgres:5432/platform_access
       DATASOURCES_DEFAULT_USERNAME: platform_access
       DATASOURCES_DEFAULT_PASSWORD: ${PLATFORM_ACCESS_DB_PASSWORD:-example-only-change-me}
-      FLYWAY_DATASOURCES_DEFAULT_ENABLED: "true"
+      FLYWAY_DATASOURCES_DEFAULT_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
@@ -52,9 +65,414 @@ services:
       kafka: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
       keycloak: { condition: service_healthy }
+      platform-access-migration: { condition: service_completed_successfully }
     ports: ["8081:8081"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c '</dev/tcp/127.0.0.1/8081' >/dev/null 2>&1"]
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  platform-access-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: platform-access-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/platform_access
+      FLYWAY_USER: platform_access_migration
+      FLYWAY_PASSWORD: ${PLATFORM_ACCESS_MIGRATION_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: platform_access
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  admissions-student-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: admissions-student-service, PORT: 8082 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8082
+      DB_URL: jdbc:postgresql://postgres:5432/admissions_student
+      DB_USERNAME: admissions_student
+      DB_PASSWORD: ${ADMISSIONS_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      admissions-student-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    ports: ["8082:8082"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  admissions-student-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: admissions-student-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/admissions_student
+      FLYWAY_USER: admissions_student_migration
+      FLYWAY_PASSWORD: ${ADMISSIONS_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: admissions_student
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  academics-attendance-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: academics-attendance-service, PORT: 8083 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8083
+      DB_URL: jdbc:postgresql://postgres:5432/academics_attendance
+      DB_USERNAME: academics_attendance
+      DB_PASSWORD: ${ACADEMICS_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      academics-attendance-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    ports: ["8083:8083"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  academics-attendance-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: academics-attendance-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/academics_attendance
+      FLYWAY_USER: academics_attendance_migration
+      FLYWAY_PASSWORD: ${ACADEMICS_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: academics_attendance
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  finance-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: finance-service, PORT: 8084 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8084
+      DB_URL: jdbc:postgresql://postgres:5432/finance
+      DB_USERNAME: finance
+      DB_PASSWORD: ${FINANCE_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      finance-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    ports: ["8084:8084"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  finance-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: finance-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/finance
+      FLYWAY_USER: finance_migration
+      FLYWAY_PASSWORD: ${FINANCE_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: finance
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  assessment-result-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: assessment-result-service, PORT: 8085 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8085
+      DB_URL: jdbc:postgresql://postgres:5432/assessment_result
+      DB_USERNAME: assessment_result
+      DB_PASSWORD: ${ASSESSMENT_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      assessment-result-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    ports: ["8085:8085"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8085; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  assessment-result-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: assessment-result-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/assessment_result
+      FLYWAY_USER: assessment_result_migration
+      FLYWAY_PASSWORD: ${ASSESSMENT_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: assessment_result
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  communication-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: communication-service, PORT: 8086 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8086
+      DB_URL: jdbc:postgresql://postgres:5432/communication
+      DB_USERNAME: communication
+      DB_PASSWORD: ${COMMUNICATION_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MAILPIT_URL: http://mailpit:8025
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      communication-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+    ports: ["8086:8086"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8086; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  communication-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: communication-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/communication
+      FLYWAY_USER: communication_migration
+      FLYWAY_PASSWORD: ${COMMUNICATION_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: communication
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  document-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: document-service, PORT: 8087 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8087
+      DB_URL: jdbc:postgresql://postgres:5432/document
+      DB_USERNAME: document
+      DB_PASSWORD: ${DOCUMENT_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      CLAMAV_HOST: clamav
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      document-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+      clamav: { condition: service_healthy }
+    ports: ["8087:8087"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8087; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  document-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: document-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/document
+      FLYWAY_USER: document_migration
+      FLYWAY_PASSWORD: ${DOCUMENT_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: document
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  audit-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: audit-service, PORT: 8088 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8088
+      DB_URL: jdbc:postgresql://postgres:5432/audit
+      DB_USERNAME: audit
+      DB_PASSWORD: ${AUDIT_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      MFA_ASSURANCE_SOURCE: synthetic-test-only
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
+      PRIVACY_ARTIFACT_STORAGE_ENDPOINT: http://minio:9000
+      PRIVACY_ARTIFACT_STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      PRIVACY_ARTIFACT_STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-example-only-change-me}
+    depends_on:
+      audit-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    ports: ["8088:8088"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8088; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  audit-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: audit-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/audit
+      FLYWAY_USER: audit_migration
+      FLYWAY_PASSWORD: ${AUDIT_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: audit
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  analytics-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: analytics-service, PORT: 8089 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8089
+      DB_URL: jdbc:postgresql://postgres:5432/analytics
+      DB_USERNAME: analytics
+      DB_PASSWORD: ${ANALYTICS_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FLYWAY_ENABLED: "false"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      analytics-migration: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    ports: ["8089:8089"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8089; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  analytics-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: analytics-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/analytics
+      FLYWAY_USER: analytics_migration
+      FLYWAY_PASSWORD: ${ANALYTICS_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: analytics
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  admin-service:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args: { SERVICE: admin-service, PORT: 8090 }
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MICRONAUT_ENVIRONMENTS: local
+      PORT: 8090
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+    depends_on:
+      gateway-service: { condition: service_healthy }
+    ports: ["8090:8090"]
+    healthcheck:
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -66,6 +484,23 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-example-only-change-me}
       POSTGRES_DB: placement
       PLATFORM_ACCESS_DB_PASSWORD: ${PLATFORM_ACCESS_DB_PASSWORD:-example-only-change-me}
+      PLATFORM_ACCESS_MIGRATION_DB_PASSWORD: ${PLATFORM_ACCESS_MIGRATION_DB_PASSWORD:-example-only-change-me}
+      ADMISSIONS_DB_PASSWORD: ${ADMISSIONS_DB_PASSWORD:-example-only-change-me}
+      ADMISSIONS_RUNTIME_DB_PASSWORD: ${ADMISSIONS_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      ACADEMICS_DB_PASSWORD: ${ACADEMICS_DB_PASSWORD:-example-only-change-me}
+      ACADEMICS_RUNTIME_DB_PASSWORD: ${ACADEMICS_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:-example-only-change-me}
+      FINANCE_RUNTIME_DB_PASSWORD: ${FINANCE_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      ASSESSMENT_DB_PASSWORD: ${ASSESSMENT_DB_PASSWORD:-example-only-change-me}
+      ASSESSMENT_RUNTIME_DB_PASSWORD: ${ASSESSMENT_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD:-example-only-change-me}
+      COMMUNICATION_RUNTIME_DB_PASSWORD: ${COMMUNICATION_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      DOCUMENT_DB_PASSWORD: ${DOCUMENT_DB_PASSWORD:-example-only-change-me}
+      DOCUMENT_RUNTIME_DB_PASSWORD: ${DOCUMENT_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:-example-only-change-me}
+      AUDIT_RUNTIME_DB_PASSWORD: ${AUDIT_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-example-only-change-me}
+      ANALYTICS_RUNTIME_DB_PASSWORD: ${ANALYTICS_RUNTIME_DB_PASSWORD:-example-only-change-me}
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=none"]
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -165,6 +600,7 @@ services:
     profiles: [telemetry]
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d]
     volumes: [../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro, prometheus-data:/prometheus]
+    ports: ["9090:9090"]
     depends_on: { postgres-exporter: { condition: service_healthy } }
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://localhost:9090/-/ready]
@@ -180,6 +616,7 @@ services:
       - grafana-data:/var/lib/grafana
       - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
     depends_on:
       prometheus: { condition: service_healthy }
       tempo: { condition: service_healthy }
@@ -195,6 +632,7 @@ services:
     profiles: [telemetry]
     command: [-config.file=/etc/tempo/tempo.yml]
     volumes: [../observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro, tempo-data:/var/tempo]
+    ports: ["3200:3200"]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://localhost:3200/ready]
       interval: 10s
@@ -206,6 +644,7 @@ services:
     profiles: [telemetry]
     command: [-config.file=/etc/loki/loki.yml]
     volumes: [../observability/loki/loki.yml:/etc/loki/loki.yml:ro, loki-data:/loki]
+    ports: ["3100:3100"]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://localhost:3100/ready]
       interval: 10s
@@ -242,6 +681,7 @@ services:
     profiles: [telemetry]
     command: [--config.file=/etc/alertmanager/alertmanager.yml]
     volumes: [../observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro, alertmanager-data:/alertmanager]
+    ports: ["9093:9093"]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://localhost:9093/-/ready]
       interval: 10s

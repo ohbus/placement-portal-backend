@@ -2,15 +2,24 @@
 
 Local dependencies, Keycloak realm import, Kafka topic setup, MinIO buckets, observability configuration, and delivery manifests belong here. Secrets and state remain ignored and local.
 
-Use `make infra-up` for core services, `make infra-up-telemetry` for the
-opt-in telemetry profile, `make infra-health` for readiness evidence, and
-`make infra-down` to stop the stack without deleting its named volumes.
+Use `make core-up` for every application service plus core dependencies, or
+`make full-up` for the same isolated project with telemetry. `make
+full-verification` rebuilds images, waits for one-shot migrations and health
+gates, runs authenticated E2E and telemetry checks, and removes only its own
+containers, networks, and volumes. `make infra-health` remains useful for
+dependency-only checks; `make infra-down` preserves named volumes.
 
 Every long-running Compose service has a service-native healthcheck, and
-dependencies wait for a healthy backing service before starting. Kafka and
-MinIO topic/bucket setup remain one-shot initializers whose readiness contract
-is successful completion. `make infra-health` verifies both healthy services
-and initializer exit code 0.
+dependencies wait for a healthy backing service before starting. Database
+migrations run in dedicated one-shot containers using migration-owner roles;
+application containers use restricted runtime roles with Flyway disabled.
+Kafka and MinIO topic/bucket setup remain one-shot initializers whose
+readiness contract is successful completion.
+
+`make package-smoke` emits SHA-256 and CycloneDX evidence under the ignored
+`build/package-evidence/` directory. Credentials in Compose are synthetic
+example defaults only; provide local environment overrides for development and
+never commit them.
 # Local infrastructure
 
 The Compose foundation is local-only and pinned in `config/local.yaml`. The

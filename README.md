@@ -14,8 +14,9 @@ interface. Run `make help` for the complete target list.
 ```text
 make help
 make doctor
-make infra-up
-make infra-up-telemetry
+make core-up
+make full-verification
+make package-smoke
 make check
 make self-checks
 make infra-health
@@ -25,10 +26,11 @@ make infra-down
 `make check` is the Docker-free local repository gate. `make ci` is the
 authoritative CI-equivalent gate: it adds the build, executable self-checks,
 and the PostgreSQL/Kafka Testcontainers reliability proof. `make ci` therefore
-requires a working Docker daemon. `make infra-up*` changes local Docker
-containers and named volumes; `make infra-down` removes containers but
-preserves named volumes. `make self-checks` produces executable privacy and
-reliability evidence.
+requires a working Docker daemon. `make core-up` and `make full-up` change only
+the configured Compose project; `make full-verification` owns an isolated
+rebuild, telemetry smoke, and volume-scoped teardown. `make infra-down` removes
+containers but preserves named volumes. `make package-smoke` emits local
+checksum and CycloneDX evidence.
 
-Service/domain workflows, gateway behavior, and the Angular UI remain deferred
-until their OpenSpec requirements are implemented.
+The OpenSpec change remains the source of truth for domain and UI acceptance;
+the Compose core/full modes cover every implemented application service.
