@@ -1,3 +1,37 @@
 # academics-attendance-service
 
 Programmes, curricula, courses, offerings, registration, teaching sessions, and attendance.
+# Academics and attendance service
+
+This service owns institution-scoped academic structure and attendance state. It
+uses PostgreSQL migrations under `src/main/resources/db/migration` and exposes
+versioned commands below. Every mutation requires an authenticated principal,
+fresh authorization projection, an institution claim matching the command, and
+an `Idempotency-Key`.
+
+## Academic setup
+
+Create an active year, term, programme, curriculum version, course, and offering
+in that order. An offering may include the assigned faculty subject and creates
+the corresponding faculty assignment. Inactive curriculum versions cannot be
+used for new setup. References are always checked against the command's
+institution before writes.
+
+## Registration and attendance
+
+Registration locks the offering row before checking state, capacity, and the
+institution-scoped duplicate constraint. Sessions and marks are owned by the
+offering's assigned faculty. A session with `locked_at` set cannot be edited;
+attendance corrections require an academic operator/admin, a reason, and are
+recorded as versioned correction rows. Shortage reports count only absent marks.
+
+Successful mutations write an audit row and a non-PII outbox event in the same
+transaction. Reusing an idempotency key with a different request is rejected;
+retries return the original result. Correlation IDs are accepted through
+`X-Correlation-Id` and generated when absent.
+
+Run the focused checks with:
+
+```shell
+./gradlew :services:academics-attendance-service:test
+```

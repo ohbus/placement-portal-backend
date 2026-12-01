@@ -11,6 +11,9 @@ flyway:
   datasources:
     default:
       enabled: ${FLYWAY_ENABLED:true}
+jackson:
+  serialization:
+    write-dates-as-timestamps: false
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
   institution-scope-required: true

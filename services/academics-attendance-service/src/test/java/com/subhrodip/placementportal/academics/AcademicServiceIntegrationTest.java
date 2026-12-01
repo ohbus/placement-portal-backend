@@ -1,0 +1,84 @@
+package com.subhrodip.placementportal.academics;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.security.authentication.Authentication;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import javax.sql.DataSource;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class AcademicServiceIntegrationTest {
+    private static final UUID INSTITUTION = UUID.fromString("00000000-0000-0000-0000-000000000101");
+    private static final UUID STUDENT = UUID.fromString("00000000-0000-0000-0000-000000000201");
+    private PostgreSQLContainer<?> postgres;
+    private AcademicService service;
+
+    @BeforeEach
+    void startDatabase() {
+        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED", System.getenv("TESTCONTAINERS_ENABLED"))),
+                "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
+        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres.start();
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration").load().migrate();
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        dataSource.setURL(postgres.getJdbcUrl());
+        dataSource.setUser(postgres.getUsername());
+        dataSource.setPassword(postgres.getPassword());
+        service = new AcademicService(dataSource, new ObjectMapper().findAndRegisterModules());
+    }
+
+    @AfterEach
+    void stopDatabase() {
+        if (postgres != null) postgres.stop();
+    }
+
+    @Test
+    void academicAndAttendanceJourneyIsScopedIdempotentAndLockable() {
+        AcademicResult year = service.createYear(operator(), new YearCommand(INSTITUTION, "2026-27",
+                LocalDate.of(2026, 8, 1), LocalDate.of(2027, 7, 31)), "year-key-1", "setup", UUID.randomUUID());
+        AcademicResult duplicateYear = service.createYear(operator(), new YearCommand(INSTITUTION, "2026-27",
+                LocalDate.of(2026, 8, 1), LocalDate.of(2027, 7, 31)), "year-key-1", "setup", UUID.randomUUID());
+        assertEquals(year.id(), duplicateYear.id());
+        AcademicResult term = service.createTerm(operator(), new TermCommand(INSTITUTION, year.id(), "Autumn",
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 12, 31)), "term-key-1", "setup", UUID.randomUUID());
+        AcademicResult course = service.createCourse(operator(), new CourseCommand(INSTITUTION, "CS101", "Foundations", 4,
+                List.of()), "course-key-1", "setup", UUID.randomUUID());
+        AcademicResult offering = service.createOffering(operator(), new OfferingCommand(INSTITUTION, term.id(), course.id(),
+                "A", 1, "faculty"), "offering-key-1", "setup", UUID.randomUUID());
+        AcademicResult registration = service.register(operator(), new RegistrationCommand(INSTITUTION, STUDENT, offering.id()),
+                "registration-key-1", "setup", UUID.randomUUID());
+        assertEquals("ACTIVE", registration.state());
+        AcademicResult session = service.createSession(faculty(), new SessionCommand(INSTITUTION, offering.id(),
+                LocalDate.of(2026, 9, 1)), "session-key-1", null, UUID.randomUUID());
+        AttendanceView mark = service.mark(faculty(), new MarkCommand(INSTITUTION, session.id(), STUDENT, "ABSENT"),
+                "mark-key-1", null, UUID.randomUUID());
+        assertEquals(1, mark.version());
+        assertEquals(1, service.shortage(operator(), INSTITUTION, STUDENT, "report"));
+        service.lockSession(operator(), INSTITUTION, session.id(), "lock-key-1", "close", UUID.randomUUID());
+        assertThrows(AcademicException.class, () -> service.mark(faculty(), new MarkCommand(INSTITUTION, session.id(), STUDENT, "PRESENT"),
+                "mark-key-2", null, UUID.randomUUID()));
+    }
+
+    private static Authentication operator() {
+        return Authentication.build("operator", List.of("institution-operator"), Map.of("iss", "issuer",
+                "institution_id", INSTITUTION.toString(), "authorization_projection_fresh", "true"));
+    }
+
+    private static Authentication faculty() {
+        return Authentication.build("faculty", List.of("faculty"), Map.of("iss", "issuer",
+                "institution_id", INSTITUTION.toString(), "authorization_projection_fresh", "true"));
+    }
+}

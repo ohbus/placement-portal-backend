@@ -1,0 +1,58 @@
+package com.subhrodip.placementportal.academics;
+
+import io.micronaut.security.authentication.Authentication;
+
+import java.util.UUID;
+
+final class AcademicAuthorization {
+    private AcademicAuthorization() {
+    }
+
+    static void requireInstitution(Authentication authentication, UUID institutionId, String reason) {
+        if (authentication == null || institutionId == null || authentication.getName() == null
+                || authentication.getName().isBlank()
+                || authentication.getAttributes().get("iss") == null
+                || String.valueOf(authentication.getAttributes().get("iss")).isBlank()) {
+            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "authorization context is required");
+        }
+        Object claim = authentication.getAttributes().get("institution_id");
+        if (claim == null || !institutionId.toString().equals(claim.toString())) {
+            throw new AcademicException("ACADEMIC_SCOPE_DENIED", "institution scope is invalid");
+        }
+        if (!"true".equals(String.valueOf(authentication.getAttributes().get("authorization_projection_fresh")))) {
+            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "authorization projection is stale");
+        }
+        boolean operator = authentication.getRoles().stream().anyMatch(role ->
+                role.equals("institution-operator") || role.equals("faculty")
+                        || role.equals("academic-admin") || role.equals("platform-super-admin"));
+        if (!operator) {
+            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "required authority is missing");
+        }
+        if ((authentication.getRoles().contains("platform-super-admin")
+                || authentication.getRoles().contains("institution-operator"))
+                && (reason == null || reason.isBlank())) {
+            throw new AcademicException("ACADEMIC_REASON_REQUIRED", "access reason is required");
+        }
+        if (authentication.getRoles().contains("platform-super-admin")
+                && !"MFA_RECENT".equals(authentication.getAttributes().get("mfa_assurance"))) {
+            throw new AcademicException("ACADEMIC_MFA_REQUIRED", "recent MFA assurance is required");
+        }
+    }
+
+    static void requireFaculty(Authentication authentication, UUID institutionId, String facultySubject) {
+        requireInstitution(authentication, institutionId, "faculty attendance");
+        if (facultySubject == null || !facultySubject.equals(authentication.getName())) {
+            throw new AcademicException("FACULTY_ASSIGNMENT_DENIED", "faculty assignment is invalid");
+        }
+    }
+
+    static void requireCorrectionAuthority(Authentication authentication, UUID institutionId, String reason) {
+        requireInstitution(authentication, institutionId, reason);
+        boolean allowed = authentication.getRoles().stream().anyMatch(role ->
+                role.equals("institution-operator") || role.equals("academic-admin")
+                        || role.equals("platform-super-admin"));
+        if (!allowed) {
+            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "attendance correction authority is required");
+        }
+    }
+}
