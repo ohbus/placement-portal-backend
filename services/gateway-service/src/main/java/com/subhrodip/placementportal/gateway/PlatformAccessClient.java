@@ -9,10 +9,14 @@ import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
 
 import io.micronaut.core.annotation.Nullable;
+import java.util.Map;
 import java.util.UUID;
 
 @Client(value = "${PLATFORM_ACCESS_URL:http://localhost:8081}", path = "/api/v1")
 public interface PlatformAccessClient {
+    @Get("/readiness")
+    HttpResponse<Map<String, String>> readiness();
+
     @Get("/topology/institutions")
     HttpResponse<InstitutionPage> listInstitutions(
             @Header("Authorization") @Nullable String authorization,

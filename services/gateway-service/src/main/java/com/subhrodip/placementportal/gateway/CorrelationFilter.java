@@ -10,6 +10,7 @@ import io.micronaut.http.annotation.Filter;
 import io.micronaut.http.filter.HttpServerFilter;
 import io.micronaut.http.filter.ServerFilterChain;
 import jakarta.inject.Singleton;
+import org.slf4j.MDC;
 import org.reactivestreams.Publisher;
 
 import java.util.UUID;
@@ -41,9 +42,18 @@ public final class CorrelationFilter implements HttpServerFilter {
                 .header("X-Correlation-Id", correlationId)
                 .header("traceparent", traceparent == null ? newTraceparent() : traceparent);
         String finalCorrelationId = correlationId;
-        return Publishers.map(chain.proceed(enriched), response -> response
-                .header("X-Correlation-Id", finalCorrelationId)
-                .header("traceparent", enriched.getHeaders().get("traceparent")));
+        String finalTraceparent = enriched.getHeaders().get("traceparent");
+        MDC.put("correlation_id", finalCorrelationId);
+        MDC.put("traceparent", finalTraceparent);
+        return Publishers.map(chain.proceed(enriched), response -> {
+            try {
+                return response.header("X-Correlation-Id", finalCorrelationId)
+                        .header("traceparent", finalTraceparent);
+            } finally {
+                MDC.remove("correlation_id");
+                MDC.remove("traceparent");
+            }
+        });
     }
 
     private static String newTraceparent() {

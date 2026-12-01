@@ -50,6 +50,17 @@ class GatewayHttpTest {
     }
 
     @Test
+    void operationalEndpointsRemainAnonymousAndReadinessFailsClosed() {
+        assertEquals(200, client.toBlocking().exchange(HttpRequest.GET("/api/v1/liveness")).getStatus().getCode());
+        assertEquals(200, client.toBlocking().exchange(HttpRequest.GET("/api/v1/metrics")).getStatus().getCode());
+        assertEquals(200, client.toBlocking().exchange(HttpRequest.GET("/prometheus")).getStatus().getCode());
+
+        HttpClientResponseException readiness = assertThrows(HttpClientResponseException.class,
+                () -> client.toBlocking().exchange(HttpRequest.GET("/api/v1/readiness")));
+        assertEquals(503, readiness.getStatus().getCode());
+    }
+
+    @Test
     void unsupportedApiVersionIsAnRfcProblem() {
         String correlationId = "00000000-0000-0000-0000-000000000001";
         HttpClientResponseException failure = assertThrows(HttpClientResponseException.class,

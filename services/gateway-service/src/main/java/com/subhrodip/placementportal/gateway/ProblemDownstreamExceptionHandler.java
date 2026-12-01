@@ -45,10 +45,7 @@ public final class ProblemDownstreamExceptionHandler
                 MutableHttpResponse<?> response = HttpResponse.status(responseException.getStatus())
                         .contentType("application/problem+json")
                         .body(problem);
-                String correlationId = request.getHeaders().get("X-Correlation-Id");
-                if (correlationId != null) {
-                    response.header("X-Correlation-Id", correlationId);
-                }
+                response.header("X-Correlation-Id", request.getHeaders().get("X-Correlation-Id"));
                 return response;
             }
         }
@@ -65,6 +62,7 @@ public final class ProblemDownstreamExceptionHandler
             }
             String errorName = text(problem, "errorName");
             var definition = ErrorCatalog.require(errorName);
+            Instant.parse(text(problem, "timestamp"));
             return responseStatus == definition.httpStatus()
                     && problem.get("status").getIntValue() == responseStatus
                     && definition.title().equals(text(problem, "title"))
@@ -75,7 +73,6 @@ public final class ProblemDownstreamExceptionHandler
                     && (TYPE_BASE + errorName).equals(text(problem, "type"))
                     && isUuid(problem, "requestId")
                     && matchesCorrelation(problem, expectedCorrelationId)
-                    && isTimestamp(problem, "timestamp")
                     && isOptionalInstance(problem)
                     && isOptionalMessageKey(problem, definition.messageKey())
                     && isOptionalViolations(problem);
@@ -135,11 +132,6 @@ public final class ProblemDownstreamExceptionHandler
         String value = text(problem, field);
         UUID uuid = UUID.fromString(value);
         return uuid.toString().equalsIgnoreCase(value);
-    }
-
-    private static boolean isTimestamp(JsonNode problem, String field) {
-        Instant.parse(text(problem, field));
-        return true;
     }
 
     private static boolean isOptionalInstance(JsonNode problem) {

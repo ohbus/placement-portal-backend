@@ -14,5 +14,7 @@ placementportal:
     platform-access: ${PLATFORM_ACCESS_URL:http://localhost:8081}
   telemetry:
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  readiness:
+    dependencies-ready: true
   security:
     mfa-assurance-source: synthetic-test-only

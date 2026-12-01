@@ -19,8 +19,10 @@ dependencies {
     runtimeOnly(libs.micronaut.jdbc.hikari)
     runtimeOnly(libs.postgresql)
     runtimeOnly(libs.logback.classic)
+    compileOnly(libs.logback.classic)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.micronaut.test.junit5)
+    testCompileOnly(libs.logback.classic)
     testAnnotationProcessor(libs.micronaut.inject.java)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -291,7 +291,7 @@ class GatewayTrustBoundaryTest {
         RateLimitFilter filter = new RateLimitFilter(Clock.systemUTC());
         ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
 
-        for (String path : new String[]{"/api/v1/metrics", "/prometheus"}) {
+        for (String path : new String[]{"/api/v1/liveness", "/api/v1/readiness", "/api/v1/metrics", "/prometheus"}) {
             HttpRequest<?> request = HttpRequest.GET(path);
             for (int i = 0; i < 121; i++) {
                 assertEquals(200, first(filter.doFilter(request, chain)).getStatus().getCode());
