@@ -10,8 +10,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"${compose[@]}" --profile app --profile telemetry config >/dev/null
-"${compose[@]}" --profile app --profile telemetry build
+build_services="$("${compose[@]}" --profile app --profile telemetry config --format json |
+  python3 -c 'import json, sys; print("\n".join(name for name, service in json.load(sys.stdin)["services"].items() if "build" in service))')"
+# Serialize builds to avoid concurrent Gradle daemons exhausting Docker memory.
+while IFS= read -r service; do
+  "${compose[@]}" --profile app --profile telemetry build "$service"
+done <<<"$build_services"
 "${compose[@]}" --profile app --profile telemetry up -d
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" stack-health
 make -C "$repo_root" package-smoke

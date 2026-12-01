@@ -1,6 +1,6 @@
 micronaut:
   application: { name: platform-access-service }
-  server: { port: ${MICRONAUT_SERVER_PORT:8081} }
+  server: { port: "${MICRONAUT_SERVER_PORT:8081}" }
   security:
     enabled: true
     authentication: bearer

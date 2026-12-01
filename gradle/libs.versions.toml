@@ -12,8 +12,10 @@ testcontainers = "1.21.3"
 micronaut-data = "5.2.5"
 flyway = "12.11.0"
 logback = "1.5.18"
+snakeyaml = "2.4"
 
 [libraries]
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 micronaut-bom = { module = "io.micronaut.platform:micronaut-platform", version.ref = "micronaut-platform" }
 micrometer-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }

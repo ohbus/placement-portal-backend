@@ -1,6 +1,6 @@
 micronaut:
   application: { name: analytics-service }
-  server: { port: ${PORT:8089} }
+  server: { port: "${PORT:8089}" }
   security:
     enabled: true
     authentication: bearer

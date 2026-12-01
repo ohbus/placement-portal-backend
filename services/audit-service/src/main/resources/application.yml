@@ -1,6 +1,6 @@
 micronaut:
   application: { name: audit-service }
-  server: { port: ${PORT:8088} }
+  server: { port: "${PORT:8088}" }
   security:
     enabled: true
     authentication: bearer

@@ -1,6 +1,6 @@
 micronaut:
   application: { name: admissions-student-service }
-  server: { port: ${PORT:8082} }
+  server: { port: "${PORT:8082}" }
   security:
     enabled: true
 datasources:

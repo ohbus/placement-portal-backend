@@ -15,7 +15,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: gateway-service, PORT: 8080 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -44,7 +44,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: platform-access-service, PORT: 8081 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -94,7 +94,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: admissions-student-service, PORT: 8082 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -138,7 +138,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: academics-attendance-service, PORT: 8083 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -182,7 +182,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: finance-service, PORT: 8084 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -194,10 +194,15 @@ services:
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      MFA_ASSURANCE_SOURCE: synthetic-test-only
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
     depends_on:
       finance-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
     ports: ["8084:8084"]
     healthcheck:
       test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
@@ -226,7 +231,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: assessment-result-service, PORT: 8085 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -270,7 +275,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: communication-service, PORT: 8086 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -316,7 +321,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: document-service, PORT: 8087 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -327,7 +332,7 @@ services:
       DB_PASSWORD: ${DOCUMENT_RUNTIME_DB_PASSWORD:-example-only-change-me}
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      MINIO_ENDPOINT: http://minio:9000
+      DOCUMENT_STORAGE_ENDPOINT: http://minio:9000
       CLAMAV_HOST: clamav
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
     depends_on:
@@ -364,7 +369,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: audit-service, PORT: 8088 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -417,7 +422,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: analytics-service, PORT: 8089 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
@@ -429,10 +434,15 @@ services:
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      MFA_ASSURANCE_SOURCE: synthetic-test-only
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
     depends_on:
       analytics-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
     ports: ["8089:8089"]
     healthcheck:
       test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8089; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
@@ -461,7 +471,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args: { SERVICE: admin-service, PORT: 8090 }
     read_only: true
-    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:

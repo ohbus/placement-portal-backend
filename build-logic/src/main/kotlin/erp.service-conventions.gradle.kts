@@ -1,6 +1,7 @@
 import java.math.BigDecimal
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.testing.Test
@@ -206,6 +207,7 @@ fun configureCoverage(enforceGeneralThresholds: Boolean) {
 // Executable modules receive the blocking 95/90 bundle thresholds. Source-bearing
 // library modules still receive the 100% critical-branch rule below.
 plugins.withId("application") {
+    dependencies.add("runtimeOnly", extensions.getByType<VersionCatalogsExtension>().named("libs").findLibrary("snakeyaml").get())
     configureCoverage(enforceGeneralThresholds = true)
 }
 afterEvaluate {

@@ -1,6 +1,6 @@
 micronaut:
   application: { name: finance-service }
-  server: { port: ${PORT:8084} }
+  server: { port: "${PORT:8084}" }
   security:
     enabled: true
     authentication: bearer
