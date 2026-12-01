@@ -149,10 +149,7 @@ public final class ErrorCatalog {
                 INVALID_RELATIONSHIP, REASON_REQUIRED, DEPENDENCY_UNAVAILABLE, OUTBOX_PUBLISH_FAILED, EVENT_CORRUPT,
                 DUPLICATE_EVENT, RETRY_EXHAUSTED, DATABASE_UNAVAILABLE, RATE_LIMIT_EXCEEDED,
                 UNEXPECTED_INTERNAL_ERROR}) {
-            if (byName.put(definition.errorName(), definition) != null
-                    || byNumericCode.put(definition.numericCode(), definition) != null) {
-                throw new ExceptionInInitializerError("duplicate error catalog identity");
-            }
+            register(byName, byNumericCode, definition);
         }
         BY_NAME = Collections.unmodifiableMap(byName);
         BY_NUMERIC_CODE = Collections.unmodifiableMap(byNumericCode);
@@ -170,12 +167,30 @@ public final class ErrorCatalog {
     }
 
     public static boolean contains(ErrorDefinition definition) {
-        return definition != null && definition.equals(BY_NAME.get(definition.errorName()))
-                && definition.equals(BY_NUMERIC_CODE.get(definition.numericCode()));
+        if (definition == null) {
+            return false;
+        }
+        boolean nameMatches = definition.equals(BY_NAME.get(definition.errorName()));
+        boolean numericCodeMatches = definition.equals(BY_NUMERIC_CODE.get(definition.numericCode()));
+        return nameMatches & numericCodeMatches;
     }
 
     public static Collection<ErrorDefinition> all() {
         return BY_NAME.values();
+    }
+
+    static void register(
+            Map<String, ErrorDefinition> byName,
+            Map<Integer, ErrorDefinition> byNumericCode,
+            ErrorDefinition definition) {
+        if (byName.containsKey(definition.errorName())) {
+            throw new ExceptionInInitializerError("duplicate error catalog identity");
+        }
+        if (byNumericCode.containsKey(definition.numericCode())) {
+            throw new ExceptionInInitializerError("duplicate error catalog identity");
+        }
+        byName.put(definition.errorName(), definition);
+        byNumericCode.put(definition.numericCode(), definition);
     }
 
     private static ErrorDefinition define(
