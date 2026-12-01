@@ -1,0 +1,176 @@
+{
+  "fixture": "executable-operations-v1",
+  "synthetic": true,
+  "commands": {
+    "admissionCycle": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "name": "Synthetic 2027 Intake",
+      "opensAt": "2027-01-01T00:00:00Z",
+      "closesAt": "2027-03-31T23:59:59Z"
+    },
+    "application": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "cycleId": "00000000-0000-0000-0000-000000000112",
+      "programmeId": "00000000-0000-0000-0000-000000000113",
+      "applicantReference": "synthetic-subject-1"
+    },
+    "transition": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "action": "OFFER",
+      "reason": "Synthetic eligibility verified"
+    },
+    "enrolment": {
+      "applicationId": "00000000-0000-0000-0000-000000000111",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "operatingInstitutionId": "00000000-0000-0000-0000-000000000001",
+      "awardingInstitutionId": "00000000-0000-0000-0000-000000000001"
+    },
+    "privacyVerification": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "challengeId": "00000000-0000-0000-0000-000000000300"
+    },
+    "privacyAccess": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "type": "ACCESS",
+      "verificationId": "00000000-0000-0000-0000-000000000301"
+    },
+    "privacyPortability": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "type": "PORTABILITY",
+      "verificationId": "00000000-0000-0000-0000-000000000301"
+    },
+    "privacyRectification": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "type": "RECTIFICATION",
+      "verificationId": "00000000-0000-0000-0000-000000000301",
+      "requestedFields": ["preferred-display-label"]
+    },
+    "privacyRestriction": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "type": "RESTRICTION",
+      "verificationId": "00000000-0000-0000-0000-000000000301"
+    },
+    "privacyObjection": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "type": "OBJECTION",
+      "verificationId": "00000000-0000-0000-0000-000000000301"
+    },
+    "privacyErasure": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "type": "ERASURE",
+      "verificationId": "00000000-0000-0000-0000-000000000301"
+    },
+    "consentWithdrawal": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "consentId": "00000000-0000-0000-0000-000000000303",
+      "purpose": "optional-notices"
+    },
+    "privacyApproval": {
+      "institutionId": "00000000-0000-0000-0000-000000000001"
+    },
+    "privacyExport": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "format": "JSON"
+    },
+    "privacyPolicy": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "record": {
+        "policyId": "synthetic-admissions-policy-v1",
+        "purpose": "admissions",
+        "jurisdictions": ["IN_DPDP"],
+        "legalBases": ["requested-service"],
+        "noticeVersion": "v1",
+        "retentionClass": "admissions-active",
+        "consentRequired": false,
+        "active": true
+      }
+    },
+    "privacyDataInventory": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "service": "admissions-student-service",
+      "activities": ["applications"],
+      "dataCategories": ["identity-reference"],
+      "subjects": ["applicant"],
+      "policy": "admissions-processing-v1",
+      "rightsHooks": ["access", "rectification"]
+    },
+    "privacyConsentRecord": {
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "record": {
+        "eventId": "00000000-0000-0000-0000-000000000304",
+        "subjectRef": "synthetic-subject-1",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "purpose": "optional-notices",
+        "status": "WITHDRAWN",
+        "effectiveAt": "2027-01-04T00:00:00Z",
+        "privacy": {
+          "purpose": "optional-notices",
+          "jurisdiction": "IN_DPDP",
+          "legalBasis": "consent",
+          "noticeVersion": "v1",
+          "consentReference": "00000000-0000-0000-0000-000000000303",
+          "retentionClass": "communications-active",
+          "institutionId": "00000000-0000-0000-0000-000000000001",
+          "installationRegion": "IN",
+          "dataSubjectRef": "synthetic-subject-1"
+        }
+      }
+    },
+    "replay": {
+      "dlqRecordId": "00000000-0000-0000-0000-000000000201",
+      "scope": "INSTITUTION",
+      "institutionId": "00000000-0000-0000-0000-000000000001"
+    }
+  },
+  "responses": {
+    "application": {
+      "applicationId": "00000000-0000-0000-0000-000000000111",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "cycleId": "00000000-0000-0000-0000-000000000112",
+      "programmeId": "00000000-0000-0000-0000-000000000113",
+      "state": "SUBMITTED",
+      "createdAt": "2027-01-02T00:00:00Z",
+      "updatedAt": "2027-01-02T00:00:00Z"
+    },
+    "enrolment": {
+      "enrolmentId": "00000000-0000-0000-0000-000000000122",
+      "applicationId": "00000000-0000-0000-0000-000000000111",
+      "studentId": "00000000-0000-0000-0000-000000000121",
+      "linkageId": "00000000-0000-0000-0000-000000000123",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "operatingInstitutionId": "00000000-0000-0000-0000-000000000001",
+      "awardingInstitutionId": "00000000-0000-0000-0000-000000000001",
+      "status": "ENROLLED",
+      "enrolledAt": "2027-01-03T00:00:00Z"
+    },
+    "privacyRequest": {
+      "requestId": "00000000-0000-0000-0000-000000000302",
+      "idempotencyKey": "synthetic-privacy-key",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "subjectRef": "synthetic-subject-1",
+      "type": "ACCESS",
+      "verification": "SUBJECT_VERIFIED",
+      "status": "PENDING_APPROVAL",
+      "createdAt": "2027-01-04T00:00:00Z"
+    },
+    "privacyVerification": {
+      "verificationId": "00000000-0000-0000-0000-000000000301",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "status": "VERIFIED",
+      "expiresAt": "2027-01-04T01:00:00Z"
+    },
+    "replay": {
+      "commandId": "00000000-0000-0000-0000-000000000202",
+      "status": "ACCEPTED",
+      "correlationId": "00000000-0000-0000-0000-000000000203"
+    }
+  },
+  "expected": {
+    "admissionsExecutable": true,
+    "privacyExecutable": true,
+    "replayExecutable": true,
+    "institutionScoped": true,
+    "idempotencyRequired": true,
+    "auditRequired": true
+  }
+}

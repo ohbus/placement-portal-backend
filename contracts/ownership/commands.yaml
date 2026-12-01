@@ -24,16 +24,39 @@ commands:
     owner: admissions-student-service
     path: /api/v1/applications
     method: POST
-    status: FUTURE
-    contractOnly: true
-    notes: No executable controller exists in the current platform slice.
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    audit: required
+    providerSuperAdminAccessReason: required
+    providerSuperAdminMfa: token-provenance-required
+    subjectAuthority: verified-self-service
+  - id: admissions.create-cycle
+    owner: admissions-student-service
+    path: /api/v1/admissions/cycles
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    audit: required
+    providerSuperAdminAccessReason: required
+    providerSuperAdminMfa: token-provenance-required
+  - id: admissions.transition-application
+    owner: admissions-student-service
+    path: /api/v1/applications/{applicationId}/transitions
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    audit: required
+    providerSuperAdminAccessReason: required
+    providerSuperAdminMfa: token-provenance-required
   - id: admissions.enrol
     owner: admissions-student-service
     path: /api/v1/enrolments
     method: POST
-    status: FUTURE
-    contractOnly: true
-    notes: No executable controller exists in the current platform slice.
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    audit: required
+    providerSuperAdminAccessReason: required
+    providerSuperAdminMfa: token-provenance-required
   - id: academics.register-course
     owner: academics-attendance-service
     path: /api/v1/registrations
@@ -90,17 +113,209 @@ commands:
     status: FUTURE
     contractOnly: true
     notes: No executable controller exists in the current platform slice.
-  - id: privacy.submit-request
+  - id: privacy.get-request-status
     owner: audit-service
-    path: /api/v1/privacy/requests
+    path: /api/v1/privacy/requests/{requestId}
+    method: GET
+    institutionScope: required
+    idempotency: not-applicable-read
+    subjectVerification: required
+    audit: required
+  - id: privacy.download-artifact
+    owner: audit-service
+    path: /api/v1/privacy/requests/{requestId}/artifacts/{artifactId}
+    method: GET
+    institutionScope: required
+    idempotency: not-applicable-read
+    subjectVerification: required
+    audit: required
+  - id: privacy.verify-subject
+    owner: audit-service
+    path: /api/v1/privacy/verifications
     method: POST
-    status: FUTURE
-    contractOnly: true
-    notes: No executable controller exists in the current platform slice; retain this path only as a future ownership declaration.
-  - id: privacy.replay-dlq
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    principalIdentity: issuer-subject
+    audit: required
+  - id: privacy.request-access
     owner: audit-service
+    path: /api/v1/privacy/requests/access
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.request-portability
+    owner: audit-service
+    path: /api/v1/privacy/requests/portability
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.request-rectification
+    owner: audit-service
+    path: /api/v1/privacy/requests/rectification
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.request-restriction
+    owner: audit-service
+    path: /api/v1/privacy/requests/restriction
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.request-objection
+    owner: audit-service
+    path: /api/v1/privacy/requests/objection
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.request-erasure
+    owner: audit-service
+    path: /api/v1/privacy/requests/erasure-anonymization
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.withdraw-consent
+    owner: audit-service
+    path: /api/v1/privacy/consents/withdraw
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    subjectVerification: required
+    audit: required
+  - id: privacy.approve-request
+    owner: audit-service
+    path: /api/v1/admin/privacy/requests/{requestId}/approve
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.reject-request
+    owner: audit-service
+    path: /api/v1/admin/privacy/requests/{requestId}/reject
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.create-export
+    owner: audit-service
+    path: /api/v1/admin/privacy/requests/{requestId}/export
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-notice
+    owner: audit-service
+    path: /api/v1/admin/privacy/notices
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-policy
+    owner: audit-service
+    path: /api/v1/admin/privacy/policies
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-retention-policy
+    owner: audit-service
+    path: /api/v1/admin/privacy/retention-policies
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-hold
+    owner: audit-service
+    path: /api/v1/admin/privacy/holds
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-transfer
+    owner: audit-service
+    path: /api/v1/admin/privacy/transfers
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-processing-activity
+    owner: audit-service
+    path: /api/v1/admin/privacy/processing-activities
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-dpia
+    owner: audit-service
+    path: /api/v1/admin/privacy/dpias
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-breach
+    owner: audit-service
+    path: /api/v1/admin/privacy/breaches
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-data-inventory
+    owner: audit-service
+    path: /api/v1/admin/privacy/data-inventory
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: privacy.record-consent
+    owner: audit-service
+    path: /api/v1/admin/privacy/consent-records
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required
+  - id: reliability.replay-dlq
+    owner: platform-access-service
     path: /api/v1/admin/reliability/replay
     method: POST
-    status: FUTURE
-    contractOnly: true
-    notes: No executable controller exists in the current platform slice.
+    institutionScope: institution-or-provider-global
+    idempotencyNamespace: [operation, scope, institutionIdOrGlobal, key]
+    mfa: token-provenance-required
+    accessReasonHeader: required
+    audit: required

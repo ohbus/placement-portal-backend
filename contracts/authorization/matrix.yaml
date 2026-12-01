@@ -12,6 +12,21 @@ roles:
   student:
     mfa: optional
     scope: self
+  applicant:
+    mfa: optional
+    scope: self
+  staff:
+    mfa: configured-by-provider
+    scope: self
+  payer:
+    mfa: optional
+    scope: self
+  user:
+    mfa: configured-by-provider
+    scope: self
+  administrator:
+    mfa: configured-by-provider
+    scope: self
 rules:
   institutionScope:
     tenantOwnedOperation: required
@@ -32,5 +47,42 @@ rules:
     institution-operator: authorized-with-reason
     faculty: denied
     student: denied
+  admissionsLifecycle:
+    platform-super-admin: institution-scope-token-mfa-and-access-reason-required
+    institution-operator: institution-scope-required
+    faculty: denied
+    student: self-service-submit-and-read-only
+    applicant: self-service-submit-and-read-only
+  enrolment:
+    platform-super-admin: institution-scope-token-mfa-and-access-reason-required
+    institution-operator: authorized-with-institution-scope
+    faculty: denied
+    student: denied
+  privacySelfService:
+    platform-super-admin: verified-subject-and-institution-scope-required
+    institution-operator: verified-subject-and-institution-scope-required
+    faculty: verified-subject-and-institution-scope-required
+    student: verified-subject-and-institution-scope-required
+    applicant: verified-subject-and-institution-scope-required
+    staff: verified-subject-and-institution-scope-required
+    payer: verified-subject-and-institution-scope-required
+    user: verified-subject-and-institution-scope-required
+    administrator: verified-subject-and-institution-scope-required
+  privacyAdministration:
+    platform-super-admin: institution-scope-token-mfa-and-access-reason-required
+    institution-operator: denied
+    faculty: denied
+    student: denied
+  dlqReplay:
+    platform-super-admin: conditional-scope-token-mfa-access-reason-idempotency-and-audit-required
+    institution-operator: denied
+    faculty: denied
+    student: denied
+  verifiedSelfServiceSubject:
+    issuerSubjectRequired: true
+    institutionScopeRequired: true
+    businessRoleNotRequired: true
+    allowedSubjectTypes: [applicant, faculty, staff, user, payer, administrator, student]
+    payloadSubjectMustMatchToken: true
 audit:
-  requiredFor: [crossTenantRead, crossTenantMutation, publishedResultCorrection, dlqReplay, export]
+  requiredFor: [crossTenantRead, crossTenantMutation, admissionsLifecycle, enrolment, privacySelfService, privacyAdministration, publishedResultCorrection, dlqReplay, export]

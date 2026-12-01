@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/application-submitted.schema.json",
+  "title": "Application submitted event data",
+  "type": "object",
+  "required": ["applicationId", "institutionId", "cycleId", "programmeId"],
+  "properties": {
+    "applicationId": { "type": "string", "format": "uuid" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "cycleId": { "type": "string", "format": "uuid" },
+    "programmeId": { "type": "string", "format": "uuid" }
+  },
+  "additionalProperties": false
+}

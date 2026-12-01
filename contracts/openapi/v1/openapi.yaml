@@ -3,9 +3,8 @@ info:
   title: Placement Portal API
   version: 1.0.0
   description: >-
-    Versioned executable API boundary for routes backed by the current runtime.
-    Privacy request and governance schemas remain in versioned privacy contracts;
-    their HTTP operations are future-facing and are not advertised here.
+    Versioned executable API boundary for the local ERP runtime, including
+    admissions, privacy rights and governance, and authorized DLQ replay.
 servers:
   - url: /api/v1
 paths:
@@ -87,7 +86,7 @@ paths:
     post:
       operationId: createCampus
       security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ConditionalAccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampusCommand' } } } }
       responses:
         '201': { description: Campus created, content: { application/json: { schema: { $ref: '#/components/schemas/Campus' } } } }
@@ -139,6 +138,280 @@ paths:
         '201': { description: Relationship created, content: { application/json: { schema: { $ref: '#/components/schemas/Relationship' } } } }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /admissions/cycles:
+    post:
+      operationId: createAdmissionCycle
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ConditionalAccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AdmissionCycleCommand' } } } }
+      responses:
+        '201': { description: Admission cycle created, content: { application/json: { schema: { $ref: '#/components/schemas/AdmissionCycle' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+        '500': { $ref: '#/components/responses/UnexpectedFailure' }
+  /applications:
+    post:
+      operationId: submitApplication
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ConditionalAccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationCommand' } } } }
+      responses:
+        '201': { description: Application submitted, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+        '500': { $ref: '#/components/responses/UnexpectedFailure' }
+  /applications/{applicationId}:
+    get:
+      operationId: getApplication
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }, { $ref: '#/components/parameters/ConditionalAccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: Institution-scoped application, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+        '500': { $ref: '#/components/responses/UnexpectedFailure' }
+  /applications/{applicationId}/transitions:
+    post:
+      operationId: transitionApplication
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ConditionalAccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationTransitionCommand' } } } }
+      responses:
+        '200': { description: Application transitioned, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+        '500': { $ref: '#/components/responses/UnexpectedFailure' }
+  /enrolments:
+    post:
+      operationId: enrolAcceptedApplication
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ConditionalAccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EnrolmentCommand' } } } }
+      responses:
+        '201': { description: Student enrolled exactly once, content: { application/json: { schema: { $ref: '#/components/schemas/Enrolment' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+        '500': { $ref: '#/components/responses/UnexpectedFailure' }
+  /privacy/verifications:
+    post:
+      operationId: verifyPrivacySubject
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyVerificationCommand' } } } }
+      responses:
+        '201': { description: Subject verification recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyVerification' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /privacy/requests/access:
+    post:
+      operationId: requestPrivacyAccess
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyAccessCommand' } } } }
+      responses: { '201': { description: Access request recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /privacy/requests/portability:
+    post:
+      operationId: requestPrivacyPortability
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyPortabilityCommand' } } } }
+      responses: { '201': { description: Portability request recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /privacy/requests/rectification:
+    post:
+      operationId: requestPrivacyRectification
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRectificationCommand' } } } }
+      responses: { '201': { description: Rectification request recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /privacy/requests/restriction:
+    post:
+      operationId: requestPrivacyRestriction
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRestrictionCommand' } } } }
+      responses: { '201': { description: Restriction request recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /privacy/requests/objection:
+    post:
+      operationId: requestPrivacyObjection
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyObjectionCommand' } } } }
+      responses: { '201': { description: Objection request recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /privacy/requests/erasure-anonymization:
+    post:
+      operationId: requestPrivacyErasure
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyErasureCommand' } } } }
+      responses: { '201': { description: Erasure or anonymization request recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /privacy/requests/{requestId}:
+    get:
+      operationId: getPrivacyRequestStatus
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/PrivacyRequestId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: Durable privacy request status, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /privacy/requests/{requestId}/artifacts/{artifactId}:
+    get:
+      operationId: downloadPrivacyArtifact
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/PrivacyRequestId' }, { $ref: '#/components/parameters/ArtifactId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: Authorized unexpired private artifact, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Expired' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /privacy/consents/withdraw:
+    post:
+      operationId: withdrawPrivacyConsent
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConsentWithdrawalCommand' } } } }
+      responses:
+        '200': { description: Consent withdrawal recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /admin/privacy/requests/{requestId}/approve:
+    post:
+      operationId: approvePrivacyRequest
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/PrivacyRequestId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyAdminRequestCommand' } } } }
+      responses:
+        '200': { description: Privacy request approval recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /admin/privacy/requests/{requestId}/reject:
+    post:
+      operationId: rejectPrivacyRequest
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/PrivacyRequestId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyAdminRequestCommand' } } } }
+      responses:
+        '200': { description: Privacy request rejection recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /admin/privacy/requests/{requestId}/export:
+    post:
+      operationId: createPrivacyExport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/PrivacyRequestId' }, { $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyExportCommand' } } } }
+      responses:
+        '201': { description: Expiry-bound private export created, content: { application/json: { schema: { $ref: '../../privacy/v1/export-artifact.schema.json' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /admin/privacy/notices:
+    post:
+      operationId: recordPrivacyNotice
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyNoticeCommand' } } } }
+      responses: { '201': { description: Notice recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/policies:
+    post:
+      operationId: recordPrivacyPolicy
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyPolicyCommand' } } } }
+      responses: { '201': { description: Policy recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/retention-policies:
+    post:
+      operationId: recordRetentionPolicy
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RetentionPolicyCommand' } } } }
+      responses: { '201': { description: Retention policy recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/holds:
+    post:
+      operationId: recordPrivacyHold
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyHoldCommand' } } } }
+      responses: { '201': { description: Hold recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/transfers:
+    post:
+      operationId: recordPrivacyTransfer
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyTransferCommand' } } } }
+      responses: { '201': { description: Transfer recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/processing-activities:
+    post:
+      operationId: recordProcessingActivity
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProcessingActivityCommand' } } } }
+      responses: { '201': { description: Processing activity recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/dpias:
+    post:
+      operationId: recordPrivacyDpia
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyDpiaCommand' } } } }
+      responses: { '201': { description: DPIA recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/breaches:
+    post:
+      operationId: recordPrivacyBreach
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyBreachCommand' } } } }
+      responses: { '201': { description: Breach evidence recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/data-inventory:
+    post:
+      operationId: recordPrivacyDataInventory
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyDataInventoryCommand' } } } }
+      responses: { '201': { description: Data inventory record recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/privacy/consent-records:
+    post:
+      operationId: recordPrivacyConsent
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyConsentRecordCommand' } } } }
+      responses: { '201': { description: Consent record recorded, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyCommandOutcome' } } } }, '403': { $ref: '#/components/responses/Forbidden' }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/UnprocessableEntity' }, '503': { $ref: '#/components/responses/DependencyUnavailable' } }
+  /admin/reliability/replay:
+    post:
+      operationId: replayDeadLetter
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }, { $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReplayCommand' } } } }
+      responses:
+        '202': { description: Authorized replay accepted, content: { application/json: { schema: { $ref: '#/components/schemas/CommandAccepted' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
 components:
   securitySchemes:
     bearerAuth:
@@ -175,6 +448,12 @@ components:
       name: X-Access-Reason
       in: header
       required: true
+      schema: { type: string, minLength: 1, maxLength: 500 }
+    ConditionalAccessReason:
+      name: X-Access-Reason
+      in: header
+      required: false
+      description: Required for provider-super-admin or cross-tenant access; ignored as authorization evidence for ordinary institution-scoped callers.
       schema: { type: string, minLength: 1, maxLength: 500 }
     AuditFrom:
       name: from
@@ -236,6 +515,21 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PrivacyRequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ArtifactId:
+      name: artifactId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
   responses:
     BadRequest:
       description: Invalid request
@@ -259,6 +553,21 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     NotFound:
       description: Resource not found or not visible in the caller scope
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Expired:
+      description: Artifact access has expired
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    DependencyUnavailable:
+      description: A required dependency is unavailable; the operation fails closed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnexpectedFailure:
+      description: Unexpected failure translated to a governed RFC 9457 problem
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -452,8 +761,262 @@ components:
             mfaAssurance: { type: string, enum: [MFA_RECENT] }
     ReplayCommand:
       type: object
-      required: [dlqRecordId, reason, mfaAssurance]
+      additionalProperties: false
+      required: [dlqRecordId, scope]
       properties:
         dlqRecordId: { type: string, format: uuid }
+        scope: { type: string, enum: [GLOBAL_PROVIDER, INSTITUTION] }
+        institutionId: { type: string, format: uuid }
+      allOf:
+        - if: { properties: { scope: { const: INSTITUTION } } }
+          then: { required: [institutionId] }
+        - if: { properties: { scope: { const: GLOBAL_PROVIDER } } }
+          then: { not: { required: [institutionId] } }
+    AdmissionCycleCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, name, opensAt, closesAt]
+      properties:
+        institutionId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        opensAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+    AdmissionCycle:
+      type: object
+      additionalProperties: false
+      required: [cycleId, institutionId, name, opensAt, closesAt, status]
+      properties:
+        cycleId: { type: string, format: uuid }
+        institutionId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        opensAt: { type: string, format: date-time }
+        closesAt: { type: string, format: date-time }
+        status: { type: string, enum: [DRAFT, OPEN, CLOSED] }
+    ApplicationCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, cycleId, programmeId, applicantReference]
+      properties:
+        institutionId: { type: string, format: uuid }
+        cycleId: { type: string, format: uuid }
+        programmeId: { type: string, format: uuid }
+        applicantReference: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+        documentIds:
+          type: array
+          uniqueItems: true
+          maxItems: 50
+          items: { type: string, format: uuid }
+    ApplicationTransitionCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, action]
+      properties:
+        institutionId: { type: string, format: uuid }
+        action: { type: string, enum: [START_REVIEW, REQUEST_INFORMATION, RESUBMIT, WAITLIST, OFFER, REJECT, ACCEPT, WITHDRAW] }
+        requestedItems:
+          type: array
+          uniqueItems: true
+          maxItems: 50
+          items: { type: string, minLength: 1, maxLength: 100 }
         reason: { type: string, minLength: 1, maxLength: 500 }
-        mfaAssurance: { type: string, enum: [MFA_RECENT] }
+    Application:
+      type: object
+      additionalProperties: false
+      required: [applicationId, institutionId, cycleId, programmeId, state, createdAt, updatedAt]
+      properties:
+        applicationId: { type: string, format: uuid }
+        institutionId: { type: string, format: uuid }
+        cycleId: { type: string, format: uuid }
+        programmeId: { type: string, format: uuid }
+        state: { type: string, enum: [DRAFT, SUBMITTED, UNDER_REVIEW, NEEDS_INFORMATION, WAITLISTED, OFFERED, REJECTED, ACCEPTED, WITHDRAWN] }
+        requestedItems:
+          type: array
+          uniqueItems: true
+          maxItems: 50
+          items: { type: string, minLength: 1, maxLength: 100 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    EnrolmentCommand:
+      type: object
+      additionalProperties: false
+      required: [applicationId, institutionId, operatingInstitutionId, awardingInstitutionId]
+      properties:
+        applicationId: { type: string, format: uuid }
+        institutionId: { type: string, format: uuid }
+        operatingInstitutionId: { type: string, format: uuid }
+        awardingInstitutionId: { type: string, format: uuid }
+    Enrolment:
+      type: object
+      additionalProperties: false
+      required: [enrolmentId, applicationId, studentId, linkageId, institutionId, operatingInstitutionId, awardingInstitutionId, status, enrolledAt]
+      properties:
+        enrolmentId: { type: string, format: uuid }
+        applicationId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        linkageId: { type: string, format: uuid }
+        institutionId: { type: string, format: uuid }
+        operatingInstitutionId: { type: string, format: uuid }
+        awardingInstitutionId: { type: string, format: uuid }
+        status: { type: string, enum: [ENROLLED] }
+        enrolledAt: { type: string, format: date-time }
+    PrivacyRequestCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, type, verificationId]
+      properties:
+        institutionId: { type: string, format: uuid }
+        type: { type: string, enum: [ACCESS, RECTIFICATION, ERASURE, RESTRICTION, PORTABILITY, OBJECTION, CONSENT_WITHDRAWAL] }
+        verificationId: { type: string, format: uuid }
+        requestedFields:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 100 }
+    PrivacyVerificationCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, challengeId]
+      properties:
+        institutionId: { type: string, format: uuid }
+        challengeId: { type: string, format: uuid }
+    PrivacyVerification:
+      type: object
+      additionalProperties: false
+      required: [verificationId, institutionId, status, expiresAt]
+      properties:
+        verificationId: { type: string, format: uuid }
+        institutionId: { type: string, format: uuid }
+        status: { type: string, enum: [VERIFIED] }
+        expiresAt: { type: string, format: date-time }
+    PrivacyAccessCommand:
+      allOf:
+        - $ref: '#/components/schemas/PrivacyRequestCommand'
+        - properties: { type: { const: ACCESS } }
+    PrivacyPortabilityCommand:
+      allOf:
+        - $ref: '#/components/schemas/PrivacyRequestCommand'
+        - properties: { type: { const: PORTABILITY } }
+    PrivacyRectificationCommand:
+      allOf:
+        - $ref: '#/components/schemas/PrivacyRequestCommand'
+        - properties: { type: { const: RECTIFICATION } }
+    PrivacyRestrictionCommand:
+      allOf:
+        - $ref: '#/components/schemas/PrivacyRequestCommand'
+        - properties: { type: { const: RESTRICTION } }
+    PrivacyObjectionCommand:
+      allOf:
+        - $ref: '#/components/schemas/PrivacyRequestCommand'
+        - properties: { type: { const: OBJECTION } }
+    PrivacyErasureCommand:
+      allOf:
+        - $ref: '#/components/schemas/PrivacyRequestCommand'
+        - properties: { type: { const: ERASURE } }
+    PrivacyRequest:
+      $ref: '../../privacy/v1/privacy-request.schema.json'
+    PrivacyDataInventoryCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, service, activities, dataCategories, subjects, policy, rightsHooks]
+      properties:
+        institutionId: { type: string, format: uuid }
+        service: { type: string, minLength: 1, maxLength: 120 }
+        activities: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 120 } }
+        dataCategories: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 120 } }
+        subjects: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 80 } }
+        policy: { type: string, minLength: 1, maxLength: 120 }
+        rightsHooks: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 80 } }
+    PrivacyConsentRecordCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/consent-change.schema.json' }
+    ConsentWithdrawalCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, consentId, purpose]
+      properties:
+        institutionId: { type: string, format: uuid }
+        consentId: { type: string, format: uuid }
+        purpose: { type: string, minLength: 1, maxLength: 100 }
+    PrivacyAdminRequestCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId]
+      properties:
+        institutionId: { type: string, format: uuid }
+    PrivacyExportCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, format]
+      properties:
+        institutionId: { type: string, format: uuid }
+        format: { type: string, enum: [JSON, CSV] }
+    PrivacyNoticeCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/privacy-notice.schema.json' }
+    PrivacyPolicyCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/privacy-policy.schema.json' }
+    RetentionPolicyCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/retention-policy.schema.json' }
+    PrivacyHoldCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/legal-hold.schema.json' }
+    PrivacyTransferCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/transfer-record.schema.json' }
+    ProcessingActivityCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/processing-activity.schema.json' }
+    PrivacyDpiaCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/dpia.schema.json' }
+    PrivacyBreachCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, record]
+      properties:
+        institutionId: { type: string, format: uuid }
+        record: { $ref: '../../privacy/v1/breach.schema.json' }
+    PrivacyCommandOutcome:
+      type: object
+      additionalProperties: false
+      required: [operationId, institutionId, status, correlationId, recordedAt]
+      properties:
+        operationId: { type: string, format: uuid }
+        institutionId: { type: string, format: uuid }
+        status: { type: string, enum: [COMPLETED, DUPLICATE] }
+        correlationId: { type: string, format: uuid }
+        recordedAt: { type: string, format: date-time }

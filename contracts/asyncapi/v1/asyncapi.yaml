@@ -107,8 +107,8 @@ components:
     MembershipChanged: { payload: { $ref: '../../json-schema/v1/membership-changed.schema.json' } }
     RoleChanged: { payload: { $ref: '../../json-schema/v1/role-changed.schema.json' } }
     PermissionChanged: { payload: { $ref: '../../json-schema/v1/permission-changed.schema.json' } }
-    ApplicationSubmitted: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
-    StudentEnrolled: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    ApplicationSubmitted: { payload: { $ref: '../../json-schema/v1/application-submitted-event.schema.json' } }
+    StudentEnrolled: { payload: { $ref: '../../json-schema/v1/student-enrolled-event.schema.json' } }
     RegistrationCompleted: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     AttendanceMarked: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     PaymentUpdated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json",
+  "title": "Student enrolled CloudEvent",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "subject", "schemaVersion", "aggregateId", "institutionId", "actorId", "correlationId", "causationId", "datacontenttype", "dataschema", "privacy", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "type": { "const": "student.enrolled" },
+    "source": { "const": "admissions-student-service" },
+    "time": { "type": "string", "format": "date-time" },
+    "subject": { "type": "string", "pattern": "^student/[0-9a-f-]{36}$" },
+    "schemaVersion": { "const": "v1" },
+    "aggregateId": { "type": "string", "format": "uuid" },
+    "institutionId": { "type": "string", "format": "uuid" },
+    "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "causationId": { "type": "string", "format": "uuid" },
+    "datacontenttype": { "const": "application/json" },
+    "traceparent": { "type": "string", "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" },
+    "dataschema": { "const": "https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json" },
+    "privacy": { "$ref": "../../privacy/v1/privacy-envelope.schema.json" },
+    "data": { "$ref": "student-enrolled.schema.json" }
+  },
+  "additionalProperties": false
+}

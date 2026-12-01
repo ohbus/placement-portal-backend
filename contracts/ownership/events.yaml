@@ -24,9 +24,13 @@ events:
   - type: student.application.submitted
     owner: admissions-student-service
     topic: student.application.v1
+    schema: json-schema/v1/application-submitted-event.schema.json
+    pii: prohibited
   - type: student.enrolled
     owner: admissions-student-service
     topic: student.enrolled.v1
+    schema: json-schema/v1/student-enrolled-event.schema.json
+    pii: prohibited
   - type: academics.registration.completed
     owner: academics-attendance-service
     topic: academics.registration.v1

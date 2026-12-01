@@ -1,0 +1,80 @@
+{
+  "fixture": "admissions-events-v1",
+  "synthetic": true,
+  "events": [
+    {
+      "specversion": "1.0",
+      "id": "00000000-0000-0000-0000-000000000101",
+      "type": "student.application.submitted",
+      "source": "admissions-student-service",
+      "time": "2026-01-01T00:00:00Z",
+      "subject": "application/00000000-0000-0000-0000-000000000111",
+      "schemaVersion": "v1",
+      "aggregateId": "00000000-0000-0000-0000-000000000111",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "actorId": "synthetic-applicant",
+      "correlationId": "00000000-0000-0000-0000-000000000100",
+      "causationId": "00000000-0000-0000-0000-000000000100",
+      "datacontenttype": "application/json",
+      "dataschema": "https://contracts.placementportal.local/json-schema/v1/application-submitted-event.schema.json",
+      "privacy": {
+        "purpose": "admissions",
+        "jurisdiction": "IN_DPDP",
+        "legalBasis": "requested-service",
+        "noticeVersion": "v1",
+        "retentionClass": "admissions-active",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "installationRegion": "IN",
+        "dataSubjectRef": "synthetic-subject-1",
+        "processingRestriction": "NONE"
+      },
+      "data": {
+        "applicationId": "00000000-0000-0000-0000-000000000111",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "cycleId": "00000000-0000-0000-0000-000000000112",
+        "programmeId": "00000000-0000-0000-0000-000000000113"
+      }
+    },
+    {
+      "specversion": "1.0",
+      "id": "00000000-0000-0000-0000-000000000102",
+      "type": "student.enrolled",
+      "source": "admissions-student-service",
+      "time": "2026-01-02T00:00:00Z",
+      "subject": "student/00000000-0000-0000-0000-000000000121",
+      "schemaVersion": "v1",
+      "aggregateId": "00000000-0000-0000-0000-000000000121",
+      "institutionId": "00000000-0000-0000-0000-000000000001",
+      "actorId": "synthetic-operator",
+      "correlationId": "00000000-0000-0000-0000-000000000100",
+      "causationId": "00000000-0000-0000-0000-000000000101",
+      "datacontenttype": "application/json",
+      "dataschema": "https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json",
+      "privacy": {
+        "purpose": "academic-administration",
+        "jurisdiction": "IN_DPDP",
+        "legalBasis": "requested-service",
+        "noticeVersion": "v1",
+        "retentionClass": "academic-statutory",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "installationRegion": "IN",
+        "dataSubjectRef": "synthetic-subject-1",
+        "processingRestriction": "NONE"
+      },
+      "data": {
+        "studentId": "00000000-0000-0000-0000-000000000121",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "applicationId": "00000000-0000-0000-0000-000000000111",
+        "enrolmentId": "00000000-0000-0000-0000-000000000122",
+        "linkageId": "00000000-0000-0000-0000-000000000123",
+        "operatingInstitutionId": "00000000-0000-0000-0000-000000000001",
+        "awardingInstitutionId": "00000000-0000-0000-0000-000000000001"
+      }
+    }
+  ],
+  "expected": {
+    "typedEvents": 2,
+    "directPersonalDataFields": 0,
+    "oneStudentBusinessEffect": true
+  }
+}
