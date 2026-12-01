@@ -159,24 +159,23 @@ public class AuthorizationProjectionListener {
         try {
             try (Connection connection = dataSource.getConnection()) {
                 connection.setAutoCommit(false);
-                if (!claim(connection, event.eventId(), topic, payload,
+                if (claim(connection, event.eventId(), topic, payload,
                         event.correlationId(), event.traceparent())) {
-                    connection.commit();
-                    return;
+                    if ("membership".equals(kind)) {
+                        applyMembership(connection, event.data());
+                    } else if ("role".equals(kind)) {
+                        applyRole(connection, event.data());
+                    } else {
+                        applyPermission(connection, event.data());
+                    }
+                    try (PreparedStatement statement = connection.prepareStatement(
+                            "update inbox_events set retry_status='PROCESSED', processed_at=now(), processing_started_at=null, next_retry_at=null where event_id=? and consumer=?")) {
+                        statement.setObject(1, event.eventId());
+                        statement.setString(2, CONSUMER);
+                        statement.executeUpdate();
+                    }
+                    updateWatermark(connection, event.eventId(), kind);
                 }
-                switch (kind) {
-                    case "membership" -> applyMembership(connection, event.data());
-                    case "role" -> applyRole(connection, event.data());
-                    case "permission" -> applyPermission(connection, event.data());
-                    default -> throw new GovernedException(ErrorCatalog.EVENT_CORRUPT);
-                }
-                try (PreparedStatement statement = connection.prepareStatement(
-                        "update inbox_events set retry_status='PROCESSED', processed_at=now(), processing_started_at=null, next_retry_at=null where event_id=? and consumer=?")) {
-                    statement.setObject(1, event.eventId());
-                    statement.setString(2, CONSUMER);
-                    statement.executeUpdate();
-                }
-                updateWatermark(connection, event.eventId(), kind);
                 connection.commit();
             }
         } catch (SQLException e) {
@@ -271,13 +270,10 @@ public class AuthorizationProjectionListener {
         requiredText(envelope, "source");
         requiredDateTime(envelope, "time");
         requiredText(envelope, "actorId");
-        UUID aggregateId = requiredUuid(envelope, "aggregateId");
+        requiredUuid(envelope, "aggregateId");
         UUID institutionId = requiredUuid(envelope, "institutionId");
         UUID correlationId = requiredUuid(envelope, "correlationId");
-        UUID causationId = requiredUuid(envelope, "causationId");
-        if (aggregateId == null || causationId == null) {
-            throw new IllegalArgumentException("required UUID missing");
-        }
+        requiredUuid(envelope, "causationId");
         String traceparent = optionalTraceparent(envelope);
         String expectedType = "identity." + kind + ".changed";
         requireConst(envelope, "type", expectedType);
@@ -292,30 +288,25 @@ public class AuthorizationProjectionListener {
     }
 
     private static void validateProjectionData(JsonNode data, String kind, UUID envelopeInstitutionId) {
-        switch (kind) {
-            case "membership" -> {
-                rejectUnknownFields(data, Set.of("principalId", "institutionId", "roleId", "active"));
-                requiredUuid(data, "principalId");
-                UUID dataInstitutionId = requiredUuid(data, "institutionId");
-                if (!envelopeInstitutionId.equals(dataInstitutionId)) {
-                    throw new IllegalArgumentException("event institution scope mismatch");
-                }
-                requiredUuid(data, "roleId");
-                requiredBoolean(data, "active");
+        if ("membership".equals(kind)) {
+            rejectUnknownFields(data, Set.of("principalId", "institutionId", "roleId", "active"));
+            requiredUuid(data, "principalId");
+            UUID dataInstitutionId = requiredUuid(data, "institutionId");
+            if (!envelopeInstitutionId.equals(dataInstitutionId)) {
+                throw new IllegalArgumentException("event institution scope mismatch");
             }
-            case "role" -> {
-                rejectUnknownFields(data, Set.of("roleId", "name", "active"));
-                requiredUuid(data, "roleId");
-                requiredText(data, "name");
-                requiredBoolean(data, "active");
-            }
-            case "permission" -> {
-                rejectUnknownFields(data, Set.of("permissionId", "capability", "active"));
-                requiredUuid(data, "permissionId");
-                requiredText(data, "capability");
-                requiredBoolean(data, "active");
-            }
-            default -> throw new IllegalArgumentException("unsupported projection kind");
+            requiredUuid(data, "roleId");
+            requiredBoolean(data, "active");
+        } else if ("role".equals(kind)) {
+            rejectUnknownFields(data, Set.of("roleId", "name", "active"));
+            requiredUuid(data, "roleId");
+            requiredText(data, "name");
+            requiredBoolean(data, "active");
+        } else {
+            rejectUnknownFields(data, Set.of("permissionId", "capability", "active"));
+            requiredUuid(data, "permissionId");
+            requiredText(data, "capability");
+            requiredBoolean(data, "active");
         }
     }
 
@@ -364,7 +355,7 @@ public class AuthorizationProjectionListener {
         }
         try {
             JsonNode envelope = objectMapper.readTree(payload);
-            if (envelope == null || !envelope.isObject()) {
+            if (!envelope.isObject()) {
                 return new ParsedContext(null, null, null);
             }
             return new ParsedContext(optionalUuid(envelope, "id"), optionalUuid(envelope, "correlationId"),
@@ -423,9 +414,6 @@ public class AuthorizationProjectionListener {
 
     private void recordFailure(ValidatedEvent event, String topic, String payload, ErrorDefinition definition)
             throws SQLException {
-        if (event == null || payload == null || definition == null) {
-            return;
-        }
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             String retryStatus;
@@ -539,6 +527,7 @@ public class AuthorizationProjectionListener {
     private boolean claim(Connection connection, UUID eventId, String topic, String payload,
                           UUID correlationId, String traceparent) throws Exception {
         boolean staleProcessing = false;
+        boolean claimed;
         try (PreparedStatement statement = connection.prepareStatement(
                 "insert into inbox_events(event_id, consumer, topic, payload, processed_at, retry_status, "
                         + "processing_started_at) values (?, ?, ?, cast(? as jsonb), null, 'PROCESSING', now()) "
@@ -547,9 +536,10 @@ public class AuthorizationProjectionListener {
             statement.setString(2, CONSUMER);
             statement.setString(3, topic);
             statement.setString(4, payload);
-            if (statement.executeUpdate() == 1) {
-                return true;
-            }
+            claimed = statement.executeUpdate() == 1;
+        }
+        if (claimed) {
+            return true;
         }
         try (PreparedStatement statement = connection.prepareStatement(
                 "select topic, payload::text, retry_status, next_retry_at, processing_started_at, attempts, max_attempts from inbox_events "
@@ -557,77 +547,78 @@ public class AuthorizationProjectionListener {
             statement.setObject(1, eventId);
             statement.setString(2, CONSUMER);
             try (ResultSet result = statement.executeQuery()) {
-                if (!result.next()) {
-                    return false;
-                }
-                String storedTopic = result.getString("topic");
-                String storedPayload = result.getString("payload");
-                JsonNode storedTree = storedPayload == null ? null : objectMapper.readTree(storedPayload);
-                JsonNode incomingTree = objectMapper.readTree(payload);
-                if (!topic.equals(storedTopic) || storedTree == null || !storedTree.equals(incomingTree)) {
-                    try (PreparedStatement update = connection.prepareStatement(
-                            "update inbox_events set retry_status='DEAD_LETTERED', next_retry_at=null, "
-                                    + "processing_started_at=null, dead_lettered_at=now(), error_code=?, error_name=? "
-                                    + "where event_id=? and consumer=?")) {
-                        update.setString(1, ErrorCatalog.EVENT_CORRUPT.code());
-                        update.setString(2, ErrorCatalog.EVENT_CORRUPT.errorName());
-                        update.setObject(3, eventId);
-                        update.setString(4, CONSUMER);
-                        update.executeUpdate();
-                    }
-                    insertQuarantine(connection, payload, eventId, topic, payloadDigest(payload),
-                            ErrorCatalog.EVENT_CORRUPT, correlationId, traceparent);
-                    return false;
-                }
-                String retryStatus = result.getString("retry_status");
-                Timestamp nextRetryAt = result.getTimestamp("next_retry_at");
-                Timestamp processingStartedAt = result.getTimestamp("processing_started_at");
-                int attempts = result.getInt("attempts");
-                int maxAttempts = result.getInt("max_attempts");
-                Instant now = Instant.now();
-                staleProcessing = "PROCESSING".equals(retryStatus)
-                        && processingStartedAt != null
-                        && !processingStartedAt.toInstant().plusSeconds(300).isAfter(now);
-                if ("PROCESSED".equals(retryStatus)
-                        || "DEAD_LETTERED".equals(retryStatus)
-                        || ("PROCESSING".equals(retryStatus)
+                if (result.next()) {
+                    String storedTopic = result.getString("topic");
+                    String storedPayload = result.getString("payload");
+                    JsonNode storedTree = storedPayload == null ? null : objectMapper.readTree(storedPayload);
+                    JsonNode incomingTree = objectMapper.readTree(payload);
+                    if (!topic.equals(storedTopic) || storedTree == null || !storedTree.equals(incomingTree)) {
+                        try (PreparedStatement update = connection.prepareStatement(
+                                "update inbox_events set retry_status='DEAD_LETTERED', next_retry_at=null, "
+                                        + "processing_started_at=null, dead_lettered_at=now(), error_code=?, error_name=? "
+                                        + "where event_id=? and consumer=?")) {
+                            update.setString(1, ErrorCatalog.EVENT_CORRUPT.code());
+                            update.setString(2, ErrorCatalog.EVENT_CORRUPT.errorName());
+                            update.setObject(3, eventId);
+                            update.setString(4, CONSUMER);
+                            update.executeUpdate();
+                        }
+                        insertQuarantine(connection, payload, eventId, topic, payloadDigest(payload),
+                                ErrorCatalog.EVENT_CORRUPT, correlationId, traceparent);
+                    } else {
+                        String retryStatus = result.getString("retry_status");
+                        Timestamp nextRetryAt = result.getTimestamp("next_retry_at");
+                        Timestamp processingStartedAt = result.getTimestamp("processing_started_at");
+                        int attempts = result.getInt("attempts");
+                        int maxAttempts = result.getInt("max_attempts");
+                        Instant now = Instant.now();
+                        staleProcessing = "PROCESSING".equals(retryStatus)
                                 && processingStartedAt != null
-                                && processingStartedAt.toInstant().plusSeconds(300).isAfter(now))
-                        || ("RETRY_PENDING".equals(retryStatus)
-                                && nextRetryAt != null
-                                && nextRetryAt.toInstant().isAfter(now))) {
-                    return false;
-                }
-                if (staleProcessing && attempts + 1 >= maxAttempts) {
-                    try (PreparedStatement update = connection.prepareStatement(
-                            "update inbox_events set attempts=?, retry_status='DEAD_LETTERED', "
-                                    + "dead_lettered_at=now(), processing_started_at=null, next_retry_at=null, "
-                            + "replay_eligible=true, error_code=?, error_name=? "
-                                    + "where event_id=? and consumer=?")) {
-                        update.setInt(1, maxAttempts);
-                        update.setString(2, ErrorCatalog.RETRY_EXHAUSTED.code());
-                        update.setString(3, ErrorCatalog.RETRY_EXHAUSTED.errorName());
-                        update.setObject(4, eventId);
-                        update.setString(5, CONSUMER);
-                        update.executeUpdate();
+                                && !processingStartedAt.toInstant().plusSeconds(300).isAfter(now);
+                        boolean unavailable = "PROCESSED".equals(retryStatus)
+                                || "DEAD_LETTERED".equals(retryStatus)
+                                || ("PROCESSING".equals(retryStatus)
+                                        && processingStartedAt != null
+                                        && processingStartedAt.toInstant().plusSeconds(300).isAfter(now))
+                                || ("RETRY_PENDING".equals(retryStatus)
+                                        && nextRetryAt != null
+                                        && nextRetryAt.toInstant().isAfter(now));
+                        if (staleProcessing && attempts + 1 >= maxAttempts) {
+                            try (PreparedStatement update = connection.prepareStatement(
+                                    "update inbox_events set attempts=?, retry_status='DEAD_LETTERED', "
+                                            + "dead_lettered_at=now(), processing_started_at=null, next_retry_at=null, "
+                                            + "replay_eligible=true, error_code=?, error_name=? "
+                                            + "where event_id=? and consumer=?")) {
+                                update.setInt(1, maxAttempts);
+                                update.setString(2, ErrorCatalog.RETRY_EXHAUSTED.code());
+                                update.setString(3, ErrorCatalog.RETRY_EXHAUSTED.errorName());
+                                update.setObject(4, eventId);
+                                update.setString(5, CONSUMER);
+                                update.executeUpdate();
+                            }
+                            insertQuarantine(connection, payload, eventId, topic, payloadDigest(payload),
+                                    ErrorCatalog.RETRY_EXHAUSTED, correlationId, traceparent);
+                        } else {
+                            claimed = !unavailable;
+                        }
                     }
-                    insertQuarantine(connection, payload, eventId, topic, payloadDigest(payload),
-                            ErrorCatalog.RETRY_EXHAUSTED, correlationId, traceparent);
-                    return false;
                 }
             }
         }
-        try (PreparedStatement statement = connection.prepareStatement(
-                "update inbox_events set attempts=attempts+?, topic=?, payload=cast(? as jsonb), processed_at=null, "
-                        + "retry_status='PROCESSING', processing_started_at=now() "
-                        + "where event_id=? and consumer=?")) {
-            statement.setInt(1, staleProcessing ? 1 : 0);
-            statement.setString(2, topic);
-            statement.setString(3, payload);
-            statement.setObject(4, eventId);
-            statement.setString(5, CONSUMER);
-            return statement.executeUpdate() == 1;
+        if (claimed) {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "update inbox_events set attempts=attempts+?, topic=?, payload=cast(? as jsonb), processed_at=null, "
+                            + "retry_status='PROCESSING', processing_started_at=now() "
+                            + "where event_id=? and consumer=?")) {
+                statement.setInt(1, staleProcessing ? 1 : 0);
+                statement.setString(2, topic);
+                statement.setString(3, payload);
+                statement.setObject(4, eventId);
+                statement.setString(5, CONSUMER);
+                claimed = statement.executeUpdate() == 1;
+            }
         }
+        return claimed;
     }
 
     private void replay(UUID eventId, ReplayAuthorization auth) {
@@ -673,11 +664,12 @@ public class AuthorizationProjectionListener {
                         throw new GovernedException(ErrorCatalog.DUPLICATE_EVENT);
                     }
                 }
-                switch (kind) {
-                    case "membership" -> applyMembership(connection, event.data());
-                    case "role" -> applyRole(connection, event.data());
-                    case "permission" -> applyPermission(connection, event.data());
-                    default -> throw new GovernedException(ErrorCatalog.EVENT_CORRUPT);
+                if ("membership".equals(kind)) {
+                    applyMembership(connection, event.data());
+                } else if ("role".equals(kind)) {
+                    applyRole(connection, event.data());
+                } else {
+                    applyPermission(connection, event.data());
                 }
                 try (PreparedStatement statement = connection.prepareStatement(
                         "update inbox_events set retry_status='PROCESSED', processed_at=now(), "

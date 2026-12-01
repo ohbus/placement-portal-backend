@@ -62,7 +62,7 @@ final class ReplayAuthorization {
     public void requireAuditable() {
         requireAuthorized();
         if (principal.issuer() == null || principal.issuer().isBlank()
-                || principal.subject() == null || principal.subject().isBlank() || correlationId == null) {
+                || correlationId == null) {
             throw new GovernedException(ErrorCatalog.ACCESS_DENIED);
         }
         if ((traceparent != null && !traceparent.matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"))

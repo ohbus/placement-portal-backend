@@ -25,6 +25,7 @@ class ReplayAuthorizationTest {
         assertDenied(authentication("synthetic-actor", false, true), "synthetic replay", ErrorCatalog.MFA_REQUIRED);
         assertDenied(authentication("synthetic-actor", true, false), "synthetic replay", ErrorCatalog.MFA_REQUIRED);
         assertDenied(authentication("synthetic-actor", true, true), " ", ErrorCatalog.REASON_REQUIRED);
+        assertDenied(authentication("synthetic-actor", true, true), null, ErrorCatalog.REASON_REQUIRED);
     }
 
     @Test
@@ -36,6 +37,50 @@ class ReplayAuthorizationTest {
                         "synthetic replay", null, null)
                         .requireAuditable());
         assertEquals(ErrorCatalog.ACCESS_DENIED, exception.definition());
+    }
+
+    @Test
+    void rejectsMalformedTraceparentAndOversizedAuditFields() {
+        assertAuditDenied(new ReplayAuthorization(authentication("synthetic-actor", true, true),
+                authorizationService(), "synthetic replay", UUID.randomUUID(), "not-a-traceparent"));
+
+        assertAuditDenied(new ReplayAuthorization(authentication("synthetic-actor", true, true),
+                authorizationService(), "x".repeat(501), UUID.randomUUID(), null));
+
+    }
+
+    @Test
+    void rejectsOversizedIssuerAndSubjectAtAuditBoundary() {
+        Authentication oversizedIssuer = Authentication.build("synthetic-actor", List.of("platform-super-admin"),
+                Map.of("iss", "https://" + "i".repeat(495), "mfa_assurance", "MFA_RECENT",
+                        "mfa_assurance_source", "synthetic-test-only"));
+        assertAuditDenied(new ReplayAuthorization(oversizedIssuer, authorizationService(), "synthetic replay",
+                UUID.randomUUID(), null));
+
+        Authentication oversizedSubject = Authentication.build("s".repeat(501), List.of("platform-super-admin"),
+                Map.of("iss", "https://synthetic-issuer", "mfa_assurance", "MFA_RECENT",
+                        "mfa_assurance_source", "synthetic-test-only"));
+        assertAuditDenied(new ReplayAuthorization(oversizedSubject, authorizationService(), "synthetic replay",
+                UUID.randomUUID(), null));
+    }
+
+    @Test
+    void defensivePrincipalChecksRemainFailClosed() {
+        AuthorizationService nullSubject = overriddenPrincipal(new AuthorizationService.Principal(
+                "https://synthetic-issuer", null, true, true));
+        assertDeniedForAudit(nullSubject, ErrorCatalog.ACCESS_DENIED);
+
+        AuthorizationService blankSubject = overriddenPrincipal(new AuthorizationService.Principal(
+                "https://synthetic-issuer", " ", true, true));
+        assertDeniedForAudit(blankSubject, ErrorCatalog.ACCESS_DENIED);
+
+        AuthorizationService blankIssuer = overriddenPrincipal(new AuthorizationService.Principal(
+                " ", "synthetic-actor", true, true));
+        assertDeniedForAudit(blankIssuer, ErrorCatalog.ACCESS_DENIED);
+
+        AuthorizationService nullIssuer = overriddenPrincipal(new AuthorizationService.Principal(
+                null, "synthetic-actor", true, true));
+        assertDeniedForAudit(nullIssuer, ErrorCatalog.ACCESS_DENIED);
     }
 
     @Test
@@ -102,5 +147,35 @@ class ReplayAuthorizationTest {
                 UUID.randomUUID(), null);
         GovernedException exception = assertThrows(GovernedException.class, authorization::requireAuthorized);
         assertEquals(expected, exception.definition());
+    }
+
+    private static void assertAuditDenied(ReplayAuthorization authorization) {
+        GovernedException exception = assertThrows(GovernedException.class, authorization::requireAuditable);
+        assertEquals(ErrorCatalog.ACCESS_DENIED, exception.definition());
+    }
+
+    private static void assertDeniedForAudit(AuthorizationService service,
+                                             ErrorDefinition definition) {
+        ReplayAuthorization authorization = new ReplayAuthorization(
+                authentication("synthetic-actor", true, true), service, "synthetic replay",
+                UUID.randomUUID(), null);
+        GovernedException exception = assertThrows(GovernedException.class, authorization::requireAuditable);
+        assertEquals(definition, exception.definition());
+    }
+
+    private static AuthorizationService overriddenPrincipal(AuthorizationService.Principal principal) {
+        return new AuthorizationService(authorizationDataSource(), "synthetic-test-only") {
+            @Override
+            public Principal principal(Authentication authentication) {
+                return principal;
+            }
+        };
+    }
+
+    private static DataSource authorizationDataSource() {
+        return (DataSource) Proxy.newProxyInstance(
+                ReplayAuthorizationTest.class.getClassLoader(), new Class<?>[]{DataSource.class},
+                (proxy, method, arguments) -> method.getName().equals("getConnection")
+                        ? connection() : defaultValue(method.getReturnType()));
     }
 }

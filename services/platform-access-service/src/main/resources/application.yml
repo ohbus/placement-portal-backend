@@ -7,6 +7,14 @@ micronaut:
     intercept-url-map:
       - pattern: /api/v1/health
         access: [isAnonymous()]
+      - pattern: /api/v1/liveness
+        access: [isAnonymous()]
+      - pattern: /api/v1/readiness
+        access: [isAnonymous()]
+      - pattern: /api/v1/metrics
+        access: [isAnonymous()]
+      - pattern: /prometheus
+        access: [isAnonymous()]
     token:
       jwt:
         claims-validators:
@@ -38,6 +46,8 @@ placementportal:
     metrics-enabled: ${METRICS_ENABLED:true}
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
     json-logging: ${JSON_LOGGING:true}
+  readiness:
+    dependencies-ready: ${READINESS_DEPENDENCIES_READY:false}
   security:
     mfa-assurance-source: ${MFA_ASSURANCE_SOURCE}
 kafka:

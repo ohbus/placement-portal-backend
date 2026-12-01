@@ -166,16 +166,17 @@ public class AuthorizationService {
                 limit 1
                 """;
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
-            if (!projectionIsFresh(connection)) {
-                return false;
+            boolean membership = false;
+            if (projectionIsFresh(connection)) {
+                statement.setString(1, principal.issuer());
+                statement.setString(2, principal.subject());
+                statement.setObject(3, institutionId);
+                statement.setString(4, capability);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    membership = resultSet.next();
+                }
             }
-            statement.setString(1, principal.issuer());
-            statement.setString(2, principal.subject());
-            statement.setObject(3, institutionId);
-            statement.setString(4, capability);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
-            }
+            return membership;
         } catch (SQLException e) {
             throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE, e);
         }

@@ -19,6 +19,8 @@ placementportal:
     bootstrap-servers: localhost:9092
   telemetry:
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+  readiness:
+    dependencies-ready: true
   security:
     mfa-assurance-source: synthetic-test-only
 kafka:

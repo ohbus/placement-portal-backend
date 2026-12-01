@@ -65,6 +65,17 @@ class PlatformContextFilterTest {
     }
 
     @Test
+    void leavesAllOperationalProbesUnaffectedWithoutRequestContext() {
+        PlatformContextFilter filter = new PlatformContextFilter();
+        ServerFilterChain chain = ignored -> Publishers.just(HttpResponse.ok());
+
+        for (String path : new String[]{"/api/v1/health", "/api/v1/liveness", "/api/v1/readiness",
+                "/api/v1/metrics", "/prometheus"}) {
+            assertEquals(200, first(filter.doFilter(HttpRequest.GET(path), chain)).getStatus().getCode(), path);
+        }
+    }
+
+    @Test
     void preservesValidCorrelationInMalformedProblemAndUsesResponseOnlyIdWithoutOne() {
         MutableHttpResponse<?> malformedTrace = first(new PlatformContextFilter().doFilter(
                 HttpRequest.GET("/api/v1/topology/institutions")

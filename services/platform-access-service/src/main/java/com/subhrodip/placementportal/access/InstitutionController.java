@@ -80,7 +80,7 @@ public final class InstitutionController {
             return HttpResponse.created(result.institution());
         } catch (AuthorizationService.AccessDeniedException e) {
             if (e.error() != PlatformError.INVALID_REQUEST && e.error() != PlatformError.INVALID_TOKEN) {
-                institutionService.recordDenied(authentication, "topology.institution.create", command == null ? null : command.reason(),
+                institutionService.recordDenied(authentication, "topology.institution.create", command.reason(),
                         context.correlationId(), traceparent);
             }
             return HttpResponse.status(e.error().status())

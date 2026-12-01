@@ -54,8 +54,8 @@ public final class TopologyController {
         if (command == null || !TopologyCommandBoundary.hasRecentMfa(command.mfaAssurance())) {
             return TopologyCommandBoundary.invalidMfa(context.correlationId());
         }
-        return safe(authentication, "topology.campus.create", command == null ? null : command.institutionId(),
-                command == null ? null : command.reason(), traceparent, context.correlationId(),
+        return safe(authentication, "topology.campus.create", command.institutionId(),
+                command.reason(), traceparent, context.correlationId(),
                 () -> service.createCampus(authentication, command, idempotencyKey,
                         context.correlationId(), traceparent),
                 value -> HttpResponse.created(((TopologyService.CreateCampusResult) value).campus()));
@@ -88,8 +88,8 @@ public final class TopologyController {
         if (command == null || !TopologyCommandBoundary.hasRecentMfa(command.mfaAssurance())) {
             return TopologyCommandBoundary.invalidMfa(context.correlationId());
         }
-        return safe(authentication, "topology.department.create", command == null ? null : command.institutionId(),
-                command == null ? null : command.reason(), traceparent, context.correlationId(),
+        return safe(authentication, "topology.department.create", command.institutionId(),
+                command.reason(), traceparent, context.correlationId(),
                 () -> service.createDepartment(authentication, command, idempotencyKey,
                         context.correlationId(), traceparent),
                 value -> HttpResponse.created(((TopologyService.CreateDepartmentResult) value).department()));
@@ -122,8 +122,8 @@ public final class TopologyController {
         if (command == null || !TopologyCommandBoundary.hasRecentMfa(command.mfaAssurance())) {
             return TopologyCommandBoundary.invalidMfa(context.correlationId());
         }
-        return safe(authentication, "topology.relationship.create", command == null ? null : command.institutionId(),
-                command == null ? null : command.reason(), traceparent, context.correlationId(),
+        return safe(authentication, "topology.relationship.create", command.institutionId(),
+                command.reason(), traceparent, context.correlationId(),
                 () -> service.createRelationship(authentication, command, idempotencyKey,
                         context.correlationId(), traceparent),
                 value -> HttpResponse.created(((TopologyService.CreateRelationshipResult) value).relationship()));
