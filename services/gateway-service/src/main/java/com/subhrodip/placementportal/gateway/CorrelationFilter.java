@@ -16,6 +16,8 @@ import org.slf4j.MDC;
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -28,6 +30,7 @@ import java.util.regex.Pattern;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public final class CorrelationFilter implements HttpServerFilter {
     private static final Pattern TRACEPARENT = Pattern.compile("^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$");
+    private static final Logger LOG = LoggerFactory.getLogger(CorrelationFilter.class);
 
     @Override
     public Publisher<MutableHttpResponse<?>> doFilter(HttpRequest<?> request, ServerFilterChain chain) {
@@ -58,10 +61,12 @@ public final class CorrelationFilter implements HttpServerFilter {
         mdc.put("correlation_id", finalCorrelationId);
         mdc.put("traceparent", finalTraceparent);
         PropagatedContext propagation = PropagatedContext.getOrEmpty().plus(new MdcPropagationContext(mdc));
-        Publisher<MutableHttpResponse<?>> response = propagation.propagate(() ->
-                Publishers.map(chain.proceed(enriched), value ->
-                        value.header("X-Correlation-Id", finalCorrelationId)
-                                .header("traceparent", finalTraceparent)));
+        Publisher<MutableHttpResponse<?>> response = propagation.propagate(() -> {
+            LOG.info("request received");
+            return Publishers.map(chain.proceed(enriched), value ->
+                    value.header("X-Correlation-Id", finalCorrelationId)
+                            .header("traceparent", finalTraceparent));
+        });
         return subscriber -> propagation.propagate(() ->
                 response.subscribe(new Subscriber<>() {
                     @Override public void onSubscribe(Subscription subscription) {
