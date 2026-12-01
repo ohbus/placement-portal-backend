@@ -1,0 +1,52 @@
+package com.subhrodip.placementportal.admin;
+
+import io.micronaut.security.authentication.Authentication;
+import jakarta.inject.Singleton;
+
+import java.util.UUID;
+
+@Singleton
+public final class AdminAuthorization {
+    public boolean canRead(Authentication authentication, UUID institutionId, String reason) {
+        if (authentication == null || !hasProviderRole(authentication)) {
+            return false;
+        }
+        if (institutionId == null) {
+            return !blank(reason) && hasMfa(authentication);
+        }
+        String claim = String.valueOf(authentication.getAttributes().getOrDefault("institution_id", ""));
+        boolean global = hasRole(authentication, "platform-super-admin");
+        return global ? !blank(reason) && hasMfa(authentication) : institutionId.toString().equals(claim);
+    }
+
+    public String visibleScope(Authentication authentication, UUID institutionId) {
+        if (authentication == null || !hasProviderRole(authentication)) {
+            return "DENIED";
+        }
+        if (institutionId == null) {
+            return hasRole(authentication, "platform-super-admin") ? "GLOBAL_PROVIDER" : "DENIED";
+        }
+        String claim = String.valueOf(authentication.getAttributes().getOrDefault("institution_id", ""));
+        return institutionId.toString().equals(claim) || hasRole(authentication, "platform-super-admin")
+                ? institutionId.toString() : "DENIED";
+    }
+
+    private static boolean hasProviderRole(Authentication authentication) {
+        return hasRole(authentication, "platform-super-admin") || hasRole(authentication, "institution-operator");
+    }
+
+    private static boolean hasRole(Authentication authentication, String expected) {
+        return authentication.getRoles().stream().anyMatch(role ->
+                expected.equals(role) || ("platform-super-admin".equals(expected) && "ROLE_PLATFORM_SUPER_ADMIN".equals(role))
+                        || ("institution-operator".equals(expected) && "ROLE_INSTITUTION_OPERATOR".equals(role)));
+    }
+
+    private static boolean hasMfa(Authentication authentication) {
+        String assurance = String.valueOf(authentication.getAttributes().getOrDefault("mfa_assurance", ""));
+        return "recent".equalsIgnoreCase(assurance) || "MFA_RECENT".equalsIgnoreCase(assurance);
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+}
