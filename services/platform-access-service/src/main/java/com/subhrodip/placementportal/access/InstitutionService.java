@@ -117,7 +117,8 @@ public class InstitutionService {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                IdempotencyResult prior = claimIdempotency(connection, idempotencyKey, intentHash, resultJson);
+                IdempotencyResult prior = claimIdempotency(connection, "topology.institution.create",
+                        "GLOBAL_PROVIDER", null, idempotencyKey, intentHash, resultJson);
                 if (prior != null) {
                     connection.commit();
                     try {
@@ -215,24 +216,38 @@ public class InstitutionService {
         }
     }
 
-    private static IdempotencyResult claimIdempotency(Connection connection, String key, String intentHash,
+    private static IdempotencyResult claimIdempotency(Connection connection, String operation, String scopeType,
+                                                      UUID scopeInstitutionId, String key, String intentHash,
                                                       String resultJson) throws SQLException {
+        if (operation == null || operation.isBlank() || scopeType == null || scopeType.isBlank()
+                || ("INSTITUTION".equals(scopeType) && scopeInstitutionId == null)
+                || ("GLOBAL_PROVIDER".equals(scopeType) && scopeInstitutionId != null)) {
+            throw new InvalidRequestException(PlatformError.INVALID_REQUEST);
+        }
         if (key == null || key.length() < 8 || key.length() > 128) {
             throw new InvalidRequestException(PlatformError.IDEMPOTENCY_KEY_INVALID);
         }
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into idempotency_records(idempotency_key, intent_hash, result_json, created_at) "
-                        + "values (?, ?, cast(? as jsonb), now()) on conflict (idempotency_key) do nothing")) {
-            statement.setString(1, key);
-            statement.setString(2, intentHash);
-            statement.setString(3, resultJson);
+                "insert into idempotency_records(operation, scope_type, scope_institution_id, idempotency_key, "
+                        + "intent_hash, result_json, created_at) values (?, ?, ?, ?, ?, cast(? as jsonb), now()) "
+                        + "on conflict do nothing")) {
+            statement.setString(1, operation);
+            statement.setString(2, scopeType);
+            statement.setObject(3, scopeInstitutionId);
+            statement.setString(4, key);
+            statement.setString(5, intentHash);
+            statement.setString(6, resultJson);
             if (statement.executeUpdate() == 1) {
                 return null;
             }
         }
         try (PreparedStatement statement = connection.prepareStatement(
-                "select intent_hash, result_json::text from idempotency_records where idempotency_key = ?")) {
-            statement.setString(1, key);
+                "select intent_hash, result_json::text from idempotency_records where operation = ? "
+                        + "and scope_type = ? and scope_institution_id is not distinct from ? and idempotency_key = ?")) {
+            statement.setString(1, operation);
+            statement.setString(2, scopeType);
+            statement.setObject(3, scopeInstitutionId);
+            statement.setString(4, key);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
                     throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE);

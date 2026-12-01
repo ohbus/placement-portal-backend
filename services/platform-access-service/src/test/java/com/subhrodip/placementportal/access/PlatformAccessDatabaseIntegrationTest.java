@@ -42,6 +42,48 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class PlatformAccessDatabaseIntegrationTest {
     @Test
+    void preservesLegacyIdempotencyRowsWhenApplyingNamespaceMigration() throws Exception {
+        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
+                        System.getenv("TESTCONTAINERS_ENABLED"))),
+                "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
+
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .target("9")
+                    .load()
+                    .migrate();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.prepareStatement(
+                         "insert into idempotency_records(idempotency_key, intent_hash, result_json, created_at) "
+                                 + "values (?, ?, '{}'::jsonb, now())")) {
+                statement.setString(1, "legacy-key-1");
+                statement.setString(2, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+                statement.executeUpdate();
+            }
+            Flyway.configure()
+                    .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .load()
+                    .migrate();
+            try (Connection connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var statement = connection.prepareStatement(
+                         "select operation, scope_type, idempotency_key from idempotency_records "
+                                 + "where idempotency_key = ?")) {
+                statement.setString(1, "legacy-key-1");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals("legacy", result.getString("operation"));
+                    assertEquals("LEGACY", result.getString("scope_type"));
+                    assertEquals("legacy-key-1", result.getString("idempotency_key"));
+                }
+            }
+        }
+    }
+
+    @Test
     void migratesReliabilityColumnsAndPreservesOutboxState() throws Exception {
         assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
                         System.getenv("TESTCONTAINERS_ENABLED"))),
@@ -120,6 +162,28 @@ class PlatformAccessDatabaseIntegrationTest {
                     correlationId, null);
             assertEquals(firstCampus.campus().campusId(), duplicateCampus.campus().campusId());
             assertTrue(duplicateCampus.duplicate());
+
+            TopologyService.CreateCampusResult sharedKeyCampus = topology.createCampus(admin,
+                    new CampusCommand(college, "Shared-Key Campus", true, "support", "MFA_RECENT"),
+                    "shared-key-1", correlationId, null);
+            assertFalse(sharedKeyCampus.duplicate());
+            TopologyService.CreateCampusResult sharedKeySecondTenant = topology.createCampus(admin,
+                    new CampusCommand(secondCollege, "Shared-Key Second Tenant Campus", true,
+                            "support", "MFA_RECENT"), "shared-key-1", correlationId, null);
+            assertFalse(sharedKeySecondTenant.duplicate());
+            TopologyService.CreateDepartmentResult sharedKeyDepartment = topology.createDepartment(admin,
+                    new DepartmentCommand(university, firstCampus.campus().campusId(), "Shared-Key Department",
+                            true, "support", "MFA_RECENT"), "shared-key-1", correlationId, null);
+            assertFalse(sharedKeyDepartment.duplicate());
+            try (Connection connection = dataSource.getConnection();
+                 var statement = connection.prepareStatement(
+                         "select count(*) from idempotency_records where idempotency_key = ?")) {
+                statement.setString(1, "shared-key-1");
+                try (ResultSet result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(3, result.getInt(1));
+                }
+            }
             PlatformException reasonConflict = assertThrows(PlatformException.class,
                     () -> topology.createCampus(admin,
                             new CampusCommand(university, "North Campus", true, "different-purpose", "MFA_RECENT"),
@@ -165,7 +229,7 @@ class PlatformAccessDatabaseIntegrationTest {
                     new RelationshipCommand(secondCollege, university, "AFFILIATED_WITH", true, "support", "MFA_RECENT"),
                     "relationship-key-2", correlationId, null);
             assertEquals(2, topology.listCampuses(admin, university, 25, null, "support", correlationId, null).items().size());
-            assertEquals(1, topology.listDepartments(admin, university, 25, null, "support", correlationId, null).items().size());
+            assertEquals(2, topology.listDepartments(admin, university, 25, null, "support", correlationId, null).items().size());
             assertEquals(1, topology.listRelationships(admin, college, 25, null, "support", correlationId, null).items().size());
 
             PlatformException invalidRelationship = assertThrows(PlatformException.class,
@@ -322,7 +386,7 @@ class PlatformAccessDatabaseIntegrationTest {
                  ResultSet result = statement.executeQuery("select count(*) from outbox_events "
                          + "where topic like 'topology.%' and event_id <> '00000000-0000-0000-0000-000000000099'")) {
                 assertTrue(result.next());
-                assertEquals(6, result.getInt(1));
+                assertEquals(9, result.getInt(1));
             }
 
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement();

@@ -155,7 +155,8 @@ public class TopologyService {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                IdempotencyClaim claim = claimIdempotency(connection, idempotencyKey, intentHash);
+                IdempotencyClaim claim = claimIdempotency(connection, "topology.campus.create",
+                        command.institutionId(), idempotencyKey, intentHash);
                 if (!claim.claimed()) {
                     connection.commit();
                     return new CreateCampusResult(readJson(claim.resultJson(), Campus.class), true);
@@ -170,7 +171,8 @@ public class TopologyService {
                                         "name", campus.name(), "active", campus.active())));
                 insertAudit(connection, authentication, campus.institutionId(), campusId,
                         "topology.campus.create", "SUCCESS", command.reason(), correlationId, traceparent);
-                completeIdempotency(connection, idempotencyKey, writeJson(campus));
+                completeIdempotency(connection, "topology.campus.create", command.institutionId(),
+                        idempotencyKey, writeJson(campus));
                 connection.commit();
                 return new CreateCampusResult(campus, false);
             } catch (SQLException e) {
@@ -203,7 +205,8 @@ public class TopologyService {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                IdempotencyClaim claim = claimIdempotency(connection, idempotencyKey, intentHash);
+                IdempotencyClaim claim = claimIdempotency(connection, "topology.department.create",
+                        command.institutionId(), idempotencyKey, intentHash);
                 if (!claim.claimed()) {
                     connection.commit();
                     return new CreateDepartmentResult(readJson(claim.resultJson(), Department.class), true);
@@ -225,7 +228,8 @@ public class TopologyService {
                                 departmentData));
                 insertAudit(connection, authentication, department.institutionId(), departmentId,
                         "topology.department.create", "SUCCESS", command.reason(), correlationId, traceparent);
-                completeIdempotency(connection, idempotencyKey, writeJson(department));
+                completeIdempotency(connection, "topology.department.create", command.institutionId(),
+                        idempotencyKey, writeJson(department));
                 connection.commit();
                 return new CreateDepartmentResult(department, false);
             } catch (SQLException e) {
@@ -263,7 +267,8 @@ public class TopologyService {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                IdempotencyClaim claim = claimIdempotency(connection, idempotencyKey, intentHash);
+                IdempotencyClaim claim = claimIdempotency(connection, "topology.relationship.create",
+                        command.institutionId(), idempotencyKey, intentHash);
                 if (!claim.claimed()) {
                     connection.commit();
                     return new CreateRelationshipResult(readJson(claim.resultJson(), AffiliationRelationship.class), true);
@@ -280,7 +285,8 @@ public class TopologyService {
                                         "relationshipType", relationship.relationshipType(), "active", relationship.active())));
                 insertAudit(connection, authentication, relationship.institutionId(), relationshipId,
                         "topology.relationship.create", "SUCCESS", command.reason(), correlationId, traceparent);
-                completeIdempotency(connection, idempotencyKey, writeJson(relationship));
+                completeIdempotency(connection, "topology.relationship.create", command.institutionId(),
+                        idempotencyKey, writeJson(relationship));
                 connection.commit();
                 return new CreateRelationshipResult(relationship, false);
             } catch (SQLException e) {
@@ -518,22 +524,31 @@ public class TopologyService {
         }
     }
 
-    private static IdempotencyClaim claimIdempotency(Connection connection, String key, String intentHash)
-            throws SQLException {
+    private static IdempotencyClaim claimIdempotency(Connection connection, String operation, UUID institutionId,
+                                                     String key, String intentHash) throws SQLException {
+        if (operation == null || operation.isBlank() || institutionId == null) {
+            throw new PlatformException(PlatformError.INVALID_REQUEST);
+        }
         try (PreparedStatement statement = connection.prepareStatement("""
-                insert into idempotency_records(idempotency_key, intent_hash, result_json, created_at)
-                values (?, ?, '{}'::jsonb, now())
-                on conflict (idempotency_key) do nothing
+                insert into idempotency_records(operation, scope_type, scope_institution_id, idempotency_key,
+                    intent_hash, result_json, created_at)
+                values (?, 'INSTITUTION', ?, ?, ?, '{}'::jsonb, now())
+                on conflict do nothing
                 """)) {
-            statement.setString(1, key);
-            statement.setString(2, intentHash);
+            statement.setString(1, operation);
+            statement.setObject(2, institutionId);
+            statement.setString(3, key);
+            statement.setString(4, intentHash);
             if (statement.executeUpdate() == 1) {
                 return new IdempotencyClaim(true, null);
             }
         }
         try (PreparedStatement statement = connection.prepareStatement(
-                "select intent_hash, result_json::text from idempotency_records where idempotency_key = ?")) {
-            statement.setString(1, key);
+                "select intent_hash, result_json::text from idempotency_records where operation = ? "
+                        + "and scope_type = 'INSTITUTION' and scope_institution_id = ? and idempotency_key = ?")) {
+            statement.setString(1, operation);
+            statement.setObject(2, institutionId);
+            statement.setString(3, key);
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (!resultSet.next()) {
                     throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE);
@@ -546,12 +561,16 @@ public class TopologyService {
         }
     }
 
-    private static void completeIdempotency(Connection connection, String key, String resultJson)
+    private static void completeIdempotency(Connection connection, String operation, UUID institutionId,
+                                            String key, String resultJson)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "update idempotency_records set result_json = cast(? as jsonb) where idempotency_key = ?")) {
+                "update idempotency_records set result_json = cast(? as jsonb) where operation = ? "
+                        + "and scope_type = 'INSTITUTION' and scope_institution_id = ? and idempotency_key = ?")) {
             statement.setString(1, resultJson);
-            statement.setString(2, key);
+            statement.setString(2, operation);
+            statement.setObject(3, institutionId);
+            statement.setString(4, key);
             if (statement.executeUpdate() != 1) {
                 throw new PlatformException(PlatformError.DATABASE_UNAVAILABLE);
             }
