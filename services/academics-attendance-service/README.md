@@ -30,6 +30,17 @@ transaction. Reusing an idempotency key with a different request is rejected;
 retries return the original result. Correlation IDs are accepted through
 `X-Correlation-Id` and generated when absent.
 
+## Delivery and recovery
+
+`academic_outbox` is published to `academics.events.v1` by the scheduled
+publisher. Broker failures use bounded exponential retry and end in `DLQ` after
+three attempts; the business transaction is never acknowledged before its
+outbox row exists. Consumers claim `academic_inbox` rows in `PROCESSING` state,
+acknowledge them only after the notification sink succeeds, and retry failed
+delivery with the event ID as the downstream deduplication key. Registration, attendance,
+correction, outbox, and inbox counters are exposed through the service's
+Micrometer registry without institution or student identifiers.
+
 Run the focused checks with:
 
 ```shell

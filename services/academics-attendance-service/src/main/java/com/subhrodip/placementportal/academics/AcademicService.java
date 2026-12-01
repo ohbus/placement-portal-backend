@@ -3,6 +3,7 @@ package com.subhrodip.placementportal.academics;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import io.micrometer.core.instrument.Metrics;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Singleton;
 
@@ -239,6 +240,7 @@ public final class AcademicService {
             }
             audit(connection, authentication, command.institutionId(), "academic.registration.create", id, reason, correlationId);
             outbox(connection, command.institutionId(), "academic.registration.created", id);
+            Metrics.counter("placementportal_academics_registration_total", "outcome", "created").increment();
             AcademicResult result = new AcademicResult(id, command.institutionId(), "ACTIVE", Instant.now());
             complete(connection, "academic.registration.create", command.institutionId(), key, intent, json(result));
             return result;
@@ -287,6 +289,7 @@ public final class AcademicService {
             }
             audit(connection, authentication, command.institutionId(), "attendance.mark", markId, reason, correlationId);
             outbox(connection, command.institutionId(), "attendance.marked", markId);
+            Metrics.counter("placementportal_academics_attendance_total", "outcome", command.status().toLowerCase()).increment();
             AttendanceView result = new AttendanceView(markId, command.institutionId(), command.sessionId(), command.studentId(), command.status(), 1);
             complete(connection, "attendance.mark", command.institutionId(), key, intent, json(result));
             return result;
@@ -314,6 +317,7 @@ public final class AcademicService {
             }
             audit(connection, authentication, command.institutionId(), "attendance.correct", markId, command.reason(), correlationId);
             outbox(connection, command.institutionId(), "attendance.corrected", markId);
+            Metrics.counter("placementportal_academics_attendance_correction_total").increment();
             AttendanceView result = new AttendanceView(markId, command.institutionId(), sessionId, studentId, command.status(), version);
             complete(connection, "attendance.correct", command.institutionId(), key, intent, json(result)); return result;
         });
@@ -372,8 +376,10 @@ public final class AcademicService {
     private void audit(Connection c, Authentication a, UUID institutionId, String operation, UUID target, String reason, UUID correlation) throws SQLException { try(PreparedStatement p=c.prepareStatement("insert into academic_audit(audit_id,institution_id,operation,target_id,outcome,actor_subject,reason,correlation_id,created_at) values(?,?,?,?,?,?,?,?,?)")){ p.setObject(1,UUID.randomUUID());p.setObject(2,institutionId);p.setString(3,operation);p.setObject(4,target);p.setString(5,"SUCCESS");p.setString(6,a.getName());p.setString(7,reason);p.setObject(8,correlation == null ? UUID.randomUUID() : correlation);p.setTimestamp(9,Timestamp.from(Instant.now()));p.executeUpdate(); } }
     private void outbox(Connection c, UUID institutionId, String eventType, UUID aggregateId) throws SQLException {
         try (PreparedStatement p = c.prepareStatement("insert into academic_outbox(event_id,institution_id,event_type,aggregate_id,payload,created_at) values(?,?,?,?,cast(? as jsonb),?)")) {
-            p.setObject(1, UUID.randomUUID()); p.setObject(2, institutionId); p.setString(3, eventType); p.setObject(4, aggregateId);
-            p.setString(5, "{\"institution_id\":\"" + institutionId + "\",\"aggregate_id\":\"" + aggregateId + "\"}");
+            UUID eventId = UUID.randomUUID();
+            p.setObject(1, eventId); p.setObject(2, institutionId); p.setString(3, eventType); p.setObject(4, aggregateId);
+            p.setString(5, "{\"event_id\":\"" + eventId + "\",\"type\":\"" + eventType
+                    + "\",\"institution_id\":\"" + institutionId + "\",\"aggregate_id\":\"" + aggregateId + "\"}");
             p.setTimestamp(6, Timestamp.from(Instant.now())); p.executeUpdate();
         }
     }
