@@ -29,13 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class PrivacyRuntimePostgresTest {
     @Test
     void persistsScopedRequestsAndRejectsChangedIntent() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
-                System.getenv("TESTCONTAINERS_ENABLED"))), "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
             postgres.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
@@ -120,8 +117,6 @@ final class PrivacyRuntimePostgresTest {
 
     @Test
     void legalHoldBlocksErasureAndExpiredArtifactsAreUnavailable() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
-                System.getenv("TESTCONTAINERS_ENABLED"))), "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
             postgres.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
@@ -219,8 +214,6 @@ final class PrivacyRuntimePostgresTest {
 
     @Test
     void approvesErasureAndExercisesGovernanceRecordValidation() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
-                System.getenv("TESTCONTAINERS_ENABLED"))), "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
             postgres.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
@@ -363,8 +356,6 @@ final class PrivacyRuntimePostgresTest {
 
     @Test
     void failClosedBranchesAndGovernanceValidation() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
-                System.getenv("TESTCONTAINERS_ENABLED"))), "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
             postgres.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
@@ -502,8 +493,6 @@ final class PrivacyRuntimePostgresTest {
 
     @Test
     void removesPrivateObjectWhenAuditCommitFails() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
-                System.getenv("TESTCONTAINERS_ENABLED"))), "set TESTCONTAINERS_ENABLED=true to run Docker-backed integration coverage");
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
             postgres.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
