@@ -55,18 +55,24 @@ client.get(`${endpoint}?query=${encodeURIComponent('up{job="services"} == 1')}`,
 NODE
   correlation="${TELEMETRY_SMOKE_CORRELATION_ID:-}"
   if [[ -n "$correlation" ]]; then
-    now_ns="$(date +%s%N)"
-    start_ns="$((now_ns - 120000000000))"
-    loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
-      --data-urlencode "query={service_name=~\".+\"} |= \"$correlation\"" \
-      --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" || {
-      echo "telemetry smoke failed: Loki correlation query returned an error" >&2
-      exit 1
-    }
-    node -e 'const x=JSON.parse(process.argv[1]); if (!x.data?.result?.length) process.exit(1)' "$loki_response" || {
+    loki_found=false
+    # shortcut: 12s covers the local Alloy/Loki ingestion window; increase when backpressure is measured.
+    for ((attempt = 1; attempt <= 12; attempt++)); do
+      now_ns="$(date +%s%N)"
+      start_ns="$((now_ns - 120000000000))"
+      if loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
+        --data-urlencode "query={service_name=~\".+\"} |= \"$correlation\"" \
+        --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" \
+        && node -e 'const x=JSON.parse(process.argv[1]); if (!x.data?.result?.length) process.exit(1)' "$loki_response"; then
+        loki_found=true
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$loki_found" != true ]]; then
       echo "telemetry smoke failed: Loki has no gateway log for correlation $correlation" >&2
       exit 1
-    }
+    fi
     tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
       --data-urlencode "q={.correlation_id = \"$correlation\"}")" || {
       echo "telemetry smoke failed: Tempo correlation query returned an error" >&2
