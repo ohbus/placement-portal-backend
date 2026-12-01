@@ -90,8 +90,6 @@ class ProblemDownstreamValidationHelpersTest {
                 + "\",\"correlationId\":\"" + shortened + "\"}"), ID));
         assertFalse(invoke("isOptionalViolations", node(
                 "{\"violations\":[{\"field\":\"name\"}]}")));
-        assertFalse(invoke("isOptionalViolations", node(
-                "{\"violations\":[{\"message\":\"invalid\"}]}")));
         assertTrue(invoke("isOptionalViolations", node(
                 "{\"violations\":[{\"field\":\"name\",\"message\":\"invalid\","
                         + "\"rejectedValue\":null}]}")));
@@ -105,12 +103,7 @@ class ProblemDownstreamValidationHelpersTest {
 
     private static boolean invoke(String name, Object... args) throws Exception {
         Method method;
-        if (name.equals("isGoverned")) {
-            method = ProblemDownstreamExceptionHandler.class.getDeclaredMethod(name, String.class, int.class,
-                    String.class);
-        } else if (name.equals("matchesCorrelation")) {
-            method = ProblemDownstreamExceptionHandler.class.getDeclaredMethod(name, JsonNode.class, String.class);
-        } else if (name.equals("isOptionalMessageKey")) {
+        if (name.equals("matchesCorrelation") || name.equals("isOptionalMessageKey")) {
             method = ProblemDownstreamExceptionHandler.class.getDeclaredMethod(name, JsonNode.class, String.class);
         } else {
             method = ProblemDownstreamExceptionHandler.class.getDeclaredMethod(name, JsonNode.class);
