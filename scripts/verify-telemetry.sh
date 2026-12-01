@@ -55,10 +55,27 @@ client.get(`${endpoint}?query=${encodeURIComponent('up{job="services"} == 1')}`,
 NODE
   correlation="${TELEMETRY_SMOKE_CORRELATION_ID:-}"
   if [[ -n "$correlation" ]]; then
-    loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query" --data-urlencode "query={container=~\".*gateway-service.*\"} |= \"$correlation\"")"
-    node -e 'const x=JSON.parse(process.argv[1]); if (!x.data?.result?.length) process.exit(1)' "$loki_response"
-    tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" --data-urlencode "q=$correlation")"
-    node -e 'const x=JSON.parse(process.argv[1]); if (!(x.traces?.length || x.traces?.data?.length)) process.exit(1)' "$tempo_response"
+    now_ns="$(date +%s%N)"
+    start_ns="$((now_ns - 120000000000))"
+    loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
+      --data-urlencode "query={container=~\".*gateway-service.*\"} |= \"$correlation\"" \
+      --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" || {
+      echo "telemetry smoke failed: Loki correlation query returned an error" >&2
+      exit 1
+    }
+    node -e 'const x=JSON.parse(process.argv[1]); if (!x.data?.result?.length) process.exit(1)' "$loki_response" || {
+      echo "telemetry smoke failed: Loki has no gateway log for correlation $correlation" >&2
+      exit 1
+    }
+    tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
+      --data-urlencode "q={.correlation_id = \"$correlation\"}")" || {
+      echo "telemetry smoke failed: Tempo correlation query returned an error" >&2
+      exit 1
+    }
+    node -e 'const x=JSON.parse(process.argv[1]); if (!(x.traces?.length || x.traces?.data?.length)) process.exit(1)' "$tempo_response" || {
+      echo "telemetry smoke failed: Tempo has no trace for correlation $correlation" >&2
+      exit 1
+    }
   fi
 fi
 echo "telemetry smoke contract passed"
