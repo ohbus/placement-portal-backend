@@ -540,13 +540,14 @@ def run_negative_self_checks(root: Path, openapi: dict, ownership: dict, fixture
 def check_admin_client_contract(root: Path, openapi: dict) -> None:
     """Keep the provider UI client aligned with the executable BFF contract."""
     client_path = root.parent / "services/admin-service/frontend/src/control-plane-client.ts"
-    source = client_path.read_text()
+    generated_path = root.parent / "services/admin-service/frontend/src/generated/admin-api.ts"
+    source = client_path.read_text() + "\n" + generated_path.read_text()
     routes = {
-        "getProviderServiceHealth": "this.read('health')",
-        "getProviderKafkaStatus": "this.read('kafka')",
-        "getProviderKpiStatus": "this.read('kpis')",
-        "getProviderDashboards": "this.read('dashboards')",
-        "getProviderVisibleScope": "this.read(`scope?",
+        "getProviderServiceHealth": "/api/v1/admin/control-plane/health",
+        "getProviderKafkaStatus": "/api/v1/admin/control-plane/kafka",
+        "getProviderKpiStatus": "/api/v1/admin/control-plane/kpis",
+        "getProviderDashboards": "/api/v1/admin/control-plane/dashboards",
+        "getProviderVisibleScope": "/api/v1/admin/control-plane/scope?",
         "searchProviderAudit": "/api/v1/admin/audit?",
         "replayDeadLetter": "'/api/v1/admin/reliability/replay'",
     }
