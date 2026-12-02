@@ -42,6 +42,10 @@ The system SHALL deduplicate payment commands and callbacks by idempotency key a
 ### Requirement: Finance is scoped, auditable, and observable
 The system SHALL prevent cross-institution finance access, audit demands, concessions, payments, exports, and reconciliation, expose collection metrics and W3C traces, and version compatible contracts. Events and telemetry SHALL exclude PII, payment credentials, secrets, SQL text, and raw exception data.
 
+#### Scenario: Deny an otherwise authorized actor from another institution
+- **WHEN** an actor with valid identity, required role, MFA, and reason submits a fee structure, demand, instalment, payment, callback, manual receipt, or outbox replay for a different institution
+- **THEN** the finance boundary returns forbidden before accessing storage or changing finance state
+
 #### Scenario: Reconcile after dependency recovery
 - **WHEN** the accounting projection is unavailable during payment success and later recovers
 - **THEN** reconciliation retries from durable state without duplicate balance changes, and the delay is visible in metrics and audit history

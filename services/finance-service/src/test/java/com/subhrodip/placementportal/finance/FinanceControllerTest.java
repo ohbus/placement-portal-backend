@@ -9,11 +9,13 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 final class FinanceControllerTest {
     private static final UUID INSTITUTION = UUID.fromString("00000000-0000-0000-0000-000000000101");
@@ -41,6 +43,38 @@ final class FinanceControllerTest {
         assertEquals(HttpStatus.FORBIDDEN, controller.demand(null, "demand-key-2", demand).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.payment(null, "payment-key-2", payment).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.callback(null, "callback-key-2", callback).getStatus());
+    }
+
+    @Test
+    void crossInstitutionCommandsAreForbiddenBeforeStorageAccess() {
+        UUID foreignInstitution = UUID.fromString("00000000-0000-0000-0000-000000000999");
+        Authentication actor = Authentication.build("subject",
+                List.of("finance.operator", "finance.callback", "student"),
+                Map.of("iss", "https://issuer.test", "sub", "subject", "aud", "finance",
+                        "institution_id", INSTITUTION.toString(), "mfa_assurance", "MFA_RECENT",
+                        "mfa_assurance_source", "authenticator-backed", "payment_adapter", "local",
+                        "student_id", DEMAND.toString()));
+        FinanceAuthorization authorization = new FinanceAuthorization("https://issuer.test", "finance", "authenticator-backed");
+        assertDoesNotThrow(() -> authorization.requireOperator(actor, INSTITUTION, "approved"));
+        assertDoesNotThrow(() -> authorization.requireCallback(actor, INSTITUTION));
+        assertDoesNotThrow(() -> authorization.requireStudentOwner(actor, INSTITUTION, DEMAND));
+        BigDecimal amount = new BigDecimal("10.00");
+        String key = "cross-institution-key";
+        assertEquals(HttpStatus.FORBIDDEN, controller.feeStructure(actor, key,
+                new FeeStructureCommand(foreignInstitution, DEMAND, "Synthetic fee", amount, "setup")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.demand(actor, key,
+                new DemandCommand(foreignInstitution, DEMAND, DEMAND, amount, BigDecimal.ZERO,
+                        "2026-09-01", "demand")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.instalment(actor, key,
+                new InstalmentCommand(foreignInstitution, DEMAND, amount, "2026-09-01", "schedule")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.payment(actor, key,
+                new PaymentCommand(foreignInstitution, DEMAND, amount, "SUCCESS", "local-provider", "pay")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.callback(actor, key,
+                new CallbackCommand(foreignInstitution, DEMAND, amount, "local-provider", "SUCCESS", "callback")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.receipt(actor, key,
+                new ReceiptCommand(foreignInstitution, DEMAND, amount, "receipt")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.replay(actor, DEMAND,
+                new FinanceController.ReplayCommand(foreignInstitution, "recovery")).getStatus());
     }
 
     @Test
