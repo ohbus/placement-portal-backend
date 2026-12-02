@@ -38,6 +38,16 @@ final class AdminUiController {
         return assetResponse("/static/admin.css", MediaType.TEXT_CSS);
     }
 
+    @Get(uri = "/{asset:.*\\.js}", produces = "application/javascript")
+    HttpResponse<String> bundledScript(@PathVariable String asset) {
+        return assetResponse("/static/" + safeAsset(asset, ".js"), "application/javascript");
+    }
+
+    @Get(uri = "/{asset:.*\\.css}", produces = MediaType.TEXT_CSS)
+    HttpResponse<String> bundledStylesheet(@PathVariable String asset) {
+        return assetResponse("/static/" + safeAsset(asset, ".css"), MediaType.TEXT_CSS);
+    }
+
     private HttpResponse<String> indexResponse() {
         return assetResponse("/static/index.html", MediaType.TEXT_HTML);
     }
@@ -52,5 +62,9 @@ final class AdminUiController {
         } catch (IOException exception) {
             return HttpResponse.serverError();
         }
+    }
+
+    private static String safeAsset(String asset, String suffix) {
+        return asset.matches("[A-Za-z0-9._-]+\\" + suffix) ? asset : "__missing__" + suffix;
     }
 }
