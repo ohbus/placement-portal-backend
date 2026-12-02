@@ -74,7 +74,7 @@ NODE
       exit 1
     fi
     tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
-      --data-urlencode "q={.correlation_id = \"$correlation\"}")" || {
+      --data-urlencode "q={.placement.correlation_id = \"$correlation\"}")" || {
       echo "telemetry smoke failed: Tempo correlation query returned an error" >&2
       exit 1
     }
