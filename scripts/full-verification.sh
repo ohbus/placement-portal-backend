@@ -25,6 +25,8 @@ done <<<"$build_services"
 "${compose[@]}" "${profile_args[@]}" up -d
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" infra-health
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" stack-health
+# Application startup and readiness are exercised only inside the Compose project.
+make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" docker-runtime-evidence
 migration_services="$("${compose[@]}" "${profile_args[@]}" config --format json |
   python3 -c 'import json, sys; print("\n".join(name for name in json.load(sys.stdin)["services"] if name.endswith("-migration")))')"
 while IFS= read -r service; do
@@ -37,6 +39,7 @@ while IFS= read -r service; do
 done <<<"$migration_services"
 COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="${COMPOSE_FILE:-$repo_root/compose.yaml}" \
   bash "$repo_root/scripts/verify-migration-boundaries.sh"
+# package-smoke records host-built checksums/SBOMs; it is not the application runtime.
 make -C "$repo_root" package-smoke
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}" KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}" \
   bash "$repo_root/scripts/stack-e2e.sh"
