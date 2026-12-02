@@ -1,5 +1,7 @@
 package com.subhrodip.placementportal.audit.privacy;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.security.authentication.Authentication;
@@ -26,6 +28,7 @@ import java.util.UUID;
 
 @Singleton
 public final class PrivacyRuntimeService {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final DataSource dataSource;
     private final Clock clock;
     private final String mfaAssuranceSource;
@@ -352,9 +355,9 @@ public final class PrivacyRuntimeService {
                         statement.executeUpdate();
                     }
                     byte[] content = exportContent(request, artifactId, expiresAt, command.format());
-                    artifactStore.put(artifactId, content, command.format());
                     storedArtifactId = artifactId;
                     storedFormat = command.format();
+                    artifactStore.put(artifactId, content, command.format());
                     recordAudit(connection, "privacy-export", request.institutionId(), request.subjectRef(), principal, "SUCCESS",
                             reason, correlationId);
                     response = new PrivacyDtos.ArtifactView(artifactId, requestId, command.format(), expiresAt, capability,
@@ -364,14 +367,22 @@ public final class PrivacyRuntimeService {
             }
             return response;
         } catch (SQLException exception) {
-            if (storedArtifactId != null) {
-                try {
-                    artifactStore.delete(storedArtifactId, storedFormat);
-                } catch (PrivacyRuntimeException ignored) {
-                    // The original failure remains fail-closed; reconciliation can retry cleanup.
-                }
-            }
+            cleanupStoredArtifact(storedArtifactId, storedFormat);
             throw unavailable(exception);
+        } catch (PrivacyRuntimeException exception) {
+            cleanupStoredArtifact(storedArtifactId, storedFormat);
+            throw exception;
+        }
+    }
+
+    private void cleanupStoredArtifact(UUID artifactId, String format) {
+        if (artifactId == null) {
+            return;
+        }
+        try {
+            artifactStore.delete(artifactId, format);
+        } catch (PrivacyRuntimeException ignored) {
+            // The original failure remains fail-closed; reconciliation can retry cleanup.
         }
     }
 
@@ -422,6 +433,15 @@ public final class PrivacyRuntimeService {
         if (!SetOperations.allowed(operation)) {
             throw invalid("unsupported governance operation");
         }
+        if (command.record() == null) {
+            throw invalid("governance record is required");
+        }
+        final String recordJson;
+        try {
+            recordJson = JSON.writeValueAsString(command.record());
+        } catch (JsonProcessingException exception) {
+            throw invalid("governance record is not serializable");
+        }
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             UUID operationId = UUID.randomUUID();
@@ -436,6 +456,20 @@ public final class PrivacyRuntimeService {
                     recordHold(connection, command.institutionId(), command.record(), principal);
                 } else if ("privacy-policies".equals(operation)) {
                     recordPolicy(connection, command.institutionId(), command.record());
+                }
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        insert into privacy_governance_records(operation_id, operation, institution_id, record_json,
+                          actor_subject_hash, reason_hash, recorded_at)
+                        values (?, ?, ?, ?, ?, ?, ?)
+                        """)) {
+                    statement.setObject(1, operationId);
+                    statement.setString(2, operation);
+                    statement.setObject(3, command.institutionId());
+                    statement.setString(4, recordJson);
+                    statement.setString(5, digest(principal.subject()));
+                    statement.setString(6, digest(reason));
+                    statement.setTimestamp(7, Timestamp.from(clock.instant()));
+                    statement.executeUpdate();
                 }
                 recordAudit(connection, operation, command.institutionId(), null, principal, "SUCCESS", reason, correlationId);
                 response = new PrivacyDtos.Outcome(operationId, command.institutionId(), "COMPLETED", correlationId, clock.instant());

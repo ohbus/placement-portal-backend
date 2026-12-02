@@ -351,6 +351,15 @@ final class PrivacyRuntimePostgresTest {
                         new PrivacyDtos.GovernanceCommand(institution, Map.of()), admin, "review", operation + "-key",
                         UUID.randomUUID()).status());
             }
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "select count(*) from privacy_governance_records where institution_id = ?")) {
+                statement.setObject(1, institution);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(10, result.getLong(1));
+                }
+            }
         }
     }
 
@@ -538,6 +547,13 @@ final class PrivacyRuntimePostgresTest {
                     new PrivacyDtos.ExportCommand(institution, "JSON"), admin, "export", "cleanup-export-2",
                     UUID.randomUUID()));
             assertEquals(1, failingStore.size());
+            FailingPutStore failingPutStore = new FailingPutStore();
+            PrivacyRuntimeService failingPut = new PrivacyRuntimeService(dataSource, Clock.systemUTC(), "keycloak",
+                    failingPutStore);
+            assertStatus(HttpStatus.SERVICE_UNAVAILABLE, () -> failingPut.export(secondRequest.requestId(),
+                    new PrivacyDtos.ExportCommand(institution, "JSON"), admin, "export", "cleanup-export-3",
+                    UUID.randomUUID()));
+            assertEquals(0, failingPutStore.size());
         }
     }
 
@@ -593,6 +609,31 @@ final class PrivacyRuntimePostgresTest {
         public void delete(UUID artifactId, String format) {
             throw new PrivacyRuntimeException(HttpStatus.SERVICE_UNAVAILABLE,
                     "PRIVACY_STORAGE_UNAVAILABLE", "private artifact storage unavailable");
+        }
+
+        int size() {
+            return delegate.size();
+        }
+    }
+
+    private static final class FailingPutStore implements PrivateArtifactStore {
+        private final InMemoryPrivateArtifactStore delegate = new InMemoryPrivateArtifactStore();
+
+        @Override
+        public void put(UUID artifactId, byte[] content, String format) {
+            delegate.put(artifactId, content, format);
+            throw new PrivacyRuntimeException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "PRIVACY_STORAGE_UNAVAILABLE", "private artifact storage unavailable");
+        }
+
+        @Override
+        public byte[] get(UUID artifactId, String format) {
+            return delegate.get(artifactId, format);
+        }
+
+        @Override
+        public void delete(UUID artifactId, String format) {
+            delegate.delete(artifactId, format);
         }
 
         int size() {
