@@ -120,6 +120,7 @@
   ],
   "users": [
     {
+      "id": "00000000-0000-0000-0000-0000000000f1",
       "username": "provider-admin",
       "enabled": true,
       "email": "provider-admin@example.invalid",

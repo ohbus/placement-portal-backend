@@ -107,6 +107,8 @@ require_value(realm.dig("attributes", "mfa_assurance_mode"), "synthetic-test-onl
               "local Keycloak realm MFA mode")
 provider_admin = realm.fetch("users").find { |user| user["username"] == "provider-admin" }
 abort "local Keycloak provider-admin fixture is missing" unless provider_admin
+require_value(provider_admin["id"], "00000000-0000-0000-0000-0000000000f1",
+              "local Keycloak provider-admin immutable subject")
 require_value(provider_admin.dig("attributes", "mfa_assurance"), ["MFA_RECENT"],
               "local Keycloak provider-admin MFA claim")
 require_value(provider_admin.dig("attributes", "mfa_assurance_source"), ["synthetic-test-only"],

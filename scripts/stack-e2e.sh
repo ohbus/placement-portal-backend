@@ -146,6 +146,7 @@ domain_request() {
 
 assert_full_domain_journey() {
   local institution='00000000-0000-0000-0000-000000000001'
+  local faculty_subject='00000000-0000-0000-0000-0000000000f1'
   local programme_response cycle_response application_response transition_response enrolment_response
   local year_response term_response curriculum_response course_response offering_response registration_response
   local session_response mark_response fee_response demand_response scheme_response examination_response
@@ -200,7 +201,7 @@ assert_full_domain_journey() {
     "{\"institutionId\":\"$institution\",\"code\":\"JNY101-$run_id\",\"name\":\"Synthetic Course\",\"credits\":3,\"prerequisites\":[]}"
   course_id="$(json_field "$course_response" id)"
   domain_request "$offering_response" 201 8083 POST /api/v1/academics/offerings "journey-offering-$run_id" \
-    "{\"institutionId\":\"$institution\",\"termId\":\"$term_id\",\"courseId\":\"$course_id\",\"curriculumId\":\"$curriculum_id\",\"section\":\"A\",\"capacity\":30,\"facultySubject\":\"provider-admin\"}"
+    "{\"institutionId\":\"$institution\",\"termId\":\"$term_id\",\"courseId\":\"$course_id\",\"curriculumId\":\"$curriculum_id\",\"section\":\"A\",\"capacity\":30,\"facultySubject\":\"$faculty_subject\"}"
   offering_id="$(json_field "$offering_response" id)"
 
   domain_request "$cycle_response" 201 8082 POST /api/v1/admissions/cycles "journey-cycle-$run_id" \
