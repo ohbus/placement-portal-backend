@@ -131,6 +131,39 @@ final class PrivacyHttpRestartIntegrationTest {
                         "/api/v1/privacy/requests/" + requestId, token("other-http", otherInstitution, null, false),
                         null, correlation, null);
                 assertEquals(404, crossInstitution.statusCode(), crossInstitution.body());
+
+                String governanceRecord = "{\"institutionId\":\"" + institution
+                        + "\",\"record\":{\"value\":\"synthetic\"}}";
+                for (String operation : List.of("notices", "retention-policies", "transfers",
+                        "processing-activities", "dpias", "breaches", "data-inventory", "consent-records")) {
+                    String path = "/api/v1/admin/privacy/" + operation;
+                    HttpResponse<String> governanceMissingReason = send(client, server, "POST", path, adminToken,
+                            operation + "-missing-reason", correlation,
+                            "{\"institutionId\":\"" + institution + "\",\"record\":{\"value\":\"synthetic\"}}", null);
+                    assertEquals(400, governanceMissingReason.statusCode(), governanceMissingReason.body());
+                    HttpResponse<String> createdGovernance = send(client, server, "POST", path, adminToken,
+                            operation + "-key", correlation, governanceRecord, "review");
+                    assertEquals(201, createdGovernance.statusCode(), createdGovernance.body());
+                    HttpResponse<String> duplicateGovernance = send(client, server, "POST", path, adminToken,
+                            operation + "-key", correlation, governanceRecord, "review");
+                    assertEquals(201, duplicateGovernance.statusCode(), duplicateGovernance.body());
+                    assertEquals("DUPLICATE", JSON.readTree(duplicateGovernance.body()).get("status").asText());
+                }
+
+                String holdRecord = "{\"institutionId\":\"" + institution
+                        + "\",\"record\":{\"institutionId\":\"" + institution
+                        + "\",\"subjectRef\":\"subject-http\",\"reason\":\"legal hold\"}}";
+                HttpResponse<String> hold = send(client, server, "POST", "/api/v1/admin/privacy/holds", adminToken,
+                        "holds-key", correlation, holdRecord, "review");
+                assertEquals(201, hold.statusCode(), hold.body());
+
+                String policyRecord = "{\"institutionId\":\"" + institution
+                        + "\",\"record\":{\"policyId\":\"governance-policy\",\"purpose\":\"privacy\","
+                        + "\"noticeVersion\":\"v1\",\"retentionClass\":\"short\",\"legalBases\":[\"consent\"],"
+                        + "\"consentRequired\":false,\"active\":true}}";
+                HttpResponse<String> policy = send(client, server, "POST", "/api/v1/admin/privacy/policies", adminToken,
+                        "policies-key", correlation, policyRecord, "review");
+                assertEquals(201, policy.statusCode(), policy.body());
             }
 
             try (Connection connection = dataSource(postgres).getConnection();
