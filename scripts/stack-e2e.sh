@@ -75,7 +75,7 @@ curl -fsS -X POST \
   --data-urlencode 'password=example-only-change-me' >"$token_response"
 access_token="$(json_field "$token_response" access_token)"
 run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')"
-correlation_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+correlation_id="${TELEMETRY_SMOKE_CORRELATION_ID:-$(python3 -c 'import uuid; print(uuid.uuid4())')}"
 traceparent="00-$(python3 -c 'import secrets; print(secrets.token_hex(16))')-$(python3 -c 'import secrets; print(secrets.token_hex(8))')-01"
 
 common_headers=(

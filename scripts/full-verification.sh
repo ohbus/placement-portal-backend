@@ -41,11 +41,10 @@ COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="${COMPOSE_FILE:-$repo_root/compose
   bash "$repo_root/scripts/verify-migration-boundaries.sh"
 # package-smoke records host-built checksums/SBOMs; it is not the application runtime.
 make -C "$repo_root" package-smoke
-GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}" KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}" \
-  bash "$repo_root/scripts/stack-e2e.sh"
 correlation_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
-curl --fail --silent --show-error -H "X-Correlation-Id: $correlation_id" \
-  "${GATEWAY_URL:-http://localhost:8080}/api/v1/health" >/dev/null
+GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}" KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}" \
+  TELEMETRY_SMOKE_CORRELATION_ID="$correlation_id" \
+  bash "$repo_root/scripts/stack-e2e.sh"
 if [[ "${FULL_TELEMETRY:-true}" == true ]]; then
   TELEMETRY_RUNTIME=true TELEMETRY_SMOKE_CORRELATION_ID="$correlation_id" \
     bash "$repo_root/scripts/verify-telemetry.sh"
