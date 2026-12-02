@@ -27,6 +27,7 @@ final class FinanceControllerTest {
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.instalment(operator(), "instalment-key-1", null).getStatus());
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.payment(operator(), "payment-key-1", null).getStatus());
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.callback(operator(), "callback-key-1", null).getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.receipt(operator(), "receipt-key-1", null).getStatus());
     }
 
     @Test

@@ -181,18 +181,26 @@ public final class FinanceService {
             throw new FinanceException(FinanceError.INVALID_REQUEST);
         }
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                command.providerReference(), command.outcome(), command.reason(), false);
+                command.providerReference(), command.outcome(), command.reason(), false, false);
     }
 
     public PaymentView callback(Authentication authentication, String key, CallbackCommand command) {
         validateCallback(command, key);
         authorization.requireCallback(authentication, command.institutionId());
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                command.providerReference(), command.outcome(), command.reason(), true);
+                command.providerReference(), command.outcome(), command.reason(), true, false);
+    }
+
+    public PaymentView recordManualReceipt(Authentication authentication, String key, ReceiptCommand command) {
+        validateReceipt(command, key);
+        authorization.requireOperator(authentication, command.institutionId(), command.reason());
+        return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
+                "manual:" + key, "RECONCILED", command.reason(), false, true);
     }
 
     private PaymentView payment(Authentication authentication, String key, UUID institutionId, UUID demandId,
-                                BigDecimal amount, String providerReference, String outcome, String reason, boolean callback) {
+                                BigDecimal amount, String providerReference, String outcome, String reason,
+                                boolean callback, boolean operatorPayment) {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -200,7 +208,7 @@ public final class FinanceService {
                 if (demand == null) {
                     throw new FinanceException(FinanceError.NOT_FOUND);
                 }
-                if (!callback) {
+                if (!callback && !operatorPayment) {
                     authorization.requireStudentOwner(authentication, institutionId, demand.studentId());
                 }
                 PaymentView prior = findRequestByKey(connection, institutionId, key, callback);
@@ -316,6 +324,14 @@ public final class FinanceService {
                 || command.providerReference() == null || command.providerReference().isBlank() || command.providerReference().length() > 256
                 || command.reason() == null || command.reason().isBlank() || command.reason().length() > 1024
                 || key == null || key.length() < 8 || key.length() > 128 || !validOutcome(command.outcome())) {
+            throw new FinanceException(FinanceError.INVALID_REQUEST);
+        }
+    }
+
+    private static void validateReceipt(ReceiptCommand command, String key) {
+        if (command == null || command.institutionId() == null || command.demandId() == null
+                || !validMoney(command.amount()) || command.reason() == null || command.reason().isBlank()
+                || command.reason().length() > 1024 || key == null || key.length() < 8 || key.length() > 128) {
             throw new FinanceException(FinanceError.INVALID_REQUEST);
         }
     }

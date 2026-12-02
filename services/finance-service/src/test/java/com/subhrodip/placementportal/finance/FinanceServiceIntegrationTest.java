@@ -210,6 +210,31 @@ final class FinanceServiceIntegrationTest {
     }
 
     @Test
+    void manualReceiptReconcilesOnceWithoutProviderCall() throws SQLException {
+        DemandView demand = service.createDemand(operator(), "manual-receipt-demand", demand("2026-09-10", BigDecimal.ZERO));
+        PaymentView receipt = service.recordManualReceipt(operator(), "manual-receipt-key",
+                new ReceiptCommand(INSTITUTION, demand.demandId(), new BigDecimal("100.00"), "cash desk"));
+        PaymentView duplicate = service.recordManualReceipt(operator(), "manual-receipt-key",
+                new ReceiptCommand(INSTITUTION, demand.demandId(), new BigDecimal("100.00"), "cash desk"));
+
+        assertEquals("RECONCILED", receipt.status());
+        assertTrue(duplicate.duplicate());
+        try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("select outstanding,status from demands where demand_id='"
+                     + demand.demandId() + "'")) {
+            assertTrue(rows.next());
+            assertEquals(new BigDecimal("0.00"), rows.getBigDecimal(1));
+            assertEquals("PAID", rows.getString(2));
+        }
+        try (Connection connection = dataSource.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("select count(*) from receipts where demand_id='"
+                     + demand.demandId() + "'")) {
+            assertTrue(rows.next());
+            assertEquals(1, rows.getInt(1));
+        }
+    }
+
+    @Test
     void assessmentRejectsMissingExpiredAndAmbiguousEligibility() throws SQLException {
         try (Connection c = dataSource.getConnection(); var s = c.createStatement()) {
             s.executeUpdate("update finance_student_eligibility set valid_until=now()-interval '1 second'");

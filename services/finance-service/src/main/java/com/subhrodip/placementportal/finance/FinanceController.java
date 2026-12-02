@@ -49,6 +49,12 @@ public final class FinanceController {
         return execute(() -> service.callback(a, key, c), HttpStatus.OK);
     }
 
+    @Post("/receipts")
+    public HttpResponse<?> receipt(Authentication a, @Header("Idempotency-Key") String key,
+                                   @Body ReceiptCommand c) {
+        return execute(() -> service.recordManualReceipt(a, key, c), HttpStatus.CREATED);
+    }
+
     @Post("/outbox/{eventId}/replay")
     public HttpResponse<?> replay(Authentication authentication, @PathVariable UUID eventId, @Body ReplayCommand command) {
         return execute(() -> {

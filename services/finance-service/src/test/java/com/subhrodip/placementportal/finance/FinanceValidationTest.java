@@ -114,6 +114,23 @@ final class FinanceValidationTest {
     }
 
     @Test
+    void manualReceiptValidationRejectsMissingFields() {
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key", null));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key",
+                new ReceiptCommand(null, DEMAND, amount(), "reason")));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key",
+                new ReceiptCommand(INSTITUTION, null, amount(), "reason")));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key",
+                new ReceiptCommand(INSTITUTION, DEMAND, null, "reason")));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key",
+                new ReceiptCommand(INSTITUTION, DEMAND, BigDecimal.ZERO, "reason")));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key",
+                new ReceiptCommand(INSTITUTION, DEMAND, amount(), "")));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "short",
+                new ReceiptCommand(INSTITUTION, DEMAND, amount(), "reason")));
+    }
+
+    @Test
     void oversizedKeysAndPaymentMetadataFailBeforeStorage() {
         String oversizedKey = "k".repeat(129);
         assertInvalid(() -> service.createDemand(AUTH, oversizedKey, new DemandCommand(INSTITUTION, STUDENT,
