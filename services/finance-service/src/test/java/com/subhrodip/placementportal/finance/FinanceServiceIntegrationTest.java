@@ -362,18 +362,18 @@ final class FinanceServiceIntegrationTest {
 
     @Test
     void outboxRetriesRecoverAndEventuallyQuarantine() throws SQLException {
-        assertEquals(0, service.deliverOutbox((id, institution, demand, action) -> { throw new IllegalStateException("synthetic outage"); }));
+        assertEquals(0, service.deliverOutbox((id, institution, demand, action, correlation, trace) -> { throw new IllegalStateException("synthetic outage"); }));
         assertEquals(1.0, metrics.get("finance.outbox.retry").counter().count());
         makeOutboxAvailable();
         new FinanceAccountingDelivery(service, dataSource).deliver();
         assertEquals(1.0, metrics.get("finance.outbox.delivered").counter().count());
         assertEquals(1, accountingProjectionCount());
-        assertEquals(0, service.deliverOutbox((id, institution, demand, action) -> { throw new AssertionError("must not redeliver"); }));
+        assertEquals(0, service.deliverOutbox((id, institution, demand, action, correlation, trace) -> { throw new AssertionError("must not redeliver"); }));
         assertEquals(1, accountingProjectionCount());
         service.createDemand(operator(), "outbox-demand", demand("2026-09-01", BigDecimal.ZERO));
         for (int attempt = 0; attempt < 3; attempt++) {
             makeOutboxAvailable();
-            service.deliverOutbox((id, institution, demand, action) -> { throw new IllegalStateException("synthetic outage"); });
+            service.deliverOutbox((id, institution, demand, action, correlation, trace) -> { throw new IllegalStateException("synthetic outage"); });
         }
         assertEquals(1.0, metrics.get("finance.outbox.dlq").counter().count());
         try (Connection c = dataSource.getConnection(); var s = c.createStatement(); var r = s.executeQuery("select count(*) from finance_outbox where status='DLQ'")) {
@@ -389,6 +389,28 @@ final class FinanceServiceIntegrationTest {
         new FinanceAccountingDelivery(service, dataSource).deliver();
         assertThrows(FinanceException.class, () -> service.replayOutbox(operator(), INSTITUTION, poisoned, "already delivered"));
         assertThrows(FinanceException.class, () -> service.deliverOutbox(null));
+    }
+
+    @Test
+    void accountingProjectionPreservesTraceContext() throws SQLException {
+        DemandView demand = service.createDemand(operator(), "accounting-trace-demand",
+                demand("2026-09-20", BigDecimal.ZERO));
+        UUID correlation = UUID.randomUUID();
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        service.pay(student(), "accounting-trace-payment", new PaymentCommand(INSTITUTION, demand.demandId(),
+                new BigDecimal("10.00"), "SUCCESS", "accounting-trace-provider", "collect"), correlation, traceparent);
+
+        new FinanceAccountingDelivery(service, dataSource).deliver();
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "select correlation_id, traceparent from finance_accounting_projection where demand_id=? and action='PAYMENT_SUCCEEDED'")) {
+            statement.setObject(1, demand.demandId());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(correlation, rows.getObject("correlation_id", UUID.class));
+                assertEquals(traceparent, rows.getString("traceparent"));
+            }
+        }
     }
 
     private int accountingProjectionCount() throws SQLException {

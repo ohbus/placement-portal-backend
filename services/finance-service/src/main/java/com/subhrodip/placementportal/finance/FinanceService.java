@@ -597,12 +597,16 @@ public final class FinanceService {
             c.setAutoCommit(false);
             try {
                 int delivered = 0;
-                try (PreparedStatement s = c.prepareStatement("select event_id,institution_id,demand_id,action,attempts from finance_outbox where status='PENDING' and available_at<=now() order by created_at limit 100 for update skip locked"); ResultSet r = s.executeQuery()) {
+                try (PreparedStatement s = c.prepareStatement("select event_id,institution_id,demand_id,action,correlation_id,traceparent,attempts from finance_outbox where status='PENDING' and available_at<=now() order by created_at limit 100 for update skip locked"); ResultSet r = s.executeQuery()) {
                     while (r.next()) {
                         UUID event = r.getObject(1, UUID.class);
-                        int attempts = r.getInt(5) + 1;
+                        int attempts = r.getInt(7) + 1;
                         boolean success;
-                        try { projection.accept(event, r.getObject(2, UUID.class), r.getObject(3, UUID.class), r.getString(4)); success = true; }
+                        try {
+                            projection.accept(event, r.getObject(2, UUID.class), r.getObject(3, UUID.class),
+                                    r.getString(4), r.getObject(5, UUID.class), r.getString(6));
+                            success = true;
+                        }
                         catch (RuntimeException unavailable) { success = false; }
                         try (PreparedStatement update = c.prepareStatement("update finance_outbox set status=?,attempts=?,available_at=now()+interval '30 seconds' where event_id=?")) {
                             update.setString(1, success ? "DELIVERED" : attempts >= 3 ? "DLQ" : "PENDING");
@@ -620,7 +624,8 @@ public final class FinanceService {
     @FunctionalInterface
     public interface AccountingProjection {
         // Receivers deduplicate this durable event ID because recovery may redeliver after a crash.
-        void accept(UUID eventId, UUID institutionId, UUID demandId, String action);
+        void accept(UUID eventId, UUID institutionId, UUID demandId, String action,
+                    UUID correlationId, String traceparent);
     }
 
     private static void rollback(Connection c) { try { c.rollback(); } catch (SQLException ignored) { } }
