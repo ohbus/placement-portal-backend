@@ -39,6 +39,11 @@ final class AuditIngestionServiceTest {
             service.ingest(second);
             assertTrue(service.verifyIntegrity(institution));
             assertEquals(2, service.search(institution, null, 10).size());
+            assertEquals(2, service.searchGlobal(null, null, null, null, null, null, 10).size());
+            assertEquals(1, service.searchGlobal(null, null, "registration", null, null, null, 10).size());
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.searchGlobal(null, null, null, null, Instant.now(),
+                            Instant.now().minusSeconds(1), 10));
             AuditIngestionService.AuditEvent stored = service.search(institution, null, null,
                     "attendance-correction", "SUCCESS", Instant.now().minusSeconds(60),
                     Instant.now().plusSeconds(60), 10).getFirst();

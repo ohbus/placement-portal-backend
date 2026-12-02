@@ -10,6 +10,7 @@ dependencies {
     implementation(platform(libs.micronaut.bom))
     implementation(libs.micronaut.http.server.netty)
     implementation(libs.micronaut.jackson.databind)
+    implementation(libs.jackson.databind)
     implementation(libs.micronaut.runtime)
     implementation(libs.micronaut.security.jwt)
     implementation(libs.micronaut.validation)

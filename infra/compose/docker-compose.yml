@@ -483,9 +483,11 @@ services:
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
       MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
+      AUDIT_SERVICE_URL: http://audit-service:8088
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
     depends_on:
       gateway-service: { condition: service_healthy }
+      audit-service: { condition: service_healthy }
       admin-migration: { condition: service_completed_successfully }
     ports: ["8090:8090"]
     healthcheck:

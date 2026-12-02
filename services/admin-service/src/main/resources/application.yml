@@ -33,6 +33,7 @@ datasources:
     initialization-fail-timeout: -1
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
+  audit-service-url: ${AUDIT_SERVICE_URL:http://localhost:8088}
   security:
     mfa-assurance-source: ${MFA_ASSURANCE_SOURCE:}
   telemetry:

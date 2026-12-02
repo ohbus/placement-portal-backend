@@ -13,6 +13,8 @@ import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
+import java.util.List;
+import java.util.LinkedHashMap;
 
 import java.time.Instant;
 import java.util.Map;
@@ -50,6 +52,50 @@ public final class AuditAccessController {
         try {
             return HttpResponse.ok(service.search(institutionId, actorHash, targetId, action, outcome, from, to,
                     boundedLimit));
+        } catch (IllegalArgumentException invalidSearch) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_SEARCH",
+                    "message", "audit search is invalid"));
+        } catch (AuditIngestionService.AuditIngestionException unavailable) {
+            return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    @Get("/admin/events")
+    public HttpResponse<?> adminSearch(@QueryValue("scope") @Nullable String scope,
+                                       @QueryValue("institutionId") @Nullable UUID institutionId,
+                                       @QueryValue("action") @Nullable String action,
+                                       @QueryValue("actor") @Nullable String actorHash,
+                                       @QueryValue("target") @Nullable UUID targetId,
+                                       @QueryValue("outcome") @Nullable String outcome,
+                                       @QueryValue("from") @Nullable Instant from,
+                                       @QueryValue("to") @Nullable Instant to,
+                                       @QueryValue("limit") @Nullable Integer limit,
+                                       @Header("X-Access-Reason") @Nullable String reason,
+                                       Authentication authentication) {
+        String resolvedScope = scope == null || scope.isBlank()
+                ? (institutionId == null ? "GLOBAL_PROVIDER" : "INSTITUTION") : scope;
+        if (!("GLOBAL_PROVIDER".equals(resolvedScope) || "INSTITUTION".equals(resolvedScope))
+                || ("GLOBAL_PROVIDER".equals(resolvedScope) && institutionId != null)
+                || ("INSTITUTION".equals(resolvedScope) && institutionId == null)
+                || !AuditAdminAuthorization.canRead(authentication, resolvedScope, institutionId, reason)) {
+            return HttpResponse.status(HttpStatus.FORBIDDEN);
+        }
+        int boundedLimit = limit == null ? 50 : limit;
+        if (boundedLimit < 1 || boundedLimit > 100) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_LIMIT",
+                    "message", "limit must be between 1 and 100"));
+        }
+        try {
+            UUID queryInstitution = "INSTITUTION".equals(resolvedScope) ? institutionId : null;
+            List<AuditIngestionService.AuditEvent> events = "INSTITUTION".equals(resolvedScope)
+                    ? service.search(queryInstitution, actorHash, targetId, action, outcome, from, to, boundedLimit)
+                    : service.searchGlobal(actorHash, targetId, action, outcome, from, to, boundedLimit);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("scope", resolvedScope);
+            if (queryInstitution != null) response.put("institutionId", queryInstitution);
+            response.put("items", events);
+            response.put("nextCursor", "");
+            return HttpResponse.ok(response);
         } catch (IllegalArgumentException invalidSearch) {
             return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_SEARCH",
                     "message", "audit search is invalid"));

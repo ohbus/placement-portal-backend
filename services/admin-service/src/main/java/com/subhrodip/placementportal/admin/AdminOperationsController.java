@@ -23,7 +23,6 @@ import jakarta.inject.Inject;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,11 +32,18 @@ public final class AdminOperationsController {
     private static final ProblemDetailsFactory PROBLEMS = new ProblemDetailsFactory();
     private final AdminAuthorization authorization;
     private final ReplayIdempotencyStore replayStore;
+    private final AuditSearchClient auditSearchClient;
 
     @Inject
-    AdminOperationsController(AdminAuthorization authorization, ReplayIdempotencyStore replayStore) {
+    AdminOperationsController(AdminAuthorization authorization, ReplayIdempotencyStore replayStore,
+                              AuditSearchClient auditSearchClient) {
         this.authorization = authorization;
         this.replayStore = replayStore;
+        this.auditSearchClient = auditSearchClient;
+    }
+
+    AdminOperationsController(AdminAuthorization authorization, ReplayIdempotencyStore replayStore) {
+        this(authorization, replayStore, AuditSearchClient.empty());
     }
 
     @Get("/audit")
@@ -59,7 +65,13 @@ public final class AdminOperationsController {
         if (!validWindow(from, to, limit)) {
             return HttpResponse.badRequest();
         }
-        return HttpResponse.ok(Map.of("scope", resolvedScope, "items", List.of(), "nextCursor", ""));
+        try {
+            return HttpResponse.ok(auditSearchClient.search(request.getHeaders().get("Authorization"),
+                    request.getHeaders().get("X-Access-Reason"), request.getHeaders().get("X-Correlation-Id"),
+                    from, to, limit, resolvedScope, institutionId));
+        } catch (HttpAuditSearchClient.AuditSearchUnavailable unavailable) {
+            return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 
     HttpResponse<Map<String, Object>> audit(HttpRequest<?> request, Authentication authentication,

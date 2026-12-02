@@ -121,6 +121,38 @@ public class AuditIngestionService {
         }
     }
 
+    public List<AuditEvent> searchGlobal(String actorHash, UUID targetId, String action,
+                                         String outcome, Instant from, Instant to, int limit) {
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("bounded audit search is required");
+        if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("audit time range is invalid");
+        var predicates = new ArrayList<String>();
+        var parameters = new ArrayList<Object>();
+        if (actorHash != null && !actorHash.isBlank()) { predicates.add("actor_id_hash = ?"); parameters.add(actorHash); }
+        if (targetId != null) { predicates.add("target_id = ?"); parameters.add(targetId); }
+        if (action != null && !action.isBlank()) { predicates.add("action = ?"); parameters.add(action); }
+        if (outcome != null && !outcome.isBlank()) { predicates.add("outcome = ?"); parameters.add(outcome); }
+        if (from != null) { predicates.add("occurred_at >= ?"); parameters.add(Timestamp.from(from)); }
+        if (to != null) { predicates.add("occurred_at <= ?"); parameters.add(Timestamp.from(to)); }
+        String query = "select event_id, actor_id_hash, institution_id, action, target_id, outcome, occurred_at, correlation_id, reason_hash, retention_class from audit_events"
+                + (predicates.isEmpty() ? "" : " where " + String.join(" and ", predicates))
+                + " order by occurred_at desc, event_id desc limit ?";
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(query)) {
+            int parameterIndex = 1;
+            for (Object parameter : parameters) statement.setObject(parameterIndex++, parameter);
+            statement.setInt(parameterIndex, limit);
+            try (ResultSet results = statement.executeQuery()) {
+                var events = new ArrayList<AuditEvent>();
+                while (results.next()) events.add(new AuditEvent(results.getObject(1, UUID.class), results.getString(2),
+                        results.getObject(3, UUID.class), results.getString(4), results.getObject(5, UUID.class),
+                        results.getString(6), results.getTimestamp(7).toInstant(), results.getObject(8, UUID.class),
+                        null, results.getString(10)));
+                return List.copyOf(events);
+            }
+        } catch (SQLException failure) {
+            throw new AuditIngestionException("audit storage is unavailable", failure);
+        }
+    }
+
     /** Verifies the append-only chain and its durable head for one institution. */
     public boolean verifyIntegrity(UUID institutionId) {
         if (institutionId == null) throw new IllegalArgumentException("institution scope is required");
