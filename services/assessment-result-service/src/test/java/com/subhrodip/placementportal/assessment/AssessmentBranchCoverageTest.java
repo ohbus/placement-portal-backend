@@ -81,6 +81,15 @@ final class AssessmentBranchCoverageTest {
         assertThrows(AssessmentException.class, () -> invoke("validateScheme",
                 new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE.negate(), BigDecimal.TEN, "r")));
         invoke("validateScheme", validScheme);
+        invoke("validateScheme", new AssessmentSchemeCommand(INSTITUTION, "weighted", BigDecimal.ONE,
+                BigDecimal.TEN, "r", List.of(new ComponentWeight("written", BigDecimal.valueOf(60)),
+                new ComponentWeight("viva", BigDecimal.valueOf(40)))));
+        assertThrows(AssessmentException.class, () -> invoke("validateScheme", new AssessmentSchemeCommand(
+                INSTITUTION, "weighted", BigDecimal.ONE, BigDecimal.TEN, "r",
+                List.of(new ComponentWeight("written", BigDecimal.valueOf(60))))));
+        assertThrows(AssessmentException.class, () -> invoke("validateScheme", new AssessmentSchemeCommand(
+                INSTITUTION, "weighted", BigDecimal.ONE, BigDecimal.TEN, "r",
+                List.of(new ComponentWeight("", BigDecimal.valueOf(100))))));
 
         UUID scheme = UUID.randomUUID();
         UUID course = UUID.randomUUID();

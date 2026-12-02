@@ -54,7 +54,7 @@ class AssessmentServicePostgresTest {
         dataSource = source;
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
-                "truncate table assessment_outbox,assessment_audit,assessment_idempotency,transcript_documents,result_versions,marks,examinations,assessment_schemes")) {
+                "truncate table assessment_outbox,assessment_audit,assessment_idempotency,transcript_documents,result_versions,marks,examinations,assessment_scheme_components,assessment_schemes")) {
             statement.executeUpdate();
         } catch (Exception exception) {
             throw new IllegalStateException(exception);

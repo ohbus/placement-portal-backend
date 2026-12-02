@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -45,6 +46,10 @@ public class AssessmentService {
                 }
                 execute(connection, "insert into assessment_schemes(scheme_id,institution_id,name,pass_mark,max_mark,state,created_at) values (?,?,?,?,?,'ACTIVE',now())",
                         schemeId, command.institutionId(), command.name().trim(), command.passMark(), command.maxMark());
+                for (ComponentWeight component : normalizedComponents(command)) {
+                    execute(connection, "insert into assessment_scheme_components(scheme_id,component_name,weight) values (?,?,?)",
+                            schemeId, component.name().trim(), component.weight());
+                }
                 record(connection, authentication, command.institutionId(), schemeId,
                         "assessment.scheme.create", command.reason(), "SCHEME_CREATED");
                 complete(connection, "assessment.scheme.create", command.institutionId(), idempotencyKey, schemeId);
@@ -614,6 +619,26 @@ public class AssessmentService {
                 || command.passMark().compareTo(command.maxMark()) > 0) {
             throw new AssessmentException(AssessmentError.INVALID_REQUEST);
         }
+        normalizedComponents(command);
+    }
+
+    private static List<ComponentWeight> normalizedComponents(AssessmentSchemeCommand command) {
+        if (command == null || command.components() == null || command.components().isEmpty()) {
+            return List.of(new ComponentWeight("overall", BigDecimal.valueOf(100)));
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (ComponentWeight component : command.components()) {
+            if (component == null || component.name() == null || component.name().isBlank()
+                    || component.name().length() > 100 || component.weight() == null
+                    || component.weight().signum() <= 0) {
+                throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+            }
+            total = total.add(component.weight());
+        }
+        if (total.compareTo(BigDecimal.valueOf(100)) != 0) {
+            throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+        }
+        return command.components();
     }
 
     private static void validateExamination(ExaminationCommand command) {
