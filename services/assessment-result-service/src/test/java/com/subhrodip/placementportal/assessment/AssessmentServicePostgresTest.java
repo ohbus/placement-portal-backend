@@ -81,6 +81,7 @@ class AssessmentServicePostgresTest {
         assertEquals("B", first.grade());
         assertEquals(first.resultId(), service.publish(operator, INSTITUTION, examination, STUDENT,
                 "publish-key-1", "publish retry").resultId());
+        assertEnvelope("assessment.result.published", first.resultId());
         Authentication authority = Authentication.build("authority", List.of("assessment-authority"),
                 Map.of("institution_id", INSTITUTION.toString(), "mfa_assurance", "MFA_RECENT"));
         ResultView corrected = service.correctPublished(authority, INSTITUTION, first.resultId(), BigDecimal.valueOf(95),
@@ -89,6 +90,26 @@ class AssessmentServicePostgresTest {
         assertEquals(2, corrected.version());
         assertNotEquals(first.resultId(), corrected.resultId());
         assertEquals("B", service.getResult(operator, INSTITUTION, first.resultId(), "history").grade());
+    }
+
+    private void assertEnvelope(String eventType, UUID aggregateId) {
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select event_type,payload::text from assessment_outbox where aggregate_id=?")) {
+            statement.setObject(1, aggregateId);
+            try (var resultSet = statement.executeQuery()) {
+                assertEquals(true, resultSet.next());
+                assertEquals(eventType, resultSet.getString(1));
+                String payload = resultSet.getString(2);
+                assertEquals(true, payload.contains("\"specversion\""));
+                assertEquals(true, payload.contains("\"1.0\""));
+                assertEquals(true, payload.contains("\"type\""));
+                assertEquals(true, payload.contains(eventType));
+                assertEquals(true, payload.contains("\"privacy\""));
+                assertEquals(false, payload.contains("operator"));
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     @Test

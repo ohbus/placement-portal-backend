@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.UUID;
 
 @Singleton
@@ -486,11 +487,54 @@ public class AssessmentService {
 
     private static void record(Connection connection, Authentication authentication, UUID institutionId, UUID targetId,
                                String operation, String reason, String eventType) throws SQLException {
+        UUID eventId = UUID.randomUUID();
         execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,created_at) values (?,?,?,?,?,now())",
                 institutionId, targetId, operation, authentication.getName(), reason.trim());
         execute(connection, "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) values (?,?,?,?,?::jsonb,now(),false)",
-                UUID.randomUUID(), institutionId, targetId, eventType,
-                "{\"aggregate_id\":\"" + targetId + "\",\"operation\":\"" + operation + "\"}");
+                eventId, institutionId, targetId, eventType(eventType), eventPayload(eventId, authentication,
+                        institutionId, targetId, operation, eventType));
+    }
+
+    private static String eventType(String eventType) {
+        return switch (eventType) {
+            case "RESULT_PUBLISHED" -> "assessment.result.published";
+            case "RESULT_CORRECTED" -> "assessment.result.corrected";
+            case "TRANSCRIPT_CREATED" -> "assessment.transcript.generated";
+            default -> "assessment." + eventType.toLowerCase(Locale.ROOT);
+        };
+    }
+
+    private static String eventPayload(UUID eventId, Authentication authentication, UUID institutionId,
+                                       UUID targetId, String operation, String eventType) {
+        String actorId = intentHash(authentication.getName()).substring(0, 32);
+        UUID correlationId = UUID.randomUUID();
+        UUID causationId = UUID.randomUUID();
+        String subject = "assessment/" + targetId;
+        return "{"
+                + "\"specversion\":\"1.0\","
+                + "\"id\":\"" + eventId + "\","
+                + "\"type\":\"" + json(eventType(eventType)) + "\","
+                + "\"source\":\"assessment-result-service\","
+                + "\"time\":\"" + Instant.now() + "\","
+                + "\"subject\":\"" + subject + "\","
+                + "\"schemaVersion\":\"v1\","
+                + "\"aggregateId\":\"" + targetId + "\","
+                + "\"institutionId\":\"" + institutionId + "\","
+                + "\"actorId\":\"" + actorId + "\","
+                + "\"correlationId\":\"" + correlationId + "\","
+                + "\"causationId\":\"" + causationId + "\","
+                + "\"datacontenttype\":\"application/json\","
+                + "\"dataschema\":\"https://contracts.placementportal.local/json-schema/v1/event-envelope.schema.json\","
+                + "\"privacy\":{\"purpose\":\"academic-delivery\",\"jurisdiction\":\"IN_DPDP\","
+                + "\"legalBasis\":\"legitimate-interest\",\"noticeVersion\":\"v1\","
+                + "\"retentionClass\":\"assessment-record\",\"institutionId\":\"" + institutionId + "\","
+                + "\"installationRegion\":\"IN\",\"dataSubjectRef\":\"aggregate:" + targetId + "\"},"
+                + "\"data\":{\"aggregateId\":\"" + targetId + "\",\"operation\":\"" + json(operation) + "\"}"
+                + "}";
+    }
+
+    private static String json(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static UUID claim(Connection connection, String operation, UUID institutionId, String key, String intent)
