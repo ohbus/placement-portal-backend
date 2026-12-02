@@ -107,6 +107,34 @@ class AdmissionServiceIntegrationTest {
     }
 
     @Test
+    void documentScanEventsProjectPrivacySafeReferencesIdempotently() throws Exception {
+        UUID documentId = UUID.randomUUID();
+        String ownerHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        String expiresAt = Instant.now().plusSeconds(3600).toString();
+        String event = "{\"specversion\":\"1.0\",\"schemaVersion\":\"v1\","
+                + "\"type\":\"document.scan.completed\",\"data\":{"
+                + "\"documentId\":\"" + documentId + "\",\"institutionId\":\"" + INSTITUTION
+                + "\",\"scanStatus\":\"AVAILABLE\",\"ownerHash\":\"" + ownerHash
+                + "\",\"expiresAt\":\"" + expiresAt + "\"}}";
+
+        DocumentReferenceProjection projection = new DocumentReferenceProjection(dataSource, new ObjectMapper());
+        projection.consume(event);
+        projection.consume(event);
+
+        try (var query = dataSource.getConnection().prepareStatement(
+                "select applicant_reference, applicant_reference_hash, scan_status from document_references where document_id = ?")) {
+            query.setObject(1, documentId);
+            try (var rows = query.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("event-projection", rows.getString("applicant_reference"));
+                assertEquals(ownerHash, rows.getString("applicant_reference_hash"));
+                assertEquals("CLEAN", rows.getString("scan_status"));
+                assertFalse(rows.next());
+            }
+        }
+    }
+
+    @Test
     void lifecycleCoversVerificationInformationOfferAcceptWithdrawAndReject() {
         Authentication operator = operator(INSTITUTION);
         AdmissionCycle cycle = service.createCycle(operator, cycleCommand(INSTITUTION, "cycle-two"),

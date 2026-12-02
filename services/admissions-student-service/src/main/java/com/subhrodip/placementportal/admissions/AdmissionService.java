@@ -623,7 +623,8 @@ public final class AdmissionService {
             throw new AdmissionException(AdmissionError.INVALID_REQUEST);
         }
         try (PreparedStatement statement = connection.prepareStatement(
-                "select applicant_reference, scan_status, expires_at from document_references where document_id = ? and institution_id = ? for share")) {
+                "select applicant_reference, applicant_reference_hash, scan_status, expires_at "
+                        + "from document_references where document_id = ? and institution_id = ? for share")) {
             for (UUID documentId : command.documentIds()) {
                 if (documentId == null) {
                     throw new AdmissionException(AdmissionError.INVALID_REQUEST);
@@ -631,7 +632,14 @@ public final class AdmissionService {
                 statement.setObject(1, documentId);
                 statement.setObject(2, command.institutionId());
                 try (ResultSet result = statement.executeQuery()) {
-                    if (!result.next() || !command.applicantReference().equals(result.getString("applicant_reference"))
+                    if (!result.next()) {
+                        throw new AdmissionException(AdmissionError.ACCESS_DENIED);
+                    }
+                    String applicantReference = result.getString("applicant_reference");
+                    String applicantHash = result.getString("applicant_reference_hash");
+                    boolean applicantMatches = command.applicantReference().equals(applicantReference)
+                            || applicantHash != null && fingerprint(command.applicantReference()).equals(applicantHash);
+                    if (!applicantMatches
                             || !"CLEAN".equals(result.getString("scan_status"))
                             || !result.getTimestamp("expires_at").toInstant().isAfter(Instant.now())) {
                         throw new AdmissionException(AdmissionError.ACCESS_DENIED);
