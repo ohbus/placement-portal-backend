@@ -230,7 +230,8 @@ public final class AcademicService {
             if (prior != null) return readResult(prior);
             try (PreparedStatement lock = connection.prepareStatement(
                     "select o.capacity,o.state,c.prerequisites from offerings o join courses c on c.course_id=o.course_id "
-                            + "where o.offering_id=? and o.institution_id=? for update")) {
+                            + "join terms t on t.term_id=o.term_id and t.institution_id=o.institution_id "
+                            + "where o.offering_id=? and o.institution_id=? and t.state='ACTIVE' for update")) {
                 lock.setObject(1, command.offeringId()); lock.setObject(2, command.institutionId());
                 try (ResultSet rs = lock.executeQuery()) {
                     if (!rs.next() || !"OPEN".equals(rs.getString("state"))) throw new AcademicException("REGISTRATION_OFFERING_INVALID", "offering is not open");

@@ -54,10 +54,14 @@ class AcademicServiceIntegrationTest {
         assertEquals(year.id(), duplicateYear.id());
         AcademicResult term = service.createTerm(operator(), new TermCommand(INSTITUTION, year.id(), "Autumn",
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 12, 31)), "term-key-1", "setup", UUID.randomUUID());
+        AcademicResult programme = service.createProgramme(operator(), new ProgrammeCommand(INSTITUTION, "BSC", "Computer Science"),
+                "programme-key-1", "setup", UUID.randomUUID());
+        AcademicResult curriculum = service.createCurriculum(operator(), new CurriculumCommand(INSTITUTION, programme.id(), "v1", true),
+                "curriculum-key-1", "setup", UUID.randomUUID());
         AcademicResult course = service.createCourse(operator(), new CourseCommand(INSTITUTION, "CS101", "Foundations", 4,
                 List.of()), "course-key-1", "setup", UUID.randomUUID());
         AcademicResult offering = service.createOffering(operator(), new OfferingCommand(INSTITUTION, term.id(), course.id(),
-                "A", 1, "faculty"), "offering-key-1", "setup", UUID.randomUUID());
+                curriculum.id(), "A", 1, "faculty"), "offering-key-1", "setup", UUID.randomUUID());
         AcademicResult registration = service.register(operator(), new RegistrationCommand(INSTITUTION, STUDENT, offering.id()),
                 "registration-key-1", "setup", UUID.randomUUID());
         assertEquals("ACTIVE", registration.state());
