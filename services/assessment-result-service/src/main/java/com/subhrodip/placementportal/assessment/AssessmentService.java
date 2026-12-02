@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.assessment;
 
+import io.micrometer.core.instrument.Metrics;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Singleton;
 
@@ -121,6 +122,7 @@ public class AssessmentService {
                         "assessment.mark.record", command.reason(), "MARK_ENTERED");
                 complete(connection, "assessment.mark.record", command.institutionId(), idempotencyKey, markId);
                 connection.commit();
+                Metrics.counter("assessment.operations", "operation", "mark", "outcome", "entered").increment();
                 return markId;
             } catch (SQLException | RuntimeException exception) {
                 rollback(connection);
@@ -159,6 +161,8 @@ public class AssessmentService {
                         "MARK_" + targetState);
                 complete(connection, operation, institutionId, idempotencyKey, current.markId());
                 connection.commit();
+                Metrics.counter("assessment.operations", "operation", "mark_" + targetState.toLowerCase(Locale.ROOT),
+                        "outcome", "advanced").increment();
                 return current.markId();
             } catch (SQLException | RuntimeException exception) {
                 rollback(connection);
@@ -195,6 +199,7 @@ public class AssessmentService {
                         studentId, mark, null, reason);
                 complete(connection, "assessment.result.publish", institutionId, idempotencyKey, result.resultId());
                 connection.commit();
+                Metrics.counter("assessment.operations", "operation", "result_publish", "outcome", "published").increment();
                 return result;
             } catch (SQLException | RuntimeException exception) {
                 rollback(connection);
@@ -237,6 +242,7 @@ public class AssessmentService {
                         previous.resultId(), reason);
                 complete(connection, "assessment.result.correct", institutionId, idempotencyKey, result.resultId());
                 connection.commit();
+                Metrics.counter("assessment.operations", "operation", "result_correct", "outcome", "corrected").increment();
                 return result;
             } catch (SQLException | RuntimeException exception) {
                 rollback(connection);
@@ -277,6 +283,7 @@ public class AssessmentService {
                         "assessment.transcript.generate", reason, "TRANSCRIPT_CREATED");
                 complete(connection, "assessment.transcript.generate", institutionId, idempotencyKey, transcriptId);
                 connection.commit();
+                Metrics.counter("assessment.operations", "operation", "transcript_generate", "outcome", "created").increment();
                 return new TranscriptView(transcriptId, institutionId, studentId, resultVersionId, reference, expiresAt);
             } catch (SQLException | RuntimeException exception) {
                 rollback(connection);
@@ -298,6 +305,7 @@ public class AssessmentService {
             if (!transcript.expiresAt().isAfter(Instant.now())) {
                 throw new AssessmentException(AssessmentError.TRANSCRIPT_UNAVAILABLE);
             }
+            Metrics.counter("assessment.operations", "operation", "transcript_get", "outcome", "served").increment();
             return transcript;
         } catch (SQLException exception) {
             throw new AssessmentException(AssessmentError.DATABASE_UNAVAILABLE);
