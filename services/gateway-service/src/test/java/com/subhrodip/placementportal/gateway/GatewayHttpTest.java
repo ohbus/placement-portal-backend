@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Property(name = "micronaut.security.token.jwt.claims-validators.expiration", value = "true")
 @Property(name = "micronaut.security.token.jwt.claims-validators.not-before", value = "true")
 @Property(name = "PLATFORM_ACCESS_URL", value = "http://127.0.0.1:65535")
+@Property(name = "placementportal.telemetry.otlp-endpoint", value = "")
 @Property(name = "micronaut.security.token.jwt.signatures.jwks.keycloak.url",
         value = "http://127.0.0.1:65535/test-only-disabled")
 @Property(name = "micronaut.security.token.jwt.signatures.secret.test.secret",
