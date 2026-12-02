@@ -117,6 +117,14 @@ NODE
       echo "telemetry smoke failed: Tempo has no trace for correlation $correlation" >&2
       exit 1
     fi
+    node - "$loki_response" "$tempo_response" <<'NODE'
+const forbidden = /(email|phone|aadhaar|apaar|roll[-_ ]?number|document[-_ ]?content|query[_ ]?text|stack[-_ ]?trace|exception[_ ]?class|raw[_ ]?exception|secret|password|credential|bearer\s+[a-z0-9._~-]+)/i;
+for (const [name, payload] of [['Loki', process.argv[2]], ['Tempo', process.argv[3]]]) {
+  if (forbidden.test(payload)) {
+    throw new Error(`${name} telemetry payload contains prohibited data`);
+  }
+}
+NODE
   fi
 fi
 echo "telemetry smoke contract passed"
