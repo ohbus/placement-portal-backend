@@ -109,3 +109,18 @@ jobs:
       - run: make full-verification
       - name: Verify checkout remains clean after Docker verification
         run: test -z "$(git status --porcelain --untracked-files=all)"
+
+  recovery-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Run checked-in recovery evidence matrix
+        run: TESTCONTAINERS_ENABLED=true make recovery-evidence
+      - name: Verify checkout remains clean after recovery evidence
+        run: test -z "$(git status --porcelain --untracked-files=all)"
