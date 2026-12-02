@@ -73,15 +73,22 @@ NODE
       echo "telemetry smoke failed: Loki has no gateway log for correlation $correlation" >&2
       exit 1
     fi
-    tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
-      --data-urlencode "q={.placement.correlation_id = \"$correlation\"}")" || {
-      echo "telemetry smoke failed: Tempo correlation query returned an error" >&2
-      exit 1
-    }
-    node -e 'const x=JSON.parse(process.argv[1]); if (!(x.traces?.length || x.traces?.data?.length)) process.exit(1)' "$tempo_response" || {
+    tempo_found=false
+    tempo_response=""
+    # Tempo indexes spans after ingestion; retry within the same bounded window as Loki.
+    for ((attempt = 1; attempt <= 12; attempt++)); do
+      if tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
+        --data-urlencode "q={.placement.correlation_id = \"$correlation\"}")" \
+        && node -e 'const x=JSON.parse(process.argv[1]); if (!(x.traces?.length || x.traces?.data?.length)) process.exit(1)' "$tempo_response"; then
+        tempo_found=true
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$tempo_found" != true ]]; then
       echo "telemetry smoke failed: Tempo has no trace for correlation $correlation" >&2
       exit 1
-    }
+    fi
   fi
 fi
 echo "telemetry smoke contract passed"
