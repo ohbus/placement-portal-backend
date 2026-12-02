@@ -9,19 +9,7 @@ final class AcademicAuthorization {
     }
 
     static void requireInstitution(Authentication authentication, UUID institutionId, String reason) {
-        if (authentication == null || institutionId == null || authentication.getName() == null
-                || authentication.getName().isBlank()
-                || authentication.getAttributes().get("iss") == null
-                || String.valueOf(authentication.getAttributes().get("iss")).isBlank()) {
-            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "authorization context is required");
-        }
-        Object claim = authentication.getAttributes().get("institution_id");
-        if (claim == null || !institutionId.toString().equals(claim.toString())) {
-            throw new AcademicException("ACADEMIC_SCOPE_DENIED", "institution scope is invalid");
-        }
-        if (!"true".equals(String.valueOf(authentication.getAttributes().get("authorization_projection_fresh")))) {
-            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "authorization projection is stale");
-        }
+        requireFreshScope(authentication, institutionId);
         boolean operator = authentication.getRoles().stream().anyMatch(role ->
                 role.equals("institution-operator") || role.equals("faculty")
                         || role.equals("academic-admin") || role.equals("platform-super-admin"));
@@ -36,6 +24,34 @@ final class AcademicAuthorization {
         if (authentication.getRoles().contains("platform-super-admin")
                 && !"MFA_RECENT".equals(authentication.getAttributes().get("mfa_assurance"))) {
             throw new AcademicException("ACADEMIC_MFA_REQUIRED", "recent MFA assurance is required");
+        }
+    }
+
+    static void requireRegistration(Authentication authentication, UUID institutionId, UUID studentId, String reason) {
+        requireFreshScope(authentication, institutionId);
+        if (authentication.getRoles().contains("student")) {
+            Object claim = authentication.getAttributes().get("student_id");
+            if (studentId == null || claim == null || !studentId.toString().equals(claim.toString())) {
+                throw new AcademicException("ACADEMIC_SCOPE_DENIED", "student registration scope is invalid");
+            }
+            return;
+        }
+        requireInstitution(authentication, institutionId, reason);
+    }
+
+    private static void requireFreshScope(Authentication authentication, UUID institutionId) {
+        if (authentication == null || institutionId == null || authentication.getName() == null
+                || authentication.getName().isBlank()
+                || authentication.getAttributes().get("iss") == null
+                || String.valueOf(authentication.getAttributes().get("iss")).isBlank()) {
+            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "authorization context is required");
+        }
+        Object claim = authentication.getAttributes().get("institution_id");
+        if (claim == null || !institutionId.toString().equals(claim.toString())) {
+            throw new AcademicException("ACADEMIC_SCOPE_DENIED", "institution scope is invalid");
+        }
+        if (!"true".equals(String.valueOf(authentication.getAttributes().get("authorization_projection_fresh")))) {
+            throw new AcademicException("ACADEMIC_ACCESS_DENIED", "authorization projection is stale");
         }
     }
 

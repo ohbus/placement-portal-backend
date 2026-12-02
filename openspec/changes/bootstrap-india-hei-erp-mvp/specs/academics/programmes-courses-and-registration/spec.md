@@ -24,6 +24,10 @@ The system SHALL accept registration only for eligible students and valid offeri
 - **WHEN** an enrolled student registers for an open offering in the active term
 - **THEN** one registration is created and the student schedule reflects the offering
 
+#### Scenario: Scope student self-registration
+- **WHEN** a student principal submits a registration for an institution and student identifier
+- **THEN** the request is accepted only when the fresh institution scope and student identifier claim match the command
+
 #### Scenario: Reject invalid registration
 - **WHEN** the student exceeds capacity, repeats a course, violates curriculum or prerequisite rules, or targets another institution
 - **THEN** the request returns a specific validation or permission problem and no registration is created

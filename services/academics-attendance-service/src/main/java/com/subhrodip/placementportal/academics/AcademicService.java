@@ -221,7 +221,7 @@ public final class AcademicService {
     public AcademicResult register(Authentication authentication, RegistrationCommand command, String key,
                                    String reason, UUID correlationId) {
         if (command == null || command.institutionId() == null || command.studentId() == null || command.offeringId() == null) throw invalid();
-        AcademicAuthorization.requireInstitution(authentication, command.institutionId(), reason);
+        AcademicAuthorization.requireRegistration(authentication, command.institutionId(), command.studentId(), reason);
         requireKey(key);
         UUID id = UUID.randomUUID();
         return tx(connection -> {

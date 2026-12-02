@@ -21,6 +21,24 @@ class AcademicAuthorizationTest {
     }
 
     @Test
+    void allowsOnlyTheScopedStudentToRegister() {
+        UUID student = UUID.randomUUID();
+        Map<String, Object> attributes = new HashMap<>(Map.of("iss", "issuer", "institution_id",
+                INSTITUTION.toString(), "authorization_projection_fresh", "true", "student_id", student.toString()));
+        Authentication actor = Authentication.build("student-subject", List.of("student"), attributes);
+        assertDoesNotThrow(() -> AcademicAuthorization.requireRegistration(actor, INSTITUTION, student, null));
+        assertDoesNotThrow(() -> AcademicAuthorization.requireRegistration(valid("operator", "institution-operator"),
+                INSTITUTION, student, "registration"));
+        assertEquals("ACADEMIC_SCOPE_DENIED", assertThrows(AcademicException.class,
+                () -> AcademicAuthorization.requireRegistration(actor, INSTITUTION, UUID.randomUUID(), null)).code());
+        assertEquals("ACADEMIC_SCOPE_DENIED", assertThrows(AcademicException.class,
+                () -> AcademicAuthorization.requireRegistration(actor, INSTITUTION, null, null)).code());
+        attributes.remove("student_id");
+        assertEquals("ACADEMIC_SCOPE_DENIED", assertThrows(AcademicException.class,
+                () -> AcademicAuthorization.requireRegistration(Authentication.build("student-subject", List.of("student"), attributes), INSTITUTION, student, null)).code());
+    }
+
+    @Test
     void rejectsMissingIssuerAndStaleProjection() {
         AcademicException missingIssuer = assertThrows(AcademicException.class,
                 () -> AcademicAuthorization.requireInstitution(Authentication.build("operator",
