@@ -94,13 +94,15 @@
   "runtimeBoundary": {
     "gatewayExposed": ["/api/v1/health", "/api/v1/topology"],
     "domainStages": "direct-service-integration-evidence",
-    "gatewayDomainJourney": "not-claimed"
+    "gatewayDomainJourney": "not-claimed",
+    "composeDomainJourney": "scripts/stack-e2e.sh#assert_full_domain_journey"
   },
   "expected": {
     "oneInstitution": true,
     "oneStudent": true,
     "orderedStages": true,
     "syntheticOnly": true,
-    "noGatewayDomainClaim": true
+    "noGatewayDomainClaim": true,
+    "composeAuthenticatedJourney": true
   }
 }

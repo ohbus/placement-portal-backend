@@ -124,6 +124,112 @@ common_headers=(
   -H "traceparent: $traceparent"
 )
 
+domain_request() {
+  local output="$1"
+  local expected="$2"
+  local port="$3"
+  local method="$4"
+  local path="$5"
+  local key="$6"
+  local body="${7:-}"
+  local status
+  local -a request=(--noproxy 127.0.0.1 "${common_headers[@]}"
+    -H 'X-Institution-Id: 00000000-0000-0000-0000-000000000001'
+    -H 'X-Access-Reason: compose synthetic lifecycle journey'
+    -H "Idempotency-Key: $key" -X "$method")
+  if [[ -n "$body" ]]; then
+    request+=(-H 'Content-Type: application/json' --data "$body")
+  fi
+  status="$(request_status "$output" "${request[@]}" "http://127.0.0.1:${port}${path}")"
+  require_status "$expected" "$status" "$output"
+}
+
+assert_full_domain_journey() {
+  local institution='00000000-0000-0000-0000-000000000001'
+  local programme_response cycle_response application_response transition_response enrolment_response
+  local year_response term_response curriculum_response course_response offering_response registration_response
+  local session_response mark_response fee_response demand_response scheme_response examination_response
+  local result_response transcript_response
+  local programme_id cycle_id application_id student_id year_id term_id curriculum_id course_id offering_id
+  local session_id scheme_id examination_id mark_id result_id today starts ends
+  local reason='compose synthetic lifecycle journey'
+
+  today="$(python3 -c 'from datetime import date; print(date.today().isoformat())')"
+  starts="$(python3 -c 'from datetime import date,timedelta; print((date.today()-timedelta(days=1)).isoformat())')"
+  ends="$(python3 -c 'from datetime import date,timedelta; print((date.today()+timedelta(days=30)).isoformat())')"
+
+  domain_request "$year_response" 201 8083 POST /api/v1/academics/years "journey-year-$run_id" \
+    "{\"institutionId\":\"$institution\",\"name\":\"Journey Year $run_id\",\"startsOn\":\"$starts\",\"endsOn\":\"$ends\"}"
+  year_id="$(json_field "$year_response" id)"
+  domain_request "$term_response" 201 8083 POST /api/v1/academics/terms "journey-term-$run_id" \
+    "{\"institutionId\":\"$institution\",\"yearId\":\"$year_id\",\"name\":\"Journey Term $run_id\",\"startsOn\":\"$starts\",\"endsOn\":\"$ends\"}"
+  term_id="$(json_field "$term_response" id)"
+  domain_request "$programme_response" 201 8083 POST /api/v1/academics/programmes "journey-programme-$run_id" \
+    "{\"institutionId\":\"$institution\",\"code\":\"JNY-$run_id\",\"name\":\"Synthetic Journey\"}"
+  programme_id="$(json_field "$programme_response" id)"
+  domain_request "$curriculum_response" 201 8083 POST /api/v1/academics/curricula "journey-curriculum-$run_id" \
+    "{\"institutionId\":\"$institution\",\"programmeId\":\"$programme_id\",\"version\":\"1\",\"active\":true}"
+  curriculum_id="$(json_field "$curriculum_response" id)"
+  domain_request "$course_response" 201 8083 POST /api/v1/academics/courses "journey-course-$run_id" \
+    "{\"institutionId\":\"$institution\",\"code\":\"JNY101-$run_id\",\"name\":\"Synthetic Course\",\"credits\":3,\"prerequisites\":[]}"
+  course_id="$(json_field "$course_response" id)"
+  domain_request "$offering_response" 201 8083 POST /api/v1/academics/offerings "journey-offering-$run_id" \
+    "{\"institutionId\":\"$institution\",\"termId\":\"$term_id\",\"courseId\":\"$course_id\",\"curriculumId\":\"$curriculum_id\",\"section\":\"A\",\"capacity\":30,\"facultySubject\":\"provider-admin\"}"
+  offering_id="$(json_field "$offering_response" id)"
+
+  domain_request "$cycle_response" 201 8082 POST /api/v1/admissions/cycles "journey-cycle-$run_id" \
+    "{\"institutionId\":\"$institution\",\"name\":\"Synthetic Cycle $run_id\",\"opensAt\":\"${starts}T00:00:00Z\",\"closesAt\":\"${ends}T23:59:59Z\"}"
+  cycle_id="$(json_field "$cycle_response" cycleId)"
+  domain_request "$application_response" 201 8082 POST /api/v1/applications "journey-application-$run_id" \
+    "{\"institutionId\":\"$institution\",\"cycleId\":\"$cycle_id\",\"programmeId\":\"$programme_id\",\"applicantReference\":\"synthetic-$run_id\",\"documentIds\":[]}"
+  application_id="$(json_field "$application_response" applicationId)"
+  for transition in START_REVIEW VERIFY OFFER ACCEPT; do
+    transition_response="$work_dir/journey-$transition.json"
+    domain_request "$transition_response" 200 8082 POST "/api/v1/applications/$application_id/transitions" "journey-transition-$transition-$run_id" \
+      "{\"institutionId\":\"$institution\",\"action\":\"$transition\",\"requestedItems\":[],\"reason\":\"$reason\"}"
+  done
+  enrolment_response="$work_dir/journey-enrolment.json"
+  domain_request "$enrolment_response" 201 8082 POST /api/v1/enrolments "journey-enrolment-$run_id" \
+    "{\"applicationId\":\"$application_id\",\"institutionId\":\"$institution\",\"operatingInstitutionId\":\"$institution\",\"awardingInstitutionId\":\"$institution\"}"
+  student_id="$(json_field "$enrolment_response" studentId)"
+
+  domain_request "$registration_response" 201 8083 POST /api/v1/academics/registrations "journey-registration-$run_id" \
+    "{\"institutionId\":\"$institution\",\"studentId\":\"$student_id\",\"offeringId\":\"$offering_id\"}"
+  domain_request "$session_response" 201 8083 POST /api/v1/academics/attendance/sessions "journey-session-$run_id" \
+    "{\"institutionId\":\"$institution\",\"offeringId\":\"$offering_id\",\"sessionDate\":\"$today\"}"
+  session_id="$(json_field "$session_response" id)"
+  domain_request "$mark_response" 201 8083 POST /api/v1/academics/attendance/marks "journey-attendance-$run_id" \
+    "{\"institutionId\":\"$institution\",\"sessionId\":\"$session_id\",\"studentId\":\"$student_id\",\"status\":\"PRESENT\"}"
+
+  domain_request "$fee_response" 201 8084 POST /api/v1/finance/fee-structures "journey-fee-$run_id" \
+    "{\"institutionId\":\"$institution\",\"academicTermId\":\"$term_id\",\"name\":\"Synthetic Fee\",\"amount\":\"1000.00\",\"reason\":\"$reason\"}"
+  for _ in $(seq 1 15); do
+    demand_response="$work_dir/journey-demand.json"
+    demand_status="$(request_status "$demand_response" --noproxy 127.0.0.1 "${common_headers[@]}" -H 'X-Access-Reason: compose synthetic lifecycle journey' -H "Idempotency-Key: journey-demand-$run_id" -H 'Content-Type: application/json' -X POST http://127.0.0.1:8084/api/v1/finance/demands --data "{\"institutionId\":\"$institution\",\"studentId\":\"$student_id\",\"academicTermId\":\"$term_id\",\"amount\":\"1000.00\",\"concession\":\"0.00\",\"dueDate\":\"$ends\",\"reason\":\"$reason\"}")"
+    [[ "$demand_status" == 201 ]] && break
+    sleep 1
+  done
+  require_status 201 "$demand_status" "$demand_response"
+
+  domain_request "$scheme_response" 200 8085 POST /api/v1/assessment/schemes "journey-scheme-$run_id" \
+    "{\"institutionId\":\"$institution\",\"name\":\"Synthetic Scheme\",\"passMark\":\"40\",\"maxMark\":\"100\",\"reason\":\"$reason\"}"
+  scheme_id="$(json_field "$scheme_response" schemeId)"
+  domain_request "$examination_response" 200 8085 POST /api/v1/assessment/examinations "journey-exam-$run_id" \
+    "{\"institutionId\":\"$institution\",\"schemeId\":\"$scheme_id\",\"courseId\":\"$course_id\",\"termId\":\"$term_id\",\"startsAt\":\"${today}T09:00:00Z\",\"reason\":\"$reason\"}"
+  examination_id="$(json_field "$examination_response" examinationId)"
+  domain_request "$mark_response" 200 8085 POST /api/v1/assessment/marks "journey-assessment-mark-$run_id" \
+    "{\"institutionId\":\"$institution\",\"examinationId\":\"$examination_id\",\"studentId\":\"$student_id\",\"mark\":\"85\",\"reason\":\"$reason\",\"componentMarks\":{}}"
+  mark_id="$(json_field "$mark_response" markId)"
+  for state in REVIEWED MODERATED APPROVED; do
+    domain_request "$work_dir/journey-mark-$state.json" 200 8085 POST "/api/v1/assessment/marks/$institution/$examination_id/$student_id/$state" "journey-mark-$state-$run_id" '{}'
+  done
+  domain_request "$result_response" 200 8085 POST "/api/v1/assessment/results/$institution/$examination_id/$student_id/publish" "journey-publish-$run_id" '{}'
+  result_id="$(json_field "$result_response" resultId)"
+  domain_request "$transcript_response" 200 8085 POST "/api/v1/assessment/transcripts/$institution/$student_id" "journey-transcript-$run_id" '{}'
+  [[ -n "$(json_field "$transcript_response" transcriptId)" && -n "$result_id" && -n "$mark_id" ]] || exit 1
+  echo "full authenticated domain lifecycle passed: student=$student_id result=$result_id transcript=$(json_field "$transcript_response" transcriptId)"
+}
+
 health_response="$work_dir/health.json"
 health_status="$(request_status "$health_response" "$gateway_url/api/v1/health")"
 require_status 200 "$health_status" "$health_response"
@@ -138,6 +244,8 @@ missing_reason_response="$work_dir/missing-reason.json"
 missing_reason_status="$(request_status "$missing_reason_response" "${common_headers[@]}" "$gateway_url/api/v1/topology/institutions")"
 require_status 422 "$missing_reason_status" "$missing_reason_response"
 [[ "$(json_field "$missing_reason_response" errorName)" == ACCESS_REASON_REQUIRED ]]
+
+assert_full_domain_journey
 
 create_institution() {
   local key="$1"
