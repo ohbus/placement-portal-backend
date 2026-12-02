@@ -29,7 +29,8 @@ public final class GatewayTelemetry {
 
     private final OpenTelemetrySdk sdk;
 
-    public GatewayTelemetry(@Property(name = "OTEL_EXPORTER_OTLP_ENDPOINT", defaultValue = "") String endpoint) {
+    public GatewayTelemetry(
+            @Property(name = "placementportal.telemetry.otlp-endpoint", defaultValue = "") String endpoint) {
         if (endpoint == null || endpoint.isBlank()) {
             sdk = null;
             return;
