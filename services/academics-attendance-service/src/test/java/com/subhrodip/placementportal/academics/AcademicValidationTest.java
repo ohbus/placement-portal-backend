@@ -74,4 +74,13 @@ class AcademicValidationTest {
                 new CourseCommand(INSTITUTION, "", "Course", 3, List.of()));
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatus());
     }
+
+    @Test
+    void controllerRejectsMissingOrInvalidBoundedAttendancePolicy() {
+        AcademicController controller = new AcademicController(SERVICE);
+        var missing = controller.shortageReport(FACULTY, UUID.randomUUID(), INSTITUTION, "report", null, 30);
+        assertEquals(HttpStatus.BAD_REQUEST, missing.getStatus());
+        var invalid = controller.shortageReport(FACULTY, UUID.randomUUID(), INSTITUTION, "report", 101, 30);
+        assertEquals(HttpStatus.BAD_REQUEST, invalid.getStatus());
+    }
 }

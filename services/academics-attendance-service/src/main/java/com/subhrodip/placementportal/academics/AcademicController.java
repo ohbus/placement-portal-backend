@@ -9,6 +9,7 @@ import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.PathVariable;
 import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
@@ -124,6 +125,28 @@ public final class AcademicController {
         try {
             return HttpResponse.ok(Map.of("student_id", studentId, "absent_sessions",
                     service.shortage(auth, institutionId, studentId, reason)));
+        } catch (AcademicException exception) {
+            return problem(exception);
+        }
+    }
+
+    @Get("/attendance/shortages/{studentId}/report")
+    public HttpResponse<?> shortageReport(Authentication auth, @PathVariable UUID studentId,
+                                          @Header("X-Institution-Id") UUID institutionId,
+                                          @Header("X-Access-Reason") @Nullable String reason,
+                                          @QueryValue("minimum_percentage") @Nullable Integer minimumPercentage,
+                                          @QueryValue("window_days") @Nullable Integer windowDays) {
+        try {
+            if (minimumPercentage == null || windowDays == null) {
+                throw new AcademicException("ACADEMIC_INVALID_REQUEST", "attendance policy is required");
+            }
+            AttendanceReport report = service.shortageReport(auth, institutionId, studentId, reason,
+                    new AttendancePolicy(minimumPercentage, windowDays));
+            return HttpResponse.ok(Map.of("student_id", studentId, "total_sessions", report.totalSessions(),
+                    "attended_sessions", report.attendedSessions(), "absent_sessions", report.absentSessions(),
+                    "attendance_percent", report.attendancePercent(), "shortage", report.shortage()));
+        } catch (IllegalArgumentException exception) {
+            return problem(new AcademicException("ACADEMIC_INVALID_REQUEST", "attendance policy is invalid"));
         } catch (AcademicException exception) {
             return problem(exception);
         }

@@ -58,6 +58,9 @@ The system SHALL calculate configured attendance thresholds, expose shortage rep
 - **WHEN** an authorized operator requests a shortage report with a valid minimum percentage and rolling window
 - **THEN** only sessions inside that window contribute to the total, attended, absent, and shortage values; the legacy report remains an unbounded historical view
 
+The bounded report is exposed at `GET /api/v1/academics/attendance/shortages/{studentId}/report` and requires
+`X-Institution-Id`, `X-Access-Reason`, `minimum_percentage`, and `window_days`; invalid or missing policy values fail closed.
+
 ### Requirement: Attendance delivery is verified from contract through Compose
 The attendance workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
 
