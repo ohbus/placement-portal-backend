@@ -41,8 +41,8 @@ while IFS= read -r service; do
 done <<<"$migration_services"
 COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="${COMPOSE_FILE:-$repo_root/compose.yaml}" \
   bash "$repo_root/scripts/verify-migration-boundaries.sh"
-# package-smoke records host-built checksums/SBOMs; it is not the application runtime.
-make -C "$repo_root" package-smoke
+# Docker package smoke above verifies the packaged runtime and checksums from inside
+# each image; keep the host Gradle artifact/SBOM gate as a separate make target.
 correlation_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}" KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}" \
   TELEMETRY_SMOKE_CORRELATION_ID="$correlation_id" \

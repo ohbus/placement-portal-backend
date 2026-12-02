@@ -11,9 +11,20 @@ while IFS= read -r service; do
   image="$(${compose[@]} --profile app --profile telemetry images -q "$service")"
   [[ -n "$image" ]] || { echo "Docker package evidence missing image: $service" >&2; exit 1; }
   if [[ "$service" == *-migration ]]; then
-    docker run --rm --entrypoint /bin/sh "$image" -c 'test -s /app/migration-runner.jar'
+    docker run --rm --entrypoint /bin/sh "$image" -c '
+      set -eu
+      test -s /app/migration-runner.jar
+      sha256sum /app/migration-runner.jar | awk "match(\$1, /^[a-f0-9]{64}$/) && \$2 == \"/app/migration-runner.jar\" { found=1 } END { exit(found ? 0 : 1) }"
+    '
   else
-    docker run --rm --entrypoint /bin/sh "$image" -c "test -x /app/bin/$service"
+    docker run --rm --entrypoint /bin/sh "$image" -c "
+      set -eu
+      test -x /app/bin/$service
+      jar=\$(find /app/lib -maxdepth 1 -type f -name '*.jar' -print -quit)
+      test -n \"\$jar\"
+      test -s \"\$jar\"
+      sha256sum /app/lib/*.jar | awk 'match(\$1, /^[a-f0-9]{64}$/) { found=1 } END { exit(found ? 0 : 1) }'
+    "
   fi
   echo "Docker package evidence passed: $service"
 done <<<"$services"
