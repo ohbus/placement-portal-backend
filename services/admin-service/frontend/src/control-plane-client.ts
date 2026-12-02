@@ -1,4 +1,5 @@
 export type ControlPlaneResponse = Readonly<Record<string, string>>;
+export type ReplayResponse = Readonly<{ status: string; eventId: string }>;
 
 /** Typed client for the provider-only BFF routes; no business or privacy payloads cross the UI boundary. */
 export class ControlPlaneClient {
@@ -17,5 +18,20 @@ export class ControlPlaneClient {
   dashboards(): Promise<ControlPlaneResponse> { return this.read('dashboards'); }
   scope(institutionId: string): Promise<ControlPlaneResponse> {
     return this.read(`scope?institutionId=${encodeURIComponent(institutionId)}`);
+  }
+
+  async replay(eventId: string, idempotencyKey: string): Promise<ReplayResponse> {
+    const response = await fetch('/api/v1/admin/reliability/replay', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Access-Reason': 'provider-dlq-replay',
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify({ eventId }),
+    });
+    if (!response.ok) throw new Error(`replay request failed (${response.status})`);
+    return response.json() as Promise<ReplayResponse>;
   }
 }

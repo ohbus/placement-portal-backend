@@ -8,6 +8,7 @@ h1 { margin: 0 0 .4rem; font-size: clamp(1.7rem, 3vw, 2.5rem); }
 .badge { border-radius: 999px; padding: .45rem .8rem; font-size: .82rem; font-weight: 700; background: #e7eefb; color: #1c4d9b; white-space: nowrap; }
 .badge.warn { background: #fff3d6; color: #8a5b00; }
 .scope { background: #fff; border: 1px solid #dfe6f2; border-radius: .9rem; padding: 1rem; margin-bottom: 1rem; }
+.scope + .scope { margin-top: 1rem; }
 .scope label { display: block; font-size: .82rem; font-weight: 700; margin-bottom: .35rem; }
 .scope-row { display: flex; gap: .6rem; }
 input { flex: 1; min-width: 0; border: 1px solid #bcc8dc; border-radius: .45rem; padding: .65rem .75rem; font: inherit; }

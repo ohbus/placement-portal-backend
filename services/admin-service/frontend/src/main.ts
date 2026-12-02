@@ -18,6 +18,11 @@ type Card = { title: string; value: string; detail: string };
         <div class="scope-row"><input id="institution" [value]="institution()" (input)="institution.set($any($event.target).value)" placeholder="Institution UUID" autocomplete="off" /><button type="button" (click)="loadScope()">Check scope</button></div>
         @if (scope()) { <p class="detail" role="status">{{ scope() }}</p> }
       </section>
+      <section class="scope" aria-labelledby="replay-heading">
+        <label id="replay-heading" for="event-id">Authorized DLQ replay</label>
+        <div class="scope-row"><input id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" placeholder="Event UUID" autocomplete="off" /><button type="button" (click)="replay()">Replay event</button></div>
+        @if (replayStatus()) { <p class="detail" role="status">{{ replayStatus() }}</p> }
+      </section>
       <section class="grid" aria-label="Provider controls">
         @for (card of cards(); track card.title) { <article class="card"><h2>{{ card.title }}</h2><p class="value">{{ card.value }}</p><p class="detail">{{ card.detail }}</p></article> }
       </section>
@@ -29,6 +34,8 @@ class AppComponent {
   private readonly client = new ControlPlaneClient();
   readonly institution = signal('');
   readonly scope = signal('');
+  readonly eventId = signal('');
+  readonly replayStatus = signal('');
   readonly cards = signal<Card[]>([
     { title: 'Service health', value: 'Loading…', detail: 'Health and readiness remain outside business mutation controls.' },
     { title: 'Broker / DLQ', value: 'Loading…', detail: 'DLQ replay is a separately authorized operation.' },
@@ -45,6 +52,15 @@ class AppComponent {
     if (!id) { this.scope.set('Enter an institution UUID to check scope.'); return; }
     try { const body = await this.client.scope(id); this.scope.set(body.scope ?? 'No visible scope'); }
     catch { this.scope.set('Scope unavailable; authorization failed closed.'); }
+  }
+
+  async replay(): Promise<void> {
+    const id = this.eventId().trim();
+    if (!id) { this.replayStatus.set('Enter an event UUID to replay.'); return; }
+    try {
+      const body = await this.client.replay(id, `ui-replay-${crypto.randomUUID()}`);
+      this.replayStatus.set(`${body.status}: ${body.eventId}`);
+    } catch { this.replayStatus.set('Replay unavailable; authorization or dependency checks failed closed.'); }
   }
 
   async load(): Promise<void> {
