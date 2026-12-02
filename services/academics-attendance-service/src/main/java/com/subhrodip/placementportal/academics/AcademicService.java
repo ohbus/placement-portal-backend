@@ -352,10 +352,27 @@ public final class AcademicService {
     }
 
     public long shortage(Authentication authentication, UUID institutionId, UUID studentId, String reason) {
+        return shortageReport(authentication, institutionId, studentId, reason, AttendancePolicy.defaults()).absentSessions();
+    }
+
+    public AttendanceReport shortageReport(Authentication authentication, UUID institutionId, UUID studentId,
+                                           String reason, AttendancePolicy policy) {
         AcademicAuthorization.requireInstitution(authentication, institutionId, reason);
-        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement("select count(*) from attendance_marks m where m.institution_id=? and m.student_id=? and m.status='ABSENT'")) {
-            statement.setObject(1, institutionId); statement.setObject(2, studentId);
-            try (ResultSet rs = statement.executeQuery()) { rs.next(); return rs.getLong(1); }
+        if (studentId == null || policy == null) throw invalid();
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select count(*) as total, count(*) filter (where m.status='PRESENT') as attended, "
+                        + "count(*) filter (where m.status='ABSENT') as absent "
+                        + "from attendance_marks m join attendance_sessions s on s.session_id=m.session_id "
+                        + "where m.institution_id=? and m.student_id=? and s.session_date >= current_date - (? * interval '1 day')")) {
+            statement.setObject(1, institutionId); statement.setObject(2, studentId); statement.setInt(3, policy.windowDays());
+            try (ResultSet rs = statement.executeQuery()) {
+                rs.next();
+                long total = rs.getLong("total");
+                long attended = rs.getLong("attended");
+                long absent = rs.getLong("absent");
+                int percent = total == 0 ? 100 : (int) Math.round(attended * 100.0 / total);
+                return new AttendanceReport(total, attended, absent, percent, percent < policy.minimumAttendancePercent());
+            }
         } catch (SQLException e) { throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE", "database is unavailable"); }
     }
 

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Exercises the mutation paths without requiring a second database container. */
 class AcademicServiceProxyCoverageTest {
@@ -48,6 +49,11 @@ class AcademicServiceProxyCoverageTest {
                 "mark-key-1", "faculty attendance", UUID.randomUUID());
         assertEquals(1, marked.version());
         assertEquals(1, service.shortage(operator, INSTITUTION, STUDENT, "report"));
+        AttendanceReport report = service.shortageReport(operator, INSTITUTION, STUDENT, "report",
+                new AttendancePolicy(75, 30));
+        assertEquals(1, report.totalSessions());
+        assertEquals(0, report.attendedSessions());
+        assertTrue(report.shortage());
         assertEquals("LOCKED", service.lockSession(operator, INSTITUTION, session, "lock-key-1", "close", UUID.randomUUID()).state());
         assertEquals("PRESENT", service.correct(operator, new CorrectionCommand(INSTITUTION, marked.markId(), "PRESENT", "approved"),
                 "correction-key-1", "approved", UUID.randomUUID()).status());
@@ -60,7 +66,8 @@ class AcademicServiceProxyCoverageTest {
                     case "next" -> !sql[0].contains("where offering_id=? and institution_id=? and student_id=?");
                     case "getString" -> args != null && args.length == 1 && "prerequisites".equals(String.valueOf(args[0])) ? "[]"
                             : args != null && args.length == 1 && args[0] instanceof Integer ? "faculty" : "OPEN";
-                    case "getLong" -> sql[0].contains("from attendance_marks m") ? 1L : 0L;
+                    case "getLong" -> sql[0].contains("from attendance_marks m")
+                            ? (args != null && args.length == 1 && "attended".equals(String.valueOf(args[0])) ? 0L : 1L) : 0L;
                     case "getInt" -> 1;
                     case "getObject" -> args != null && args.length == 2 ? UUID.randomUUID() : null;
                     case "close" -> null;
