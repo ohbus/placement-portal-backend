@@ -20,7 +20,7 @@ type Card = { title: string; value: string; detail: string };
       </section>
       <section class="scope" aria-labelledby="replay-heading">
         <label id="replay-heading" for="event-id">Authorized DLQ replay</label>
-        <div class="scope-row"><input id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" placeholder="Event UUID" autocomplete="off" /><button type="button" (click)="replay()">Replay event</button></div>
+        <div class="scope-row"><input id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" placeholder="DLQ record UUID" autocomplete="off" /><button type="button" (click)="replay()">Replay event</button></div>
         @if (replayStatus()) { <p class="detail" role="status">{{ replayStatus() }}</p> }
       </section>
       <section class="grid" aria-label="Provider controls">
@@ -59,7 +59,7 @@ class AppComponent {
     if (!id) { this.replayStatus.set('Enter an event UUID to replay.'); return; }
     try {
       const body = await this.client.replay(id, `ui-replay-${crypto.randomUUID()}`);
-      this.replayStatus.set(`${body.status}: ${body.eventId}`);
+      this.replayStatus.set(`${body.status}: ${body.commandId}`);
     } catch { this.replayStatus.set('Replay unavailable; authorization or dependency checks failed closed.'); }
   }
 

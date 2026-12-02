@@ -12,7 +12,7 @@ public final class AdminAuthorization {
             return false;
         }
         if (institutionId == null) {
-            return !blank(reason) && hasMfa(authentication);
+            return hasRole(authentication, "platform-super-admin") && !blank(reason) && hasMfa(authentication);
         }
         String claim = String.valueOf(authentication.getAttributes().getOrDefault("institution_id", ""));
         boolean global = hasRole(authentication, "platform-super-admin");
@@ -32,9 +32,23 @@ public final class AdminAuthorization {
     }
 
     public boolean canReplay(Authentication authentication, String reason, String idempotencyKey) {
-        return authentication != null && hasRole(authentication, "platform-super-admin")
-                && hasMfa(authentication) && !blank(reason) && idempotencyKey != null
-                && idempotencyKey.length() >= 8 && idempotencyKey.length() <= 128;
+        return canReplay(authentication, reason, idempotencyKey, "GLOBAL_PROVIDER", null);
+    }
+
+    public boolean canReplay(Authentication authentication, String reason, String idempotencyKey,
+                             String scope, UUID institutionId) {
+        if (authentication == null || !hasMfa(authentication) || blank(reason)
+                || idempotencyKey == null || idempotencyKey.length() < 8 || idempotencyKey.length() > 128) {
+            return false;
+        }
+        if ("GLOBAL_PROVIDER".equals(scope)) {
+            return hasRole(authentication, "platform-super-admin");
+        }
+        if (!"INSTITUTION".equals(scope) || institutionId == null || !hasProviderRole(authentication)) {
+            return false;
+        }
+        return institutionId.toString().equals(String.valueOf(
+                authentication.getAttributes().getOrDefault("institution_id", "")));
     }
 
     private static boolean hasProviderRole(Authentication authentication) {

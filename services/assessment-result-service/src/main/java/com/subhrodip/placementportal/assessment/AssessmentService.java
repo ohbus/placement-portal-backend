@@ -14,6 +14,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -303,8 +304,20 @@ public class AssessmentService {
                 UUID transcriptId = UUID.randomUUID();
                 Instant expiresAt = Instant.now().plusSeconds(300);
                 String reference = "private://transcripts/" + transcriptId;
-                execute(connection, "insert into transcript_documents(transcript_id,institution_id,student_id,result_version_id,document_reference,expires_at,created_at) values (?,?,?,?,?,?,now())",
-                        transcriptId, institutionId, studentId, resultVersionId, reference, Timestamp.from(expiresAt));
+                Savepoint transcriptInsert = connection.setSavepoint();
+                try {
+                    execute(connection, "insert into transcript_documents(transcript_id,institution_id,student_id,result_version_id,document_reference,expires_at,created_at) values (?,?,?,?,?,?,now())",
+                            transcriptId, institutionId, studentId, resultVersionId, reference, Timestamp.from(expiresAt));
+                } catch (SQLException exception) {
+                    if (!"23505".equals(exception.getSQLState())) throw exception;
+                    connection.rollback(transcriptInsert);
+                    TranscriptView concurrent = existingTranscript(connection, institutionId, studentId, resultVersionId);
+                    if (concurrent == null) throw exception;
+                    complete(connection, "assessment.transcript.generate", institutionId, idempotencyKey,
+                            concurrent.transcriptId());
+                    connection.commit();
+                    return concurrent;
+                }
                 record(connection, authentication, institutionId, transcriptId,
                         "assessment.transcript.generate", reason, "TRANSCRIPT_CREATED", context);
                 complete(connection, "assessment.transcript.generate", institutionId, idempotencyKey, transcriptId);

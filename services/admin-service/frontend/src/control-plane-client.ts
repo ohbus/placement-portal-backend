@@ -1,5 +1,5 @@
 export type ControlPlaneResponse = Readonly<Record<string, string>>;
-export type ReplayResponse = Readonly<{ status: string; eventId: string }>;
+export type ReplayResponse = Readonly<{ status: string; commandId: string; correlationId: string }>;
 export type AuditResponse = Readonly<{ scope: string; items: readonly unknown[]; nextCursor: string }>;
 
 /** Typed client for the provider-only BFF routes; no business or privacy payloads cross the UI boundary. */
@@ -34,7 +34,11 @@ export class ControlPlaneClient {
     return response.json() as Promise<AuditResponse>;
   }
 
-  async replay(eventId: string, idempotencyKey: string): Promise<ReplayResponse> {
+  async replay(dlqRecordId: string, idempotencyKey: string, scope = 'GLOBAL_PROVIDER', institutionId?: string): Promise<ReplayResponse> {
+    if (!dlqRecordId || !idempotencyKey || !['GLOBAL_PROVIDER', 'INSTITUTION'].includes(scope)
+      || (scope === 'INSTITUTION' && !institutionId) || (scope === 'GLOBAL_PROVIDER' && institutionId)) {
+      throw new Error('replay command must include a bounded scope and record identifier');
+    }
     const response = await fetch('/api/v1/admin/reliability/replay', {
       method: 'POST',
       credentials: 'include',
@@ -42,8 +46,9 @@ export class ControlPlaneClient {
         'Content-Type': 'application/json',
         'X-Access-Reason': 'provider-dlq-replay',
         'Idempotency-Key': idempotencyKey,
+        'X-Correlation-Id': crypto.randomUUID(),
       },
-      body: JSON.stringify({ eventId }),
+      body: JSON.stringify({ dlqRecordId, scope, ...(institutionId ? { institutionId } : {}) }),
     });
     if (!response.ok) throw new Error(`replay request failed (${response.status})`);
     return response.json() as Promise<ReplayResponse>;

@@ -32,6 +32,13 @@ class AdminAuthorizationTest {
     }
 
     @Test
+    void institutionOperatorCannotReadGlobalProviderScope() {
+        Authentication operator = Authentication.build("operator", List.of("institution-operator"),
+                Map.of("institution_id", institutionId.toString(), "mfa_assurance", "recent"));
+        assertFalse(authorization.canRead(operator, null, "support"));
+    }
+
+    @Test
     void unknownOrMissingAuthenticationFailsClosed() {
         assertFalse(authorization.canRead(null, institutionId, "support"));
         Authentication authentication = Authentication.build("user", List.of("student"), Map.of());
@@ -91,6 +98,17 @@ class AdminAuthorizationTest {
                 Map.of("mfa_assurance", "recent")), "support", "replay-0001"));
         assertFalse(authorization.canReplay(Authentication.build("provider", List.of("platform-super-admin"),
                 Map.of()), "support", "replay-0001"));
+
+        UUID institution = UUID.randomUUID();
+        Authentication operator = Authentication.build("operator", List.of("institution-operator"),
+                Map.of("institution_id", institution.toString(), "mfa_assurance", "recent"));
+        assertTrue(authorization.canReplay(operator, "support", "replay-0001", "INSTITUTION", institution));
+        assertFalse(authorization.canReplay(operator, "support", "replay-0001", "INSTITUTION", null));
+        assertFalse(authorization.canReplay(operator, "support", "replay-0001", "INSTITUTION", UUID.randomUUID()));
+        assertFalse(authorization.canReplay(operator, "support", "replay-0001", "GLOBAL_PROVIDER", null));
+        assertFalse(authorization.canReplay(operator, "support", "replay-0001", "UNKNOWN", institution));
+        assertFalse(authorization.canReplay(Authentication.build("student", List.of("student"),
+                Map.of("mfa_assurance", "recent")), "support", "replay-0001", "INSTITUTION", institution));
     }
 
 }

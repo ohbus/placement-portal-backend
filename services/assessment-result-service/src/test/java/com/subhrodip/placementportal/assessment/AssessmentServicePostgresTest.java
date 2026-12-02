@@ -15,10 +15,17 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -185,6 +192,93 @@ class AssessmentServicePostgresTest {
         }
         assertThrows(AssessmentException.class, () -> service.getTranscript(operator, INSTITUTION,
                 transcript.transcriptId(), "expired"));
+    }
+
+    @Test
+    void concurrentTranscriptGenerationCreatesOneArtifact() throws Exception {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        UUID scheme = service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "Concurrent", BigDecimal.valueOf(40), BigDecimal.valueOf(100), "setup"),
+                "scheme-concurrent");
+        UUID examination = service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup"), "exam-concurrent");
+        service.recordMark(operator, new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(95), "entry"),
+                "mark-concurrent");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-concurrent", "review");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "MODERATED", "moderate-concurrent", "moderate");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "APPROVED", "approve-concurrent", "approve");
+        service.publish(operator, INSTITUTION, examination, STUDENT, "publish-concurrent", "publish");
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("create function test_transcript_delay() returns trigger language plpgsql as $$ begin perform pg_sleep(0.2); return new; end $$");
+            statement.executeUpdate("create trigger test_transcript_delay before insert on transcript_documents for each row execute function test_transcript_delay()");
+        }
+
+        int callers = 8;
+        CountDownLatch ready = new CountDownLatch(callers);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(callers);
+        try {
+            List<Future<TranscriptView>> futures = new ArrayList<>();
+            for (int index = 0; index < callers; index++) {
+                String key = "transcript-concurrent-" + index;
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return service.generateTranscript(operator, INSTITUTION, STUDENT, key, "download");
+                }));
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            TranscriptView first = futures.get(0).get();
+            TranscriptView second = futures.get(1).get();
+            assertEquals(first.transcriptId(), second.transcriptId());
+        } finally {
+            executor.shutdownNow();
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("drop trigger if exists test_transcript_delay on transcript_documents");
+                statement.executeUpdate("drop function if exists test_transcript_delay()");
+            }
+        }
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select count(*) from transcript_documents where institution_id=? and student_id=?")) {
+            statement.setObject(1, INSTITUTION);
+            statement.setObject(2, STUDENT);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(1, rows.getInt(1));
+            }
+        }
+    }
+
+    @Test
+    void transcriptInsertFailureFailsClosed() throws Exception {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        UUID scheme = service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "Failure", BigDecimal.valueOf(40), BigDecimal.valueOf(100), "setup"),
+                "scheme-failure");
+        UUID examination = service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup"), "exam-failure");
+        service.recordMark(operator, new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(95), "entry"),
+                "mark-failure");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-failure", "review");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "MODERATED", "moderate-failure", "moderate");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "APPROVED", "approve-failure", "approve");
+        service.publish(operator, INSTITUTION, examination, STUDENT, "publish-failure", "publish");
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("create function test_transcript_failure() returns trigger language plpgsql as $$ begin raise exception 'synthetic insert failure' using errcode = '22000'; end $$");
+            statement.executeUpdate("create trigger test_transcript_failure before insert on transcript_documents for each row execute function test_transcript_failure()");
+        }
+        try {
+            AssessmentException failure = assertThrows(AssessmentException.class, () -> service.generateTranscript(
+                    operator, INSTITUTION, STUDENT, "transcript-failure", "download"));
+            assertEquals(AssessmentError.DATABASE_UNAVAILABLE, failure.error());
+        } finally {
+            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("drop trigger if exists test_transcript_failure on transcript_documents");
+                statement.executeUpdate("drop function if exists test_transcript_failure()");
+            }
+        }
     }
 
     @Test
