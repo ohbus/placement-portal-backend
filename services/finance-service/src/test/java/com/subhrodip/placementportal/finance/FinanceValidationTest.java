@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -162,6 +164,35 @@ final class FinanceValidationTest {
                 new PaymentCommand(INSTITUTION, DEMAND, amount(), "SUCCESS", "p".repeat(257), "reason")));
         assertInvalid(() -> service.callback(AUTH, "valid-key",
                 new CallbackCommand(INSTITUTION, DEMAND, amount(), "p".repeat(257), "SUCCESS", "reason")));
+    }
+
+    @Test
+    void eligibilityValidationRejectsMissingAndUnboundedFields() {
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", null));
+        EligibilityCommand valid = new EligibilityCommand(INSTITUTION, TERM, STUDENT, true,
+                LocalDate.now(ZoneOffset.UTC).plusDays(1).toString(), "reason");
+        assertInvalid(() -> service.setEligibility(AUTH, null, valid));
+        assertInvalid(() -> service.setEligibility(AUTH, "short", valid));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                null, TERM, STUDENT, true, valid.validUntil(), "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, null, STUDENT, true, valid.validUntil(), "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, null, true, valid.validUntil(), "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, null, "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, "", "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, "not-a-date", "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, LocalDate.now(ZoneOffset.UTC).toString(), "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, LocalDate.now(ZoneOffset.UTC).plusYears(1).plusDays(1).toString(), "reason")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, valid.validUntil(), "")));
+        assertInvalid(() -> service.setEligibility(AUTH, "valid-key", new EligibilityCommand(
+                INSTITUTION, TERM, STUDENT, true, valid.validUntil(), "r".repeat(1025))));
     }
 
     private static BigDecimal amount() {
