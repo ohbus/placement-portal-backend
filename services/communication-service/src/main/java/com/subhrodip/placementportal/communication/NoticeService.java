@@ -44,8 +44,14 @@ public final class NoticeService {
 
     public NoticeView publish(Authentication authentication, String idempotencyKey, String correlationId,
                               String reason, String mfa, NoticeCommand command) {
+        return publish(authentication, idempotencyKey, correlationId, null, reason, mfa, command);
+    }
+
+    public NoticeView publish(Authentication authentication, String idempotencyKey, String correlationId,
+                              String traceparent, String reason, String mfa, NoticeCommand command) {
         NoticeAuthorization.requireOperator(authentication, command == null ? null : command.institutionId(), reason, mfa);
         NoticeValidator.validate(idempotencyKey, correlationId, command);
+        NoticeValidator.validateTraceparent(traceparent);
         Optional<StoredNotice> prior = repository.findByIdempotency(command.institutionId(), idempotencyKey);
         String fingerprint = NoticeValidator.fingerprint(command);
         if (prior.isPresent()) {

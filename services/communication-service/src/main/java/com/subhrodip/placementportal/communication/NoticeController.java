@@ -8,6 +8,7 @@ import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.PathVariable;
 import io.micronaut.http.annotation.Post;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
@@ -28,15 +29,21 @@ public final class NoticeController {
     public HttpResponse<?> publish(Authentication authentication,
                                    @Header("Idempotency-Key") String idempotencyKey,
                                    @Header("X-Correlation-Id") String correlationId,
+                                   @Header("traceparent") @Nullable String traceparent,
                                    @Header("X-Access-Reason") String reason,
                                    @Header("X-MFA-Assurance") String mfa,
                                    @Body NoticeCommand command) {
         try {
             return HttpResponse.created(noticeService.publish(authentication, idempotencyKey, correlationId,
-                    reason, mfa, command));
+                    traceparent, reason, mfa, command));
         } catch (NoticeException exception) {
             return problem(exception.code());
         }
+    }
+
+    HttpResponse<?> publish(Authentication authentication, String idempotencyKey, String correlationId,
+                            String reason, String mfa, NoticeCommand command) {
+        return publish(authentication, idempotencyKey, correlationId, null, reason, mfa, command);
     }
 
     @Get("/{noticeId}")

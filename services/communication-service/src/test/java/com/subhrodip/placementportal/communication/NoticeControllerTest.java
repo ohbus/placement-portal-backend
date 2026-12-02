@@ -38,6 +38,10 @@ final class NoticeControllerTest {
         assertEquals(HttpStatus.CONFLICT, controller.publish(OPERATOR, "controller-key", correlation.toString(), "test",
                 "MFA_RECENT", new NoticeCommand(INSTITUTION, "welcome", 2, "students", "Welcome", "Synthetic",
                         command.recipients())).getStatus());
+        assertEquals(HttpStatus.CREATED, controller.publish(OPERATOR, "trace-key", correlation.toString(),
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "test", "MFA_RECENT", command).getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.publish(OPERATOR, "bad-trace", correlation.toString(),
+                "invalid", "test", "MFA_RECENT", command).getStatus());
     }
 
     @Test

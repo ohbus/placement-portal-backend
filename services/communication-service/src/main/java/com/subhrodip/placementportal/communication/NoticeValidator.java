@@ -9,6 +9,7 @@ import java.util.HexFormat;
 import java.util.regex.Pattern;
 
 final class NoticeValidator {
+    private static final String TRACEPARENT = "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$";
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PHONE = Pattern.compile("^\\+?[1-9][0-9]{7,14}$");
 
@@ -37,6 +38,12 @@ final class NoticeValidator {
             if (!deduplicationKeys.add(key)) {
                 throw new NoticeException(NoticeException.Code.INVALID_REQUEST);
             }
+        }
+    }
+
+    static void validateTraceparent(String traceparent) {
+        if (traceparent != null && !traceparent.isBlank() && !traceparent.matches(TRACEPARENT)) {
+            throw new NoticeException(NoticeException.Code.INVALID_REQUEST);
         }
     }
 
