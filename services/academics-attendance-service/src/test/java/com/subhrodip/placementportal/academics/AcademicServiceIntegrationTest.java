@@ -65,6 +65,10 @@ class AcademicServiceIntegrationTest {
         AcademicResult registration = service.register(operator(), new RegistrationCommand(INSTITUTION, STUDENT, offering.id()),
                 "registration-key-1", "setup", UUID.randomUUID());
         assertEquals("ACTIVE", registration.state());
+        AcademicException outsideTerm = assertThrows(AcademicException.class, () -> service.createSession(faculty(),
+                new SessionCommand(INSTITUTION, offering.id(), LocalDate.of(2028, 1, 1)), "session-outside-term", null,
+                UUID.randomUUID()));
+        assertEquals("ATTENDANCE_CONTEXT_INVALID", outsideTerm.code());
         AcademicResult session = service.createSession(faculty(), new SessionCommand(INSTITUTION, offering.id(),
                 LocalDate.of(2026, 9, 1)), "session-key-1", null, UUID.randomUUID());
         AttendanceView mark = service.mark(faculty(), new MarkCommand(INSTITUTION, session.id(), STUDENT, "ABSENT"),

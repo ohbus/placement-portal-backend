@@ -98,7 +98,7 @@ class AcademicFailurePathsTest {
                 "select 1 from registrations r", "insert into attendance_marks", "select status,session_id", "select faculty_subject"};
         int[] operations = {1, 3, 5, 5, 6, 7, 8, 8, 8, 9, 7};
         String[] codes = {"ACADEMIC_REFERENCE_INVALID", "ACADEMIC_REFERENCE_INVALID", "ACADEMIC_REFERENCE_INVALID",
-                "ACADEMIC_REFERENCE_INVALID", "REGISTRATION_OFFERING_INVALID", "ATTENDANCE_OFFERING_INVALID",
+                "ACADEMIC_REFERENCE_INVALID", "REGISTRATION_OFFERING_INVALID", "ATTENDANCE_CONTEXT_INVALID",
                 "ATTENDANCE_SESSION_LOCKED", "ATTENDANCE_STUDENT_INVALID", "ACADEMIC_DATABASE_UNAVAILABLE",
                 "ATTENDANCE_MARK_NOT_FOUND", "ACADEMIC_SCOPE_DENIED"};
         for (int i = 0; i < missing.length; i++) {

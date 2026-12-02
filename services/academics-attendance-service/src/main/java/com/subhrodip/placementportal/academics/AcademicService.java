@@ -263,7 +263,11 @@ public final class AcademicService {
             String intent = hash(command);
             String prior = claim(connection, "attendance.session.create", command.institutionId(), key, intent);
             if (prior != null) return readResult(prior);
-            if (!exists(connection, "select 1 from offerings where offering_id=? and institution_id=? and state='OPEN'", command.offeringId(), command.institutionId())) throw new AcademicException("ATTENDANCE_OFFERING_INVALID", "offering is not open");
+            if (!exists(connection, "select 1 from offerings o join terms t on t.term_id=o.term_id and t.institution_id=o.institution_id "
+                    + "where o.offering_id=? and o.institution_id=? and o.state='OPEN' and t.state='ACTIVE' "
+                    + "and ? between t.starts_on and t.ends_on", command.offeringId(), command.institutionId(), Date.valueOf(command.sessionDate()))) {
+                throw new AcademicException("ATTENDANCE_CONTEXT_INVALID", "session date is outside the active academic term");
+            }
             try (PreparedStatement statement = connection.prepareStatement("insert into attendance_sessions(session_id,institution_id,offering_id,session_date,created_at) values(?,?,?,?,?)")) {
                 statement.setObject(1, id); statement.setObject(2, command.institutionId()); statement.setObject(3, command.offeringId()); statement.setDate(4, Date.valueOf(command.sessionDate())); statement.setTimestamp(5, Timestamp.from(Instant.now())); statement.executeUpdate();
             }
