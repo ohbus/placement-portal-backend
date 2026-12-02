@@ -36,7 +36,7 @@ public final class AuditIngestionService {
                 if (existing != null) {
                     String stored = storedPayloadHash(connection, existing);
                     if (!stored.equals(payloadHash(event))) {
-                        throw new AuditIngestionException("audit event identity conflicts with existing payload");
+                        throw new ConflictException("audit event identity conflicts with existing payload");
                     }
                     connection.rollback();
                     return new IngestResult(IngestStatus.DUPLICATE, existing);
@@ -157,10 +157,16 @@ public final class AuditIngestionService {
     public record AuditEvent(UUID eventId, String actorId, UUID institutionId, String action, UUID targetId,
                              String outcome, Instant occurredAt, UUID correlationId, String reason,
                              String retentionClass) { }
-    public static final class AuditIngestionException extends RuntimeException {
+    public static class AuditIngestionException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         public AuditIngestionException(String message) { super(message); }
         public AuditIngestionException(String message, Throwable cause) { super(message, cause); }
+    }
+
+    public static final class ConflictException extends AuditIngestionException {
+        private static final long serialVersionUID = 1L;
+
+        public ConflictException(String message) { super(message); }
     }
 }
