@@ -1,6 +1,7 @@
 package com.subhrodip.placementportal.document;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.context.ApplicationContext;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
@@ -9,6 +10,7 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -32,8 +34,13 @@ class GeneratedDocumentReferenceConsumerTest {
 
     @Test
     void projectsPrivateTranscriptReferenceWithoutCopyingBytes() {
-        GeneratedDocumentReferenceConsumer consumer = new GeneratedDocumentReferenceConsumer(dataSource(), new ObjectMapper());
-        assertDoesNotThrow(() -> consumer.consume(validPayload("private://transcripts/one")));
+        try (ApplicationContext context = ApplicationContext.builder()
+                .enableDefaultPropertySources(false)
+                .properties(Map.of("kafka.enabled", false))
+                .build().registerSingleton(DataSource.class, dataSource()).start()) {
+            GeneratedDocumentReferenceConsumer consumer = context.getBean(GeneratedDocumentReferenceConsumer.class);
+            assertDoesNotThrow(() -> consumer.consume(validPayload("private://transcripts/one")));
+        }
     }
 
     @Test

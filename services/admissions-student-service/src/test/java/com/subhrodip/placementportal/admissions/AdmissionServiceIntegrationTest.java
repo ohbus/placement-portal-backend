@@ -1,7 +1,6 @@
 package com.subhrodip.placementportal.admissions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.security.authentication.Authentication;
@@ -55,7 +54,7 @@ class AdmissionServiceIntegrationTest {
         postgres.setUser(POSTGRES.getUsername());
         postgres.setPassword(POSTGRES.getPassword());
         dataSource = postgres;
-        service = new AdmissionService(dataSource, new ObjectMapper().registerModule(new JavaTimeModule()), "IN");
+        service = new AdmissionService(dataSource, new Jackson2ObjectMapperFactory().objectMapper(), "IN");
     }
 
     @AfterAll
@@ -97,6 +96,7 @@ class AdmissionServiceIntegrationTest {
                 assertTrue(result.next());
                 assertTrue(result.getString(1).contains("student.application.submitted"));
                 assertTrue(result.getString(1).contains(submitted.applicationId().toString()));
+                assertNotNull(Instant.parse(new ObjectMapper().readTree(result.getString(1)).get("time").textValue()));
             }
             links.setObject(1, submitted.applicationId());
             try (ResultSet result = links.executeQuery()) {
@@ -624,6 +624,8 @@ class AdmissionServiceIntegrationTest {
                 assertTrue(result.getString(2).contains("student.enrolled"));
                 assertTrue(result.getString(2).contains(first.studentId().toString()));
                 assertTrue(result.getString(2).contains(traceparent));
+                assertEquals(first.enrolledAt(),
+                        Instant.parse(new ObjectMapper().readTree(result.getString(2)).get("time").textValue()));
                 assertEquals(traceparent, result.getString(3));
                 assertFalse(result.getString(2).contains("enrol-applicant"));
             }

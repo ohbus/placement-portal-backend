@@ -1,6 +1,7 @@
 package com.subhrodip.placementportal.admissions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.context.ApplicationContext;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
@@ -9,8 +10,10 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
@@ -21,9 +24,15 @@ class DocumentReferenceProjectionTest {
 
     @Test
     void acceptsCleanAndQuarantinedEvents() {
-        DocumentReferenceProjection projection = new DocumentReferenceProjection(dataSource(), new ObjectMapper());
-        assertDoesNotThrow(() -> projection.consume(event("AVAILABLE", HASH, Instant.now().plusSeconds(600))));
-        assertDoesNotThrow(() -> projection.consume(event("QUARANTINED", HASH, Instant.now().plusSeconds(600))));
+        try (ApplicationContext context = ApplicationContext.builder()
+                .enableDefaultPropertySources(false)
+                .properties(Map.of("kafka.enabled", false))
+                .build().registerSingleton(DataSource.class, dataSource()).start()) {
+            assertNotNull(context.getBean(AdmissionService.class));
+            DocumentReferenceProjection projection = context.getBean(DocumentReferenceProjection.class);
+            assertDoesNotThrow(() -> projection.consume(event("AVAILABLE", HASH, Instant.now().plusSeconds(600))));
+            assertDoesNotThrow(() -> projection.consume(event("QUARANTINED", HASH, Instant.now().plusSeconds(600))));
+        }
     }
 
     @Test
