@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Singleton
@@ -112,8 +113,10 @@ public class AssessmentService {
                     return prior;
                 }
                 ensureExam(connection, command.examinationId(), command.institutionId());
+                BigDecimal weightedMark = weightedMark(connection, command.institutionId(), command.examinationId(),
+                        command.mark(), command.componentMarks());
                 execute(connection, "insert into marks(mark_id,institution_id,examination_id,student_id,mark,state,created_at) values (?,?,?,?,?,'ENTERED',now())",
-                        markId, command.institutionId(), command.examinationId(), command.studentId(), command.mark());
+                        markId, command.institutionId(), command.examinationId(), command.studentId(), weightedMark);
                 record(connection, authentication, command.institutionId(), markId,
                         "assessment.mark.record", command.reason(), "MARK_ENTERED");
                 complete(connection, "assessment.mark.record", command.institutionId(), idempotencyKey, markId);
@@ -412,6 +415,55 @@ public class AssessmentService {
                         resultSet.getBigDecimal(3), resultSet.getBigDecimal(4)) : null;
             }
         }
+    }
+
+    private static BigDecimal weightedMark(Connection connection, UUID institutionId, UUID examinationId,
+                                           BigDecimal overallMark, Map<String, BigDecimal> componentMarks)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select c.component_name,c.weight,s.max_mark from examinations e "
+                        + "join assessment_schemes s on s.scheme_id=e.scheme_id and s.institution_id=e.institution_id "
+                        + "join assessment_scheme_components c on c.scheme_id=s.scheme_id "
+                        + "where e.examination_id=? and e.institution_id=? order by c.component_name")) {
+            statement.setObject(1, examinationId);
+            statement.setObject(2, institutionId);
+            BigDecimal total = BigDecimal.ZERO;
+            BigDecimal maxMark = null;
+            int componentCount = 0;
+            boolean overallOnly = false;
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    componentCount++;
+                    String name = resultSet.getString(1);
+                    BigDecimal weight = resultSet.getBigDecimal(2);
+                    maxMark = resultSet.getBigDecimal(3);
+                    overallOnly = "overall".equals(name);
+                    if (overallOnly) {
+                        if (componentMarks != null && !componentMarks.isEmpty()) {
+                            throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+                        }
+                        return checkedMark(overallMark, maxMark);
+                    }
+                    if (componentMarks == null || !componentMarks.containsKey(name)) {
+                        throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+                    }
+                    total = total.add(checkedMark(componentMarks.get(name), maxMark)
+                            .multiply(weight).divide(HUNDRED, 4, RoundingMode.HALF_UP));
+                }
+            }
+            if (componentCount == 0 || overallOnly || componentMarks == null
+                    || componentMarks.size() != componentCount) {
+                throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+            }
+            return total.setScale(2, RoundingMode.HALF_UP);
+        }
+    }
+
+    private static BigDecimal checkedMark(BigDecimal mark, BigDecimal maxMark) {
+        if (mark == null || maxMark == null || mark.signum() < 0 || mark.compareTo(maxMark) > 0) {
+            throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+        }
+        return mark;
     }
 
     private static MarkState latestMark(Connection connection, UUID institutionId, UUID examinationId, UUID studentId)

@@ -153,6 +153,9 @@ class AssessmentServicePostgresTest {
         assertEquals(scheme, service.createScheme(operator, schemeCommand, "scheme-key-3"));
         ExaminationCommand examCommand = new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup");
         UUID examination = service.createExamination(operator, examCommand, "exam-key-3");
+        assertThrows(AssessmentException.class, () -> service.recordMark(operator,
+                new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(85), "entry",
+                        Map.of("overall", BigDecimal.valueOf(85))), "overall-component-map"));
         assertEquals(examination, service.createExamination(operator, examCommand, "exam-key-3"));
         MarkCommand markCommand = new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.valueOf(85), "entry");
         UUID mark = service.recordMark(operator, markCommand, "mark-key-3");
@@ -164,6 +167,39 @@ class AssessmentServicePostgresTest {
         service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-key-3", "review");
         assertEquals(mark, service.advanceMark(operator, INSTITUTION, examination, STUDENT,
                 "REVIEWED", "review-key-3", "review retry"));
+    }
+
+    @Test
+    void weightedComponentsBecomeThePublishedMark() {
+        Authentication operator = operator(INSTITUTION, "MFA_RECENT");
+        UUID scheme = service.createScheme(operator,
+                new AssessmentSchemeCommand(INSTITUTION, "Weighted", BigDecimal.valueOf(40), BigDecimal.valueOf(100),
+                        "setup", List.of(new ComponentWeight("written", BigDecimal.valueOf(60)),
+                                new ComponentWeight("oral", BigDecimal.valueOf(40)))),
+                "weighted-scheme-1");
+        UUID examination = service.createExamination(operator,
+                new ExaminationCommand(INSTITUTION, scheme, COURSE, TERM, Instant.now(), "setup"),
+                "weighted-exam-1");
+        assertThrows(AssessmentException.class, () -> service.recordMark(operator,
+                new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.ZERO, "entry",
+                        Map.of("written", BigDecimal.valueOf(90))), "weighted-mark-missing"));
+        assertThrows(AssessmentException.class, () -> service.recordMark(operator,
+                new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.ZERO, "entry",
+                        Map.of("written", BigDecimal.valueOf(90), "oral", BigDecimal.valueOf(101))),
+                "weighted-mark-range"));
+        assertThrows(AssessmentException.class, () -> service.recordMark(operator,
+                new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.ZERO, "entry",
+                        Map.of("written", BigDecimal.valueOf(90), "oral", BigDecimal.valueOf(70), "extra", BigDecimal.ONE)),
+                "weighted-mark-extra"));
+        service.recordMark(operator, new MarkCommand(INSTITUTION, examination, STUDENT, BigDecimal.ZERO, "entry",
+                Map.of("written", BigDecimal.valueOf(90), "oral", BigDecimal.valueOf(70))), "weighted-mark-1");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "weighted-review-1", "review");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "MODERATED", "weighted-moderate-1", "moderate");
+        service.advanceMark(operator, INSTITUTION, examination, STUDENT, "APPROVED", "weighted-approve-1", "approve");
+        ResultView result = service.publish(operator, INSTITUTION, examination, STUDENT,
+                "weighted-publish-1", "publish");
+        assertEquals(BigDecimal.valueOf(82).setScale(2), result.mark());
+        assertEquals("B", result.grade());
     }
 
     @Test

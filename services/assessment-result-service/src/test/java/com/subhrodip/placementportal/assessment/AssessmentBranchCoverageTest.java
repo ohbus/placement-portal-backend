@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -166,10 +167,31 @@ final class AssessmentBranchCoverageTest {
         }
     }
 
+    @Test
+    void weightedValidationHelpersRejectMalformedComponentMarks() throws Exception {
+        invoke("normalizedComponents", new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE,
+                BigDecimal.TEN, "r", null));
+        for (ComponentWeight component : Arrays.asList(
+                null,
+                new ComponentWeight(null, BigDecimal.ONE),
+                new ComponentWeight("x".repeat(101), BigDecimal.ONE),
+                new ComponentWeight("x", null),
+                new ComponentWeight("x", BigDecimal.ZERO))) {
+            AssessmentSchemeCommand command = new AssessmentSchemeCommand(INSTITUTION, "x", BigDecimal.ONE,
+                    BigDecimal.TEN, "r", Arrays.asList(component));
+            assertThrows(AssessmentException.class, () -> invoke("normalizedComponents", command));
+        }
+        assertEquals(BigDecimal.valueOf(8), invoke("checkedMark", BigDecimal.valueOf(8), BigDecimal.TEN));
+        for (BigDecimal invalid : Arrays.asList(null, BigDecimal.valueOf(-1), BigDecimal.valueOf(11))) {
+            assertThrows(AssessmentException.class, () -> invoke("checkedMark", invalid, BigDecimal.TEN));
+        }
+    }
+
     private static Object invoke(String name, Object... args) throws Exception {
         Class<?>[] signature = switch (name) {
             case "canAdvance" -> new Class<?>[]{String.class, String.class};
-            case "isWorkflowState", "requireKey", "validateScheme", "validateExamination", "validateMark" ->
+            case "checkedMark" -> new Class<?>[]{BigDecimal.class, BigDecimal.class};
+            case "isWorkflowState", "requireKey", "validateScheme", "validateExamination", "validateMark", "normalizedComponents" ->
                     new Class<?>[]{name.equals("isWorkflowState") || name.equals("requireKey") ? String.class : Object.class};
             default -> throw new IllegalArgumentException(name);
         };
@@ -177,6 +199,7 @@ final class AssessmentBranchCoverageTest {
         if (name.equals("validateScheme")) method = AssessmentService.class.getDeclaredMethod(name, AssessmentSchemeCommand.class);
         else if (name.equals("validateExamination")) method = AssessmentService.class.getDeclaredMethod(name, ExaminationCommand.class);
         else if (name.equals("validateMark")) method = AssessmentService.class.getDeclaredMethod(name, MarkCommand.class);
+        else if (name.equals("normalizedComponents")) method = AssessmentService.class.getDeclaredMethod(name, AssessmentSchemeCommand.class);
         else method = AssessmentService.class.getDeclaredMethod(name, signature);
         method.setAccessible(true);
         try {
