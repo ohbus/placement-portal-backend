@@ -511,7 +511,7 @@ services:
       AUDIT_RUNTIME_DB_PASSWORD: ${AUDIT_RUNTIME_DB_PASSWORD:-example-only-change-me}
       ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-example-only-change-me}
       ANALYTICS_RUNTIME_DB_PASSWORD: ${ANALYTICS_RUNTIME_DB_PASSWORD:-example-only-change-me}
-    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=none"]
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top"]
     volumes:
       - postgres-data:/var/lib/postgresql
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
@@ -704,6 +704,7 @@ services:
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.18.1
     profiles: [telemetry]
+    command: ["--collector.stat_statements"]
     environment:
       DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-placement}:${POSTGRES_EXPORTER_PASSWORD:-example-only-change-me}@postgres:5432/placement?sslmode=disable
     depends_on: { postgres: { condition: service_healthy } }

@@ -73,11 +73,30 @@ const https = require('https');
 const http = require('http');
 const endpoint = process.argv[2];
 const client = endpoint.startsWith('https:') ? https : http;
-client.get(`${endpoint}?query=${encodeURIComponent('up{job="services"} == 1')}`, (response) => {
+const query = process.argv[3] || 'up{job="services"} == 1';
+client.get(`${endpoint}?query=${encodeURIComponent(query)}`, (response) => {
   let body = '';
   response.on('data', (chunk) => { body += chunk; });
   response.on('end', () => {
     if (response.statusCode !== 200 || !JSON.parse(body).data?.result?.length) process.exit(1);
+  });
+}).on('error', () => process.exit(1));
+NODE
+  node - "$prometheus_url/api/v1/query" 'pg_stat_statements_calls_total' <<'NODE'
+const https = require('https');
+const http = require('http');
+const endpoint = process.argv[2];
+const query = process.argv[3];
+const client = endpoint.startsWith('https:') ? https : http;
+client.get(`${endpoint}?query=${encodeURIComponent(query)}`, (response) => {
+  let body = '';
+  response.on('data', (chunk) => { body += chunk; });
+  response.on('end', () => {
+    if (response.statusCode !== 200) process.exit(1);
+    const results = JSON.parse(body).data?.result;
+    if (!results?.length) process.exit(1);
+    const forbidden = /^(query|query_text|statement|sql)$/i;
+    if (results.some((result) => Object.keys(result.metric || {}).some((label) => forbidden.test(label)))) process.exit(1);
   });
 }).on('error', () => process.exit(1));
 NODE
