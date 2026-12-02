@@ -27,6 +27,17 @@ offering's assigned faculty. A session with `locked_at` set cannot be edited;
 attendance corrections require an academic operator/admin, a reason, and are
 recorded as versioned correction rows. Shortage reports count only absent marks.
 
+The synthetic university fixture at
+`contracts/fixtures/academics-setup.json` records the required aggregate order
+(`academic-year → term → programme → curriculum → course → offering →
+registration → attendance`) for one awarding university and two colleges. It
+also records inactive/cross-institution rejection expectations. Validate its
+scope and ordering evidence with:
+
+```shell
+python3 scripts/check-academics-fixture.py contracts
+```
+
 Successful mutations write an audit row and a non-PII outbox event in the same
 transaction. Reusing an idempotency key with a different request is rejected;
 retries return the original result. Correlation IDs are accepted through

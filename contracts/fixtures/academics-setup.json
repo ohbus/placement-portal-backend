@@ -1,0 +1,47 @@
+{
+  "fixture": "synthetic-academics-setup-v1",
+  "synthetic": true,
+  "awardingInstitution": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "type": "UNIVERSITY"
+  },
+  "colleges": [
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "type": "COLLEGE",
+      "awardingInstitutionId": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "type": "COLLEGE",
+      "awardingInstitutionId": "00000000-0000-0000-0000-000000000001"
+    }
+  ],
+  "commands": [
+    {"sequence": 1, "name": "academic-year.create", "aggregate": "academic-year"},
+    {"sequence": 2, "name": "term.create", "aggregate": "term"},
+    {"sequence": 3, "name": "programme.create", "aggregate": "programme"},
+    {"sequence": 4, "name": "curriculum.create", "aggregate": "curriculum"},
+    {"sequence": 5, "name": "course.create", "aggregate": "course"},
+    {"sequence": 6, "name": "offering.create", "aggregate": "offering"},
+    {"sequence": 7, "name": "registration.create", "aggregate": "registration"},
+    {"sequence": 8, "name": "attendance.session.create", "aggregate": "attendance-session"},
+    {"sequence": 9, "name": "attendance.mark", "aggregate": "attendance-mark"}
+  ],
+  "scopeAssertions": [
+    {"name": "inactive-curriculum", "expected": "ACADEMIC_REFERENCE_INVALID"},
+    {"name": "cross-institution-curriculum", "expected": "ACADEMIC_REFERENCE_INVALID"},
+    {"name": "cross-institution-registration", "expected": "ACADEMIC_SCOPE_DENIED"}
+  ],
+  "evidence": [
+    "services/academics-attendance-service/src/test/java/com/subhrodip/placementportal/academics/AcademicServiceIntegrationTest.java#academicAndAttendanceJourneyIsScopedIdempotentAndLockable",
+    "services/academics-attendance-service/src/test/java/com/subhrodip/placementportal/academics/AcademicFailurePathsTest.java#rejectsOfferingForInactiveCurriculum",
+    "services/academics-attendance-service/src/test/java/com/subhrodip/placementportal/academics/AcademicAuthorizationTest.java#rejectsCrossInstitutionAndUnauthorizedCorrection"
+  ],
+  "expected": {
+    "syntheticOnly": true,
+    "aggregateOrder": true,
+    "institutionScope": true,
+    "universityWithTwoColleges": true
+  }
+}
