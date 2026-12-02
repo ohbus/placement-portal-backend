@@ -50,6 +50,7 @@ final class JdbcNoticeRepositoryTest {
                 "SUCCESS", "synthetic", notice.correlationId(), Instant.now(), "", "hash-1");
         repository.appendAudit(audit);
         assertEquals("hash-1", repository.latestIntegrityHash(INSTITUTION));
+        assertEquals(1, repository.searchAudit(INSTITUTION, 10, 0).size());
     }
 
     @Test
@@ -72,6 +73,8 @@ final class JdbcNoticeRepositoryTest {
                         "VIEW", "SUCCESS", "synthetic", UUID.randomUUID(), Instant.now(), "", "hash"))).code());
         assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
                 () -> repository.latestIntegrityHash(INSTITUTION)).code());
+        assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
+                () -> repository.searchAudit(INSTITUTION, 10, 0)).code());
     }
 
     @Test
@@ -95,6 +98,7 @@ final class JdbcNoticeRepositoryTest {
         final Map<UUID, Map<String, Object>> notices = new HashMap<>();
         final List<Map<String, Object>> recipients = new ArrayList<>();
         final List<String> hashes = new ArrayList<>();
+        final List<Map<String, Object>> audits = new ArrayList<>();
         final List<Map<String, Object>> replays = new ArrayList<>();
         boolean fail;
         boolean duplicateNotice;
@@ -142,8 +146,12 @@ final class JdbcNoticeRepositoryTest {
         }
 
         private List<Map<String, Object>> query(String sql, Map<Integer, Object> parameters) {
-            if (sql.contains("integrity_hash")) {
+            if (sql.startsWith("select integrity_hash")) {
                 return hashes.isEmpty() ? List.of() : List.of(Map.of("integrity_hash", hashes.getLast()));
+            }
+            if (sql.contains("from notice_audit")) {
+                UUID institution = (UUID) parameters.get(1);
+                return audits.stream().filter(row -> row.get("institution_id").equals(institution)).toList();
             }
             if (sql.contains("notice_replays")) {
                 UUID institution = (UUID) parameters.get(1);
@@ -208,6 +216,20 @@ final class JdbcNoticeRepositoryTest {
                 });
             } else if (sql.startsWith("insert into notice_audit")) {
                 hashes.add((String) parameters.get(12));
+                Map<String, Object> row = new HashMap<>();
+                row.put("event_id", parameters.get(1));
+                row.put("notice_id", parameters.get(2));
+                row.put("institution_id", parameters.get(3));
+                row.put("actor_reference", parameters.get(4));
+                row.put("action", parameters.get(5));
+                row.put("outcome", parameters.get(6));
+                row.put("reason", parameters.get(7));
+                row.put("correlation_id", parameters.get(8));
+                row.put("traceparent", parameters.get(9));
+                row.put("occurred_at", parameters.get(10));
+                row.put("previous_integrity_hash", parameters.get(11));
+                row.put("integrity_hash", parameters.get(12));
+                audits.add(row);
             } else if (sql.startsWith("insert into notice_replays")) {
                 Map<String, Object> row = new HashMap<>();
                 row.put("institution_id", parameters.get(1));

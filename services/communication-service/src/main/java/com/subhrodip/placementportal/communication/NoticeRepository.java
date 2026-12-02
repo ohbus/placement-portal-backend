@@ -1,6 +1,7 @@
 package com.subhrodip.placementportal.communication;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface NoticeRepository {
@@ -20,4 +21,8 @@ public interface NoticeRepository {
     void appendAudit(AuditEntry entry);
 
     String latestIntegrityHash(UUID institutionId);
+
+    default List<AuditEntry> searchAudit(UUID institutionId, int limit, int offset) {
+        throw new NoticeException(NoticeException.Code.STORAGE_UNAVAILABLE);
+    }
 }

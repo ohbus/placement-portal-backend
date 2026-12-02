@@ -58,6 +58,44 @@ final class NoticeControllerTest {
     }
 
     @Test
+    void searchesBoundedInstitutionAuditWithoutSensitiveFields() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        NoticeController controller = new NoticeController(new NoticeService(repository, new DirectAudienceResolver(),
+                new RecordingAdapter(0), new RecordingAdapter(0)));
+        NoticeCommand command = new NoticeCommand(INSTITUTION, "welcome", 1, "students", "Welcome", "Synthetic",
+                List.of(new RecipientCommand("student", NoticeChannel.EMAIL, "student@example.edu")));
+        UUID correlation = UUID.randomUUID();
+        UUID noticeId = ((NoticeView) controller.publish(OPERATOR, "audit-key", correlation.toString(), "publish",
+                "MFA_RECENT", command).body()).noticeId();
+
+        HttpResponse<?> response = controller.searchAudit(OPERATOR, INSTITUTION, correlation.toString(), null,
+                "search", "MFA_RECENT", 2, 0);
+        assertEquals(HttpStatus.OK, response.getStatus());
+        @SuppressWarnings("unchecked")
+        List<DeliveryAuditView> entries = (List<DeliveryAuditView>) response.body();
+        assertEquals(2, entries.size());
+        assertEquals(noticeId, entries.getLast().noticeId());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY,
+                controller.searchAudit(OPERATOR, INSTITUTION, "bad", null, "search", "MFA_RECENT", 2, 0)
+                        .getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY,
+                controller.searchAudit(OPERATOR, INSTITUTION, correlation.toString(), null,
+                        "search", "MFA_RECENT", 0, 0).getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY,
+                controller.searchAudit(OPERATOR, INSTITUTION, correlation.toString(), null,
+                        "search", "MFA_RECENT", 101, 0).getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY,
+                controller.searchAudit(OPERATOR, INSTITUTION, correlation.toString(), null,
+                        "search", "MFA_RECENT", 2, -1).getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY,
+                controller.searchAudit(OPERATOR, INSTITUTION, " ", null,
+                        "search", "MFA_RECENT", 2, 0).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN,
+                controller.searchAudit(OPERATOR, UUID.randomUUID(), correlation.toString(), null,
+                        "search", "MFA_RECENT", 2, 0).getStatus());
+    }
+
+    @Test
     void healthIsUp() {
         assertEquals("UP", new HealthController().health().get("status"));
     }

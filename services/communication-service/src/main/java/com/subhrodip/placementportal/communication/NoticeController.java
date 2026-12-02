@@ -8,12 +8,14 @@ import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.PathVariable;
 import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
 
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 @Controller("/api/v1/notices")
@@ -69,6 +71,24 @@ public final class NoticeController {
         try {
             return HttpResponse.ok(noticeService.replay(authentication, institutionId, noticeId, idempotencyKey,
                     reason, mfa));
+        } catch (NoticeException exception) {
+            return problem(exception.code());
+        }
+    }
+
+    @Get("/audit")
+    public HttpResponse<?> searchAudit(Authentication authentication,
+                                       @Header("X-Institution-Id") UUID institutionId,
+                                       @Header("X-Correlation-Id") String correlationId,
+                                       @Header("traceparent") @Nullable String traceparent,
+                                       @Header("X-Access-Reason") String reason,
+                                       @Header("X-MFA-Assurance") String mfa,
+                                       @QueryValue(defaultValue = "50") int limit,
+                                       @QueryValue(defaultValue = "0") int offset) {
+        try {
+            List<DeliveryAuditView> entries = noticeService.searchAudit(authentication, institutionId, correlationId,
+                    traceparent, limit, offset, reason, mfa);
+            return HttpResponse.ok(entries);
         } catch (NoticeException exception) {
             return problem(exception.code());
         }

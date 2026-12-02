@@ -218,6 +218,34 @@ public final class JdbcNoticeRepository implements NoticeRepository {
         }
     }
 
+    @Override
+    public List<AuditEntry> searchAudit(UUID institutionId, int limit, int offset) {
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select event_id, notice_id, institution_id, actor_reference, action, outcome, reason, "
+                        + "correlation_id, traceparent, occurred_at, previous_integrity_hash, integrity_hash "
+                        + "from notice_audit where institution_id = ? order by occurred_at desc, event_id desc "
+                        + "limit ? offset ?")) {
+            statement.setObject(1, institutionId);
+            statement.setInt(2, limit);
+            statement.setInt(3, offset);
+            try (ResultSet results = statement.executeQuery()) {
+                List<AuditEntry> entries = new ArrayList<>();
+                while (results.next()) {
+                    entries.add(new AuditEntry(results.getObject("event_id", UUID.class),
+                            results.getObject("institution_id", UUID.class),
+                            results.getObject("notice_id", UUID.class), results.getString("actor_reference"),
+                            results.getString("action"), results.getString("outcome"), results.getString("reason"),
+                            results.getObject("correlation_id", UUID.class), results.getString("traceparent"),
+                            results.getTimestamp("occurred_at").toInstant(),
+                            results.getString("previous_integrity_hash"), results.getString("integrity_hash")));
+                }
+                return entries;
+            }
+        } catch (SQLException exception) {
+            throw new NoticeException(NoticeException.Code.STORAGE_UNAVAILABLE, exception);
+        }
+    }
+
     private static StoredNotice readNotice(Connection connection, ResultSet results) throws SQLException {
         UUID noticeId = results.getObject("notice_id", UUID.class);
         List<StoredRecipient> recipients = new ArrayList<>();

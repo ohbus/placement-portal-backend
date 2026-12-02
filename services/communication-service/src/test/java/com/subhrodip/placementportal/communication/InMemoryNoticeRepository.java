@@ -84,6 +84,12 @@ final class InMemoryNoticeRepository implements NoticeRepository {
                 .reduce((first, second) -> second).map(AuditEntry::integrityHash).orElse("");
     }
 
+    @Override
+    public List<AuditEntry> searchAudit(UUID institutionId, int limit, int offset) {
+        return audits.stream().filter(entry -> entry.institutionId().equals(institutionId))
+                .skip(offset).limit(limit).toList();
+    }
+
     private static String replayKey(UUID institutionId, UUID noticeId, String idempotencyKey) {
         return institutionId + "|" + noticeId + "|" + idempotencyKey;
     }

@@ -22,6 +22,14 @@ and local. A destination beginning with `+000` intentionally exercises the
 local SMS failure path. The SQL migration protects `notice_audit` with an
 append-only trigger.
 
+Authorized operators can search bounded delivery history with
+`GET /api/v1/notices/audit?limit=50&offset=0`, supplying institution, reason,
+recent-MFA, correlation, and optional W3C trace headers. The response exposes
+only event/notice identifiers, action/outcome, correlation/trace context,
+timestamps, and integrity hashes; actor, reason, destinations, and message
+content are never exported. Searches append an auditable event and increment
+the bounded `audit_search` delivery metric.
+
 The authoritative event and authorization schemas are under
 `contracts/asyncapi`, `contracts/json-schema`, and
 `contracts/authorization`; this service stores only service-owned records.
@@ -38,5 +46,6 @@ contracts are the source of truth for clients.
 
 Anonymous Prometheus scraping is available at `/api/v1/metrics` (and
 `/prometheus`). The `placementportal_notice_delivery_total` counter is tagged
-only by service and outcome (`published`, `sent`, `retry`, `failed`, or `dlq`); it never
+only by service and outcome (`published`, `sent`, `retry`, `failed`, `dlq`, or
+`audit_search`); it never
 contains recipient, message, or exception data.

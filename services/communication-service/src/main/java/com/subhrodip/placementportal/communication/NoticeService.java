@@ -138,6 +138,29 @@ public final class NoticeService {
                 () -> new NoticeException(NoticeException.Code.STORAGE_UNAVAILABLE)));
     }
 
+    public List<DeliveryAuditView> searchAudit(Authentication authentication, UUID institutionId,
+                                               String correlationId, String traceparent,
+                                               int limit, int offset, String reason, String mfa) {
+        NoticeAuthorization.requireOperator(authentication, institutionId, reason, mfa);
+        if (limit < 1 || limit > 100 || offset < 0 || correlationId == null || correlationId.isBlank()) {
+            throw new NoticeException(NoticeException.Code.INVALID_REQUEST);
+        }
+        final UUID correlation;
+        try {
+            correlation = UUID.fromString(correlationId);
+        } catch (IllegalArgumentException exception) {
+            throw new NoticeException(NoticeException.Code.INVALID_REQUEST, exception);
+        }
+        NoticeValidator.validateTraceparent(traceparent);
+        String previous = repository.latestIntegrityHash(institutionId);
+        String material = previous + "|NOTICE_AUDIT_SEARCHED|SUCCESS|" + correlation;
+        repository.appendAudit(new AuditEntry(UUID.randomUUID(), institutionId, null, authentication.getName(),
+                "NOTICE_AUDIT_SEARCHED", "SUCCESS", reason, correlation, traceparent, Instant.now(), previous,
+                digest(material)));
+        metrics.record("audit_search");
+        return repository.searchAudit(institutionId, limit, offset).stream().map(DeliveryAuditView::from).toList();
+    }
+
     private void deliver(StoredNotice notice, StoredRecipient recipient, boolean replay,
                          String actor, String reason) {
         if (recipient.state() == DeliveryState.SENT) {
