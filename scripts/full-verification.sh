@@ -25,15 +25,16 @@ done <<<"$build_services"
 "${compose[@]}" "${profile_args[@]}" up -d
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" infra-health
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" stack-health
-mapfile -t migration_services < <("${compose[@]}" "${profile_args[@]}" config --format json |
-  python3 -c 'import json, sys; print("\n".join(name for name in json.load(sys.stdin)["services"] if name.endswith("-migration")))')
-for service in "${migration_services[@]}"; do
+migration_services="$("${compose[@]}" "${profile_args[@]}" config --format json |
+  python3 -c 'import json, sys; print("\n".join(name for name in json.load(sys.stdin)["services"] if name.endswith("-migration")))')"
+while IFS= read -r service; do
+  [[ -n "$service" ]] || continue
   row="$("${compose[@]}" "${profile_args[@]}" ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' "$service")"
   [[ "$row" == "$service|exited||0" ]] || {
     printf 'migration verification failed: %s\n%s\n' "$service" "$row" >&2
     exit 1
   }
-done
+done <<<"$migration_services"
 make -C "$repo_root" package-smoke
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}" KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}" \
   bash "$repo_root/scripts/stack-e2e.sh"
