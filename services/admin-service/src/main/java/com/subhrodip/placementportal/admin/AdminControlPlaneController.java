@@ -13,6 +13,7 @@ import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
 
 import java.util.Map;
+import java.util.Locale;
 import java.util.UUID;
 
 @Controller("/api/v1/admin/control-plane")
@@ -79,7 +80,7 @@ public final class AdminControlPlaneController {
     }
 
     private static String normalizeKafkaStatus(String status) {
-        String normalized = status == null ? "UNKNOWN" : status.trim().toUpperCase(java.util.Locale.ROOT);
+        String normalized = status == null ? "UNKNOWN" : status.trim().toUpperCase(Locale.ROOT);
         return normalized.equals("UP") || normalized.equals("DOWN") ? normalized : "UNKNOWN";
     }
 }

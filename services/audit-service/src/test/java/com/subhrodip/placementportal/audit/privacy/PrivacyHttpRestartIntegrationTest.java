@@ -18,8 +18,11 @@ import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -161,13 +164,13 @@ final class PrivacyHttpRestartIntegrationTest {
         claims.put("mfa_assurance_source", "keycloak");
         if (admin) {
             claims.put("mfa_assurance", "MFA_RECENT");
-            claims.put("roles", java.util.List.of("platform-super-admin"));
+            claims.put("roles", List.of("platform-super-admin"));
         }
         String encodedHeader = encode(JSON.writeValueAsBytes(header));
         String encodedClaims = encode(JSON.writeValueAsBytes(claims));
         String signingInput = encodedHeader + "." + encodedClaims;
-        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
-        mac.init(new javax.crypto.spec.SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         return signingInput + "." + encode(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));
     }
 
