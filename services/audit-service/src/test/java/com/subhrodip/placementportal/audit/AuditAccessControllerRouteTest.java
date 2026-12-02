@@ -1,6 +1,8 @@
 package com.subhrodip.placementportal.audit;
 
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.security.authentication.Authentication;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,9 @@ final class AuditAccessControllerRouteTest {
         Method method = AuditAccessController.class.getDeclaredMethod("search", String.class, Integer.class,
                 String.class, Authentication.class);
         assertEquals("/events", method.getAnnotation(Get.class).value());
+        Method export = AuditAccessController.class.getDeclaredMethod("export", String.class, Integer.class,
+                String.class, String.class, Authentication.class);
+        assertEquals("/events/export", export.getAnnotation(Get.class).value());
     }
 
     @Test
@@ -55,6 +60,24 @@ final class AuditAccessControllerRouteTest {
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, new AuditAccessController(new StubAuditService(null,
                 new AuditIngestionService.AuditIngestionException("storage unavailable")))
                 .search(null, 50, "review", authentication).getStatus());
+    }
+
+    @Test
+    void exportsSanitizedCsvWithBoundedFormatAndScope() {
+        UUID institution = UUID.randomUUID();
+        Authentication authentication = Authentication.build("operator", List.of("audit-reader"),
+                Map.of("institution_id", institution.toString()));
+        AuditIngestionService.AuditEvent event = new AuditIngestionService.AuditEvent(UUID.randomUUID(),
+                "actor-hash", institution, "registration,review", UUID.randomUUID(), "SUCCESS", Instant.now(),
+                UUID.randomUUID(), null, "standard");
+        AuditAccessController controller = new AuditAccessController(new StubAuditService(List.of(event), null));
+
+        HttpResponse<?> response = controller.export("registration", 10, "csv", "review", authentication);
+        assertEquals(HttpStatus.OK, response.getStatus());
+        assertEquals(MediaType.TEXT_CSV_TYPE, response.getContentType().orElseThrow());
+        assertTrue(response.body().toString().contains("registration,review"));
+        assertEquals(HttpStatus.BAD_REQUEST, controller.export(null, 10, "json", "review", authentication).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.export(null, 10, "csv", "review", null).getStatus());
     }
 
     private static final class StubAuditService extends AuditIngestionService {

@@ -3,6 +3,7 @@ package com.subhrodip.placementportal.audit;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Header;
@@ -48,5 +49,47 @@ public final class AuditAccessController {
         } catch (AuditIngestionService.AuditIngestionException unavailable) {
             return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
         }
+    }
+
+    @Get("/events/export")
+    public HttpResponse<?> export(@QueryValue("action") @Nullable String action,
+                                  @QueryValue("limit") @Nullable Integer limit,
+                                  @QueryValue("format") @Nullable String format,
+                                  @Header("X-Access-Reason") @Nullable String reason,
+                                  Authentication authentication) {
+        UUID institutionId = AuditAccessAuthorization.institution(authentication);
+        if (institutionId == null || !AuditAccessAuthorization.canRead(authentication, reason)) {
+            return HttpResponse.status(HttpStatus.FORBIDDEN);
+        }
+        if (format != null && !"csv".equalsIgnoreCase(format)) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_EXPORT_FORMAT",
+                    "message", "only csv export is supported"));
+        }
+        int boundedLimit = limit == null ? 100 : limit;
+        if (boundedLimit < 1 || boundedLimit > 100) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_LIMIT",
+                    "message", "limit must be between 1 and 100"));
+        }
+        try {
+            StringBuilder csv = new StringBuilder("event_id,actor_hash,institution_id,action,target_id,outcome,occurred_at,correlation_id,retention_class\n");
+            for (AuditIngestionService.AuditEvent event : service.search(institutionId, action, boundedLimit)) {
+                csv.append(csv(event.eventId())).append(',').append(csv(event.actorId())).append(',')
+                        .append(csv(event.institutionId())).append(',').append(csv(event.action())).append(',')
+                        .append(csv(event.targetId())).append(',').append(csv(event.outcome())).append(',')
+                        .append(csv(event.occurredAt())).append(',').append(csv(event.correlationId())).append(',')
+                        .append(csv(event.retentionClass())).append('\n');
+            }
+            return HttpResponse.ok(csv.toString()).contentType(MediaType.TEXT_CSV_TYPE);
+        } catch (IllegalArgumentException invalidSearch) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_SEARCH",
+                    "message", "audit search is invalid"));
+        } catch (AuditIngestionService.AuditIngestionException unavailable) {
+            return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private static String csv(Object value) {
+        String text = value == null ? "" : value.toString();
+        return "\"" + text.replace("\"", "\"\"") + "\"";
     }
 }
