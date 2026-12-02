@@ -1,1 +1,33 @@
-{"title":"Placement Portal Foundation","schemaVersion":39,"version":1,"panels":[],"tags":["foundation","privacy-safe"]}
+{
+  "title": "Placement Portal Foundation",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["foundation", "privacy-safe"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Services up",
+      "gridPos": {"h": 5, "w": 8, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(up{job=\"services\"})", "legendFormat": "services"}],
+      "datasource": {"type": "prometheus", "uid": "prometheus"}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP 5xx rate",
+      "gridPos": {"h": 5, "w": 8, "x": 8, "y": 0},
+      "targets": [{"expr": "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m]))", "legendFormat": "5xx/s"}],
+      "datasource": {"type": "prometheus", "uid": "prometheus"}
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "PostgreSQL query metrics",
+      "gridPos": {"h": 5, "w": 8, "x": 16, "y": 0},
+      "targets": [{"expr": "pg_up", "legendFormat": "pg_up"}],
+      "datasource": {"type": "prometheus", "uid": "prometheus"}
+    }
+  ]
+}

@@ -7,6 +7,8 @@ fixture="$repo_root/contracts/fixtures/telemetry-smoke.json"
 prometheus_url="${PROMETHEUS_URL:-http://localhost:9090}"
 loki_url="${LOKI_URL:-http://localhost:3100}"
 tempo_url="${TEMPO_URL:-http://localhost:3200}"
+alertmanager_url="${ALERTMANAGER_URL:-http://localhost:9093}"
+grafana_url="${GRAFANA_URL:-http://localhost:3000}"
 for required in prometheus otlp tracecontext baggage kafkaPropagation json queryText pg_stat_statements; do
   rg -q "$required" "$defaults" || { echo "telemetry default missing: $required" >&2; exit 1; }
 done
@@ -36,10 +38,36 @@ if rg -n "(email|phone|aadhaar|apaar|roll[-_ ]?number|document[-_ ]?content|quer
   echo "telemetry smoke fixture contains prohibited data" >&2
   exit 1
 fi
+rg -q '^  localDays: 7$' "$repo_root/infra/observability/slo-rules.yml"
+rg -q 'block_retention: 168h' "$repo_root/infra/observability/tempo/tempo.yml"
+rg -q 'retention_period: 168h' "$repo_root/infra/observability/loki/loki.yml"
+rg -q 'ServiceDown' "$repo_root/infra/observability/prometheus/alerts.yml"
+node - "$repo_root/infra/observability/grafana/dashboards/foundation.json" <<'NODE'
+const fs = require('fs');
+const dashboard = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+if (!Array.isArray(dashboard.panels) || dashboard.panels.length < 3) process.exit(1);
+NODE
 if [[ "${TELEMETRY_RUNTIME:-false}" == true ]]; then
   curl --fail --silent --show-error --max-time 10 "$prometheus_url/-/ready" >/dev/null
   curl --fail --silent --show-error --max-time 10 "$loki_url/ready" >/dev/null
   curl --fail --silent --show-error --max-time 10 "$tempo_url/ready" >/dev/null
+  curl --fail --silent --show-error --max-time 10 "$alertmanager_url/-/ready" >/dev/null
+  curl --fail --silent --show-error --max-time 10 "$grafana_url/api/health" >/dev/null
+  node - "$prometheus_url/api/v1/rules" "$grafana_url/api/search" <<'NODE'
+const http = require('http');
+const [rulesEndpoint, dashboardsEndpoint] = process.argv.slice(2);
+const get = (endpoint) => new Promise((resolve, reject) => http.get(endpoint, (response) => {
+  let body = '';
+  response.on('data', (chunk) => { body += chunk; });
+  response.on('end', () => resolve([response.statusCode, body]));
+}).on('error', reject));
+(async () => {
+  const [rulesStatus, rulesBody] = await get(rulesEndpoint);
+  if (rulesStatus !== 200 || !JSON.parse(rulesBody).data?.groups?.length) process.exit(1);
+  const [dashboardStatus, dashboardBody] = await get(dashboardsEndpoint);
+  if (dashboardStatus !== 200 || !Array.isArray(JSON.parse(dashboardBody)) || !JSON.parse(dashboardBody).length) process.exit(1);
+})().catch(() => process.exit(1));
+NODE
   node - "$prometheus_url/api/v1/query" <<'NODE'
 const https = require('https');
 const http = require('http');

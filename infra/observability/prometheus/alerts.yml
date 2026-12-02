@@ -1,0 +1,20 @@
+groups:
+  - name: placement-portal-availability
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job="services"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Placement Portal service is down
+          description: A service scrape target has been unavailable for five minutes.
+      - alert: PostgresExporterDown
+        expr: up{job="postgres"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: PostgreSQL exporter is unavailable
+          description: PostgreSQL query metrics are not being scraped.

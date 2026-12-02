@@ -20,3 +20,6 @@ rules:
     alertWindow: 15m
   - name: monthly-availability
     target: 99.5%
+  - name: telemetry-backend-health
+    target: all backends ready
+    alertWindow: 5m

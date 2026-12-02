@@ -609,7 +609,10 @@ services:
     image: prom/prometheus:v3.8.0
     profiles: [telemetry]
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d]
-    volumes: [../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro, prometheus-data:/prometheus]
+    volumes:
+      - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
     ports: ["9090:9090"]
     depends_on: { postgres-exporter: { condition: service_healthy } }
     healthcheck:
