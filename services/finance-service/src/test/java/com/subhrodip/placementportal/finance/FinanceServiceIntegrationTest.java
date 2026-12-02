@@ -335,7 +335,9 @@ final class FinanceServiceIntegrationTest {
         makeOutboxAvailable();
         new FinanceAccountingDelivery(service, dataSource).deliver();
         assertEquals(1.0, metrics.get("finance.outbox.delivered").counter().count());
+        assertEquals(1, accountingProjectionCount());
         assertEquals(0, service.deliverOutbox((id, institution, demand, action) -> { throw new AssertionError("must not redeliver"); }));
+        assertEquals(1, accountingProjectionCount());
         service.createDemand(operator(), "outbox-demand", demand("2026-09-01", BigDecimal.ZERO));
         for (int attempt = 0; attempt < 3; attempt++) {
             makeOutboxAvailable();
@@ -355,6 +357,15 @@ final class FinanceServiceIntegrationTest {
         new FinanceAccountingDelivery(service, dataSource).deliver();
         assertThrows(FinanceException.class, () -> service.replayOutbox(operator(), INSTITUTION, poisoned, "already delivered"));
         assertThrows(FinanceException.class, () -> service.deliverOutbox(null));
+    }
+
+    private int accountingProjectionCount() throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.createStatement();
+             var rows = statement.executeQuery("select count(*) from finance_accounting_projection")) {
+            assertTrue(rows.next());
+            return rows.getInt(1);
+        }
     }
 
     private void makeOutboxAvailable() throws SQLException {
