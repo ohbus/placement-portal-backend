@@ -128,6 +128,7 @@ class AssessmentServicePostgresTest {
                 "flyway.datasources.default.enabled", false,
                 "micronaut.security.token.jwt.claims-validators.issuer", issuer,
                 "micronaut.security.token.jwt.claims-validators.audience", audience,
+                "MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL", "http://127.0.0.1:9/test-jwks",
                 "micronaut.security.token.jwt.signatures.secret.generator.secret",
                 "synthetic-assessment-signing-key-with-at-least-thirty-two-bytes"));
              HttpClient client = HttpClient.newHttpClient()) {
