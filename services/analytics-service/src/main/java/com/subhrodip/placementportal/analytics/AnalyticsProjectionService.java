@@ -85,7 +85,9 @@ public final class AnalyticsProjectionService {
         if (institutionId == null || scope == null || !scope.permits(institutionId)) {
             throw new AnalyticsException("institution scope denied");
         }
-        return store.read(institutionId, kpiId, clock.instant());
+        KpiSnapshot snapshot = store.read(institutionId, kpiId, clock.instant());
+        Metrics.counter("analytics.kpi.queries", "kpi", kpiId, "freshness", snapshot.freshness()).increment();
+        return snapshot;
     }
 
     public void rebuild(UUID institutionId, AnalyticsScope scope, List<ProjectionEvent> history) {

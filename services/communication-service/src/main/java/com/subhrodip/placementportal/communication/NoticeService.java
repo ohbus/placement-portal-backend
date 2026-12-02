@@ -135,6 +135,7 @@ public final class NoticeService {
                 }
                 DeliveryState state = attempts == MAX_ATTEMPTS ? DeliveryState.DLQ : DeliveryState.FAILED;
                 repository.recordAttempt(notice.noticeId(), recipient.recipientId(), state, attempts, null);
+                metrics.record("retry");
                 metrics.record(state == DeliveryState.DLQ ? "dlq" : "failed");
                 if (state == DeliveryState.DLQ) {
                     appendAudit(notice, actor, "DELIVERY_DLQ", "FAILED", reason);

@@ -19,6 +19,9 @@ of one institution projection from canonical event history. `POST
 non-empty `X-Access-Reason`. All payloads are identifier-only and must not
 contain names, contact details, document bytes, tokens, secrets, or SQL.
 
+Each KPI query increments the non-PII `analytics_kpi_queries_total` metric with
+the KPI identifier and `FRESH`, `STALE`, or `NEVER` freshness state.
+
 The versioned contracts and KPI catalog are under
 `contracts/asyncapi` and `contracts/kpi/catalog.yaml`; the local migration is
 `src/main/resources/db/migration/V1__analytics.sql`.

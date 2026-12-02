@@ -28,5 +28,5 @@ The authoritative event and authorization schemas are under
 
 Anonymous Prometheus scraping is available at `/api/v1/metrics` (and
 `/prometheus`). The `placementportal_notice_delivery_total` counter is tagged
-only by service and outcome (`published`, `sent`, `failed`, or `dlq`); it never
+only by service and outcome (`published`, `sent`, `retry`, `failed`, or `dlq`); it never
 contains recipient, message, or exception data.
