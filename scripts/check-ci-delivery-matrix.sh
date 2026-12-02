@@ -18,6 +18,16 @@ workflow, compose = map(Path, sys.argv[1:])
 workflow_text = workflow.read_text()
 compose_text = compose.read_text()
 
+# The contract gate must provision the same pinned OpenSpec CLI that local CI
+# uses; otherwise a fresh runner can silently skip strict spec validation.
+if "actions/setup-node@v4" not in workflow_text:
+    raise SystemExit("CI contract gate is missing Node setup for OpenSpec")
+if not re.search(
+    r"npm install --global --no-fund --no-audit @fission-ai/openspec@1\.15\.0",
+    workflow_text,
+):
+    raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
+
 matrix = re.search(r"artifact:\n(?P<body>(?:\s+- .+\n)+)", workflow_text)
 if not matrix:
     raise SystemExit("delivery matrix is missing")
