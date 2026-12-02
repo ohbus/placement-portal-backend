@@ -70,7 +70,7 @@ checkbox. A checkbox is not complete until its stated evidence exists.
 - [ ] 7.2 Implement immutable published result versions and audited correction versions with authority, reason, approval, and dependent recalculation; verify prior publications remain retrievable and unauthorized corrections are denied.
 - [ ] 7.3 Implement transcript generation coordination, private document references, authorized expiring downloads, and institution scope; verify cross-tenant access denial and generation retry without duplicate documents.
 - [ ] 7.4 Add assessment/result authorization, audit, metrics, traces, event contracts, idempotency, and synthetic end-to-end tests; verify marks-to-publication-to-transcript traceability and no document bytes in events.
-- [ ] 7.5 Document result states, grade calculations, correction versions, transcript access, and contract examples; verify published-result scenarios are reproducible from fixtures.
+- [x] 7.5 Document result states, grade calculations, correction versions, transcript access, and contract examples; verify published-result scenarios are reproducible from fixtures. Verified by `services/assessment-result-service/README.md`, `contracts/fixtures/published-result-correction.json`, `make contracts`, and `AssessmentServicePostgresTest`.
 
 ## 8. Parallel domain wave: communications, audit, and analytics
 
