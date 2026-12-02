@@ -812,7 +812,7 @@ components:
       required: [institutionId, action]
       properties:
         institutionId: { type: string, format: uuid }
-        action: { type: string, enum: [START_REVIEW, REQUEST_INFORMATION, RESUBMIT, WAITLIST, OFFER, REJECT, ACCEPT, WITHDRAW] }
+        action: { type: string, enum: [START_REVIEW, VERIFY, REQUEST_INFORMATION, RESUBMIT, WAITLIST, OFFER, REJECT, ACCEPT, WITHDRAW] }
         requestedItems:
           type: array
           uniqueItems: true

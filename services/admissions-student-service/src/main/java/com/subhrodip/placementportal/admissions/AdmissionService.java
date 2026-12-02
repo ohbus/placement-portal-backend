@@ -208,7 +208,12 @@ public final class AdmissionService {
         return inTransaction(connection -> {
             AdmissionApplication current = load(connection, applicationId, command.institutionId());
             String next = nextState(current.state(), command.action());
-            if ("START_REVIEW".equals(command.action()) && (decisionReason == null || decisionReason.isBlank())) {
+            if (("START_REVIEW".equals(command.action()) || "VERIFY".equals(command.action()))
+                    && (decisionReason == null || decisionReason.isBlank())) {
+                throw new AdmissionException(AdmissionError.INVALID_REQUEST);
+            }
+            if ("VERIFY".equals(command.action())
+                    && command.requestedItems() != null && !command.requestedItems().isEmpty()) {
                 throw new AdmissionException(AdmissionError.INVALID_REQUEST);
             }
             if ("OFFER".equals(command.action())) {
@@ -252,7 +257,7 @@ public final class AdmissionService {
                 insert.setTimestamp(8, Timestamp.from(now));
                 insert.executeUpdate();
             }
-            if ("START_REVIEW".equals(command.action())) {
+            if ("START_REVIEW".equals(command.action()) || "VERIFY".equals(command.action())) {
                 recordVerification(connection, applicationId, command.institutionId(), authentication,
                         decisionReason, now);
             }
@@ -422,6 +427,7 @@ public final class AdmissionService {
     static String nextState(String current, String action) {
         return switch (action) {
             case "START_REVIEW" -> require(current, "SUBMITTED", "UNDER_REVIEW");
+            case "VERIFY" -> require(current, "UNDER_REVIEW", "UNDER_REVIEW");
             case "REQUEST_INFORMATION" -> require(current, "UNDER_REVIEW", "NEEDS_INFORMATION");
             case "RESUBMIT" -> require(current, "NEEDS_INFORMATION", "UNDER_REVIEW");
             case "WAITLIST" -> require(current, "UNDER_REVIEW", "WAITLISTED");
@@ -661,15 +667,41 @@ public final class AdmissionService {
                 || !(event.get("privacy") instanceof Map<?, ?> privacy)
                 || !privacy.keySet().containsAll(List.of("purpose", "jurisdiction", "legalBasis", "noticeVersion",
                 "retentionClass", "institutionId", "installationRegion", "dataSubjectRef", "processingRestriction"))
+                || !privacyMatchesInstitution(privacy, (UUID) event.get("institutionId"))
                 || !(event.get("data") instanceof Map<?, ?> data)
                 || !data.keySet().equals(Map.of("applicationId", true, "institutionId", true, "cycleId", true,
-                "programmeId", true).keySet())) {
+                "programmeId", true).keySet())
+                || !subjectMatchesAggregate(subject, (UUID) event.get("aggregateId"))
+                || !uuidDataMatchesApplication(data, (UUID) event.get("aggregateId"),
+                (UUID) event.get("institutionId"))) {
             throw new AdmissionException(AdmissionError.UNEXPECTED);
         }
         if (event.containsKey("traceparent") && !(event.get("traceparent") instanceof String traceparent
                 && traceparent.matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"))) {
             throw new AdmissionException(AdmissionError.UNEXPECTED);
         }
+    }
+
+    private static boolean subjectMatchesAggregate(String subject, UUID aggregateId) {
+        return subject.equals("application/" + aggregateId);
+    }
+
+    private static boolean uuidDataMatchesApplication(Map<?, ?> data, UUID applicationId, UUID institutionId) {
+        return data.values().stream().allMatch(value -> value instanceof UUID)
+                && applicationId.equals(data.get("applicationId"))
+                && institutionId.equals(data.get("institutionId"));
+    }
+
+    private static boolean privacyMatchesInstitution(Map<?, ?> privacy, UUID institutionId) {
+        return privacy.keySet().stream().allMatch(key -> key instanceof String)
+                && privacy.keySet().equals(Map.of("purpose", true, "jurisdiction", true, "legalBasis", true,
+                "noticeVersion", true, "retentionClass", true, "institutionId", true,
+                "installationRegion", true, "dataSubjectRef", true, "processingRestriction", true).keySet())
+                && privacy.values().stream().allMatch(value -> value instanceof String || value instanceof UUID)
+                && institutionId.equals(privacy.get("institutionId"))
+                && List.of("IN_DPDP", "EU_GDPR", "IN_AND_EU").contains(privacy.get("jurisdiction"))
+                && List.of("IN", "EU").contains(privacy.get("installationRegion"))
+                && List.of("NONE", "RESTRICTED", "OBJECTED").contains(privacy.get("processingRestriction"));
     }
 
     static void validateStudentEnrolledEvent(Map<String, Object> event) {
