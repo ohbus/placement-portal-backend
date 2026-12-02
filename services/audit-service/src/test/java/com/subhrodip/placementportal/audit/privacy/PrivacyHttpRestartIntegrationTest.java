@@ -88,7 +88,23 @@ final class PrivacyHttpRestartIntegrationTest {
                 assertEquals(200, approved.statusCode(), approved.body());
                 assertEquals("APPROVED", JSON.readTree(approved.body()).get("status").asText());
 
+                String exportBody = "{\"institutionId\":\"" + institution + "\",\"format\":\"JSON\"}";
+                HttpResponse<String> exportUnavailable = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + requestId + "/export", adminToken,
+                        "export-restart-key", correlation, exportBody, "review");
+                assertEquals(503, exportUnavailable.statusCode(), exportUnavailable.body());
+                HttpResponse<String> exportRetry = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + requestId + "/export", adminToken,
+                        "export-restart-key", correlation, exportBody, "review");
+                assertEquals(503, exportRetry.statusCode(), exportRetry.body());
+
                 UUID otherInstitution = UUID.randomUUID();
+                HttpResponse<String> crossInstitutionExport = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + requestId + "/export",
+                        token("other-admin-http", otherInstitution, null, true), "other-export-key", correlation,
+                        "{\"institutionId\":\"" + otherInstitution + "\",\"format\":\"JSON\"}", "review");
+                assertEquals(404, crossInstitutionExport.statusCode(), crossInstitutionExport.body());
+
                 HttpResponse<String> crossInstitution = send(client, server, "GET",
                         "/api/v1/privacy/requests/" + requestId, token("other-http", otherInstitution, null, false),
                         null, correlation, null);
@@ -102,6 +118,25 @@ final class PrivacyHttpRestartIntegrationTest {
                 try (var result = statement.executeQuery()) {
                     assertTrue(result.next());
                     assertNotEquals(0, result.getInt(1));
+                }
+            }
+            try (Connection connection = dataSource(postgres).getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "select count(*) from privacy_artifacts where request_id = ?")) {
+                statement.setObject(1, requestId);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(0, result.getInt(1), "failed export must not leave a durable artifact row");
+                }
+            }
+            try (Connection connection = dataSource(postgres).getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "select count(*) from privacy_idempotency where operation = ? and idempotency_key = ?")) {
+                statement.setString(1, "privacy.request.export");
+                statement.setString(2, "export-restart-key");
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(0, result.getInt(1), "failed export must not claim its idempotency key");
                 }
             }
         }
