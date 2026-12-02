@@ -136,6 +136,38 @@ final class FinanceServiceIntegrationTest {
     }
 
     @Test
+    void callbackAndManualReceiptPersistTraceContext() throws SQLException {
+        DemandView demand = service.createDemand(operator(), "trace-callback-demand", demand("2026-09-12", BigDecimal.ZERO));
+        UUID callbackCorrelation = UUID.randomUUID();
+        String callbackTrace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        service.callback(callback(), "trace-callback-key", new CallbackCommand(INSTITUTION, demand.demandId(),
+                new BigDecimal("10.00"), "trace-callback-provider", "SUCCESS", "callback"),
+                callbackCorrelation, callbackTrace);
+        UUID receiptCorrelation = UUID.randomUUID();
+        String receiptTrace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b8-01";
+        DemandView receiptDemand = service.createDemand(operator(), "trace-receipt-demand", demand("2026-09-13", BigDecimal.ZERO));
+        service.recordManualReceipt(operator(), "trace-receipt-key", new ReceiptCommand(INSTITUTION, receiptDemand.demandId(),
+                new BigDecimal("10.00"), "cash desk"), receiptCorrelation, receiptTrace);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select action, correlation_id, traceparent from finance_audit where demand_id in (?, ?) order by created_at")) {
+            statement.setObject(1, demand.demandId());
+            statement.setObject(2, receiptDemand.demandId());
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    if ("PAYMENT_SUCCEEDED".equals(rows.getString("action"))) {
+                        assertEquals(callbackCorrelation, rows.getObject("correlation_id", UUID.class));
+                        assertEquals(callbackTrace, rows.getString("traceparent"));
+                    }
+                    if ("PAYMENT_RECONCILED".equals(rows.getString("action"))) {
+                        assertEquals(receiptCorrelation, rows.getObject("correlation_id", UUID.class));
+                        assertEquals(receiptTrace, rows.getString("traceparent"));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void feeStructureAndInstalmentAreScopedAndIdempotent() {
         FeeStructureView fee = service.createFeeStructure(operator(), "default-fee-key",
                 new FeeStructureCommand(INSTITUTION, TERM, "Tuition", new BigDecimal("100.00"), "fixture setup"));

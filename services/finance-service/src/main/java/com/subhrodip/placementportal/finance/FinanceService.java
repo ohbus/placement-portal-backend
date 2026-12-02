@@ -192,17 +192,29 @@ public final class FinanceService {
     }
 
     public PaymentView callback(Authentication authentication, String key, CallbackCommand command) {
+        return callback(authentication, key, command, null, null);
+    }
+
+    public PaymentView callback(Authentication authentication, String key, CallbackCommand command,
+                                UUID correlationId, String traceparent) {
         validateCallback(command, key);
+        validateTraceContext(correlationId, traceparent);
         authorization.requireCallback(authentication, command.institutionId());
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                command.providerReference(), command.outcome(), command.reason(), true, false, null, null);
+                command.providerReference(), command.outcome(), command.reason(), true, false, correlationId, traceparent);
     }
 
     public PaymentView recordManualReceipt(Authentication authentication, String key, ReceiptCommand command) {
+        return recordManualReceipt(authentication, key, command, null, null);
+    }
+
+    public PaymentView recordManualReceipt(Authentication authentication, String key, ReceiptCommand command,
+                                           UUID correlationId, String traceparent) {
         validateReceipt(command, key);
+        validateTraceContext(correlationId, traceparent);
         authorization.requireOperator(authentication, command.institutionId(), command.reason());
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                "manual:" + key, "RECONCILED", command.reason(), false, true, null, null);
+                "manual:" + key, "RECONCILED", command.reason(), false, true, correlationId, traceparent);
     }
 
     private PaymentView payment(Authentication authentication, String key, UUID institutionId, UUID demandId,

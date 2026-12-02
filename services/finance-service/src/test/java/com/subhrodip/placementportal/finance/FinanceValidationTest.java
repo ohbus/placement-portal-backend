@@ -111,6 +111,11 @@ final class FinanceValidationTest {
                 "SUCCESS", "reason")));
         assertInvalid(() -> service.callback(AUTH, null, new CallbackCommand(INSTITUTION, DEMAND, amount(), "provider",
                 "SUCCESS", "reason")));
+        assertInvalid(() -> service.callback(AUTH, "valid-key", new CallbackCommand(INSTITUTION, DEMAND, amount(),
+                "provider", "SUCCESS", "reason"), UUID.randomUUID(), null));
+        assertInvalid(() -> service.callback(AUTH, "valid-key", new CallbackCommand(INSTITUTION, DEMAND, amount(),
+                "provider", "SUCCESS", "reason"), null,
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
     }
 
     @Test
@@ -128,6 +133,8 @@ final class FinanceValidationTest {
                 new ReceiptCommand(INSTITUTION, DEMAND, amount(), "")));
         assertInvalid(() -> service.recordManualReceipt(AUTH, "short",
                 new ReceiptCommand(INSTITUTION, DEMAND, amount(), "reason")));
+        assertInvalid(() -> service.recordManualReceipt(AUTH, "valid-key",
+                new ReceiptCommand(INSTITUTION, DEMAND, amount(), "reason"), UUID.randomUUID(), null));
     }
 
     @Test

@@ -53,14 +53,27 @@ public final class FinanceController {
     }
 
     @Post("/payments/callbacks")
-    public HttpResponse<?> callback(Authentication a, @Header("Idempotency-Key") String key, @Body CallbackCommand c) {
-        return execute(() -> service.callback(a, key, c), HttpStatus.OK);
+    public HttpResponse<?> callback(Authentication a, @Header("Idempotency-Key") String key,
+                                    @Header("X-Correlation-Id") @Nullable String correlation,
+                                    @Header("traceparent") @Nullable String traceparent,
+                                    @Body CallbackCommand c) {
+        return execute(() -> service.callback(a, key, c, correlationId(correlation), traceparent), HttpStatus.OK);
+    }
+
+    HttpResponse<?> callback(Authentication a, String key, CallbackCommand c) {
+        return callback(a, key, null, null, c);
     }
 
     @Post("/receipts")
     public HttpResponse<?> receipt(Authentication a, @Header("Idempotency-Key") String key,
+                                   @Header("X-Correlation-Id") @Nullable String correlation,
+                                   @Header("traceparent") @Nullable String traceparent,
                                    @Body ReceiptCommand c) {
-        return execute(() -> service.recordManualReceipt(a, key, c), HttpStatus.CREATED);
+        return execute(() -> service.recordManualReceipt(a, key, c, correlationId(correlation), traceparent), HttpStatus.CREATED);
+    }
+
+    HttpResponse<?> receipt(Authentication a, String key, ReceiptCommand c) {
+        return receipt(a, key, null, null, c);
     }
 
     @Post("/outbox/{eventId}/replay")
