@@ -112,7 +112,7 @@ final class JdbcStub {
         } else if (sql.startsWith("insert into document_audit")) {
             audits.add((String) parameters.get(3) + ":" + parameters.get(4));
         } else if (sql.startsWith("insert into document_outbox")) {
-            outbox.add((String) parameters.get(4));
+            outbox.add((String) parameters.get(5));
         }
         return 1;
     }

@@ -181,7 +181,6 @@ public final class DocumentService {
                 + "\",\"causationId\":\"" + eventId
                 + "\",\"datacontenttype\":\"application/json\",\"data\":{\"documentId\":\""
                 + documentId + "\",\"institutionId\":\"" + command.institutionId()
-                + "\",\"ownerReference\":\"" + escapeJson(command.ownerReference())
                 + "\",\"scanStatus\":\"" + state.name() + "\",\"checksumSha256\":\""
                 + command.checksumSha256().toLowerCase(Locale.ROOT) + "\"}}";
         try (PreparedStatement statement = connection.prepareStatement(
@@ -194,10 +193,6 @@ public final class DocumentService {
             statement.setString(5, payload);
             statement.executeUpdate();
         }
-    }
-
-    private static String escapeJson(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private void markFailed(UUID documentId, String detail) {

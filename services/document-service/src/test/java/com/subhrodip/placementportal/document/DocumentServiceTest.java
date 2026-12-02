@@ -43,6 +43,20 @@ final class DocumentServiceTest {
     }
 
     @Test
+    void scanEventExcludesPiiBearingDocumentMetadata() {
+        JdbcStub database = new JdbcStub();
+        DocumentService service = new DocumentService(database.dataSource(), new RecordingStore(), content -> ScanResult.CLEAN);
+
+        service.upload(AUTHENTICATION, "document-key-privacy", command("passport.pdf", "application/pdf", "private"));
+
+        String event = database.outbox.getFirst();
+        assertTrue(event.contains("\"documentId\""));
+        assertTrue(event.contains("\"checksumSha256\""));
+        assertTrue(!event.contains("ownerReference"));
+        assertTrue(!event.contains("passport.pdf"));
+    }
+
+    @Test
     void changedIntentWithSameKeyIsRejected() {
         JdbcStub database = new JdbcStub();
         DocumentService service = new DocumentService(database.dataSource(), new RecordingStore(), content -> ScanResult.CLEAN);
