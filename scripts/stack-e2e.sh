@@ -177,11 +177,28 @@ done
   exit 1
 }
 
-if ! "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
-  --bootstrap-server kafka:9092 --topic topology.campus.v1 --from-beginning --timeout-ms 5000 2>/dev/null \
-  | grep -Fq "$campus_id"; then
-  echo "campus event was not observed on Kafka" >&2
-  exit 1
-fi
+campus_events="$work_dir/campus-events.jsonl"
+"${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:9092 --topic topology.campus.v1 --from-beginning --timeout-ms 5000 \
+  >"$campus_events" 2>/dev/null || true
+python3 - "$campus_events" "$campus_id" "$correlation_id" "$traceparent" <<'PY'
+import json
+import sys
+
+event_file, campus_id, correlation_id, traceparent = sys.argv[1:]
+for line in open(event_file, encoding="utf-8"):
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    if event.get("aggregateId") != campus_id:
+        continue
+    assert event.get("correlationId") == correlation_id
+    assert event.get("traceparent") == traceparent
+    assert event.get("data", {}).get("campusId") == campus_id
+    break
+else:
+    raise SystemExit("campus event was not observed on Kafka")
+PY
 
 echo "authenticated stack E2E passed: institution=$institution_id campus=$campus_id"
