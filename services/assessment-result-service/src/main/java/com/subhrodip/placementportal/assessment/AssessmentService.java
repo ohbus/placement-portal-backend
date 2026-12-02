@@ -274,6 +274,11 @@ public class AssessmentService {
                 if (resultVersionId == null) {
                     throw new AssessmentException(AssessmentError.TRANSCRIPT_UNAVAILABLE);
                 }
+                TranscriptView existing = existingTranscript(connection, institutionId, studentId, resultVersionId);
+                if (existing != null) {
+                    connection.commit();
+                    return existing;
+                }
                 UUID transcriptId = UUID.randomUUID();
                 Instant expiresAt = Instant.now().plusSeconds(300);
                 String reference = "private://transcripts/" + transcriptId;
@@ -526,6 +531,23 @@ public class AssessmentService {
                 return new TranscriptView(resultSet.getObject(1, UUID.class), resultSet.getObject(2, UUID.class),
                         resultSet.getObject(3, UUID.class), resultSet.getObject(4, UUID.class), resultSet.getString(5),
                         resultSet.getTimestamp(6).toInstant());
+            }
+        }
+    }
+
+    private static TranscriptView existingTranscript(Connection connection, UUID institutionId, UUID studentId,
+                                                    UUID resultVersionId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select transcript_id,institution_id,student_id,result_version_id,document_reference,expires_at "
+                        + "from transcript_documents where institution_id=? and student_id=? and result_version_id=? "
+                        + "order by created_at desc, transcript_id desc limit 1")) {
+            statement.setObject(1, institutionId);
+            statement.setObject(2, studentId);
+            statement.setObject(3, resultVersionId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? new TranscriptView(result.getObject(1, UUID.class), result.getObject(2, UUID.class),
+                        result.getObject(3, UUID.class), result.getObject(4, UUID.class), result.getString(5),
+                        result.getTimestamp(6).toInstant()) : null;
             }
         }
     }

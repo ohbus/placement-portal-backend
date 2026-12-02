@@ -24,6 +24,7 @@ import java.util.logging.Logger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AssessmentServicePostgresTest {
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -139,6 +140,20 @@ class AssessmentServicePostgresTest {
         assertEquals(transcript.transcriptId(), service.getTranscript(operator, INSTITUTION, transcript.transcriptId(), "download").transcriptId());
         assertEquals(transcript.transcriptId(), service.generateTranscript(operator, INSTITUTION, STUDENT,
                 "transcript-key-1", "download retry").transcriptId());
+        assertEquals(transcript.transcriptId(), service.generateTranscript(operator, INSTITUTION, STUDENT,
+                "transcript-key-2", "download retry with a new key").transcriptId());
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select count(*) from transcript_documents where institution_id=? and student_id=?")) {
+            statement.setObject(1, INSTITUTION);
+            statement.setObject(2, STUDENT);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(1, rows.getInt(1));
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
         assertThrows(AssessmentException.class, () -> service.getTranscript(operator, OTHER_INSTITUTION,
                 transcript.transcriptId(), "cross tenant"));
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
