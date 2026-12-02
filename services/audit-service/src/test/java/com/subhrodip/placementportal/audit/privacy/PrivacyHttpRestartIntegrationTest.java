@@ -1,0 +1,197 @@
+package com.subhrodip.placementportal.audit.privacy;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.runtime.server.EmbeddedServer;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+final class PrivacyHttpRestartIntegrationTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String ISSUER = "https://issuer.example";
+    private static final String AUDIENCE = "audit-service";
+    private static final String SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    @Test
+    void authenticatedRequestsSurviveHttpServiceRestart() throws Exception {
+        assumeTrue("true".equalsIgnoreCase(System.getProperty("TESTCONTAINERS_ENABLED",
+                System.getenv("TESTCONTAINERS_ENABLED"))),
+                "set TESTCONTAINERS_ENABLED=true to run Docker-backed HTTP durability coverage");
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                    .load().migrate();
+            UUID institution = UUID.randomUUID();
+            seedPolicy(postgres, institution);
+            UUID challenge = UUID.randomUUID();
+            String subjectToken = token("subject-http", institution, challenge, false);
+            UUID correlation = UUID.randomUUID();
+            UUID requestId;
+
+            try (EmbeddedServer server = start(postgres)) {
+                HttpClient client = HttpClient.newHttpClient();
+                HttpResponse<String> verification = send(client, server, "POST", "/api/v1/privacy/verifications",
+                        subjectToken, "verification-key", correlation,
+                        "{\"institutionId\":\"" + institution + "\",\"challengeId\":\"" + challenge + "\"}");
+                assertEquals(201, verification.statusCode(), verification.body());
+                UUID verificationId = UUID.fromString(JSON.readTree(verification.body()).get("verificationId").asText());
+                String requestBody = "{\"institutionId\":\"" + institution + "\",\"verificationId\":\""
+                        + verificationId + "\"}";
+                HttpResponse<String> created = send(client, server, "POST", "/api/v1/privacy/requests/access",
+                        subjectToken, "request-key", correlation, requestBody);
+                assertEquals(201, created.statusCode(), created.body());
+                requestId = UUID.fromString(JSON.readTree(created.body()).get("requestId").asText());
+                HttpResponse<String> duplicate = send(client, server, "POST", "/api/v1/privacy/requests/access",
+                        subjectToken, "request-key", correlation, requestBody);
+                assertEquals(201, duplicate.statusCode(), duplicate.body());
+                assertEquals(requestId, UUID.fromString(JSON.readTree(duplicate.body()).get("requestId").asText()));
+            }
+
+            try (EmbeddedServer server = start(postgres)) {
+                HttpClient client = HttpClient.newHttpClient();
+                HttpResponse<String> status = send(client, server, "GET", "/api/v1/privacy/requests/" + requestId,
+                        subjectToken, null, correlation, null);
+                assertEquals(200, status.statusCode(), status.body());
+                assertEquals(requestId.toString(), JSON.readTree(status.body()).get("requestId").asText());
+
+                String adminToken = token("admin-http", institution, null, true);
+                HttpResponse<String> missingReason = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + requestId + "/approve", adminToken,
+                        "approve-missing-reason", correlation, "{\"institutionId\":\"" + institution + "\"}", null);
+                assertEquals(400, missingReason.statusCode(), missingReason.body());
+                HttpResponse<String> approved = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + requestId + "/approve", adminToken,
+                        "approve-key", correlation, "{\"institutionId\":\"" + institution + "\"}", "review");
+                assertEquals(200, approved.statusCode(), approved.body());
+                assertEquals("APPROVED", JSON.readTree(approved.body()).get("status").asText());
+
+                UUID otherInstitution = UUID.randomUUID();
+                HttpResponse<String> crossInstitution = send(client, server, "GET",
+                        "/api/v1/privacy/requests/" + requestId, token("other-http", otherInstitution, null, false),
+                        null, correlation, null);
+                assertEquals(404, crossInstitution.statusCode(), crossInstitution.body());
+            }
+
+            try (Connection connection = dataSource(postgres).getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "select count(*) from privacy_audit where correlation_id = ?")) {
+                statement.setObject(1, correlation);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertNotEquals(0, result.getInt(1));
+                }
+            }
+        }
+    }
+
+    private static EmbeddedServer start(PostgreSQLContainer<?> postgres) {
+        Map<String, Object> properties = new HashMap<>();
+        properties.put("micronaut.server.port", -1);
+        properties.put("DB_URL", postgres.getJdbcUrl());
+        properties.put("DB_USERNAME", postgres.getUsername());
+        properties.put("DB_PASSWORD", postgres.getPassword());
+        properties.put("datasources.default.url", postgres.getJdbcUrl());
+        properties.put("datasources.default.username", postgres.getUsername());
+        properties.put("datasources.default.password", postgres.getPassword());
+        properties.put("micronaut.security.token.jwt.claims-validators.issuer", ISSUER);
+        properties.put("micronaut.security.token.jwt.claims-validators.audience", AUDIENCE);
+        properties.put("micronaut.security.token.jwt.signatures.secret.test.secret", SECRET);
+        properties.put("micronaut.security.token.jwt.signatures.secret.test.jws-algorithm", "HS256");
+        properties.put("micronaut.security.token.jwt.signatures.jwks.keycloak.url", "http://127.0.0.1:65535/disabled");
+        properties.put("placementportal.security.mfa-assurance-source", "keycloak");
+        properties.put("placementportal.privacy.artifact-endpoint", "http://127.0.0.1:65535");
+        return ApplicationContext.run(EmbeddedServer.class, properties);
+    }
+
+    private static HttpResponse<String> send(HttpClient client, EmbeddedServer server, String method, String path,
+                                             String token, String idempotencyKey, UUID correlationId, String body)
+            throws Exception {
+        return send(client, server, method, path, token, idempotencyKey, correlationId, body, "review");
+    }
+
+    private static HttpResponse<String> send(HttpClient client, EmbeddedServer server, String method, String path,
+                                             String token, String idempotencyKey, UUID correlationId, String body,
+                                             String reason) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(server.getURI().resolve(path))
+                .header("Authorization", "Bearer " + token)
+                .header("X-Correlation-Id", correlationId.toString());
+        if (idempotencyKey != null) request.header("Idempotency-Key", idempotencyKey);
+        if (reason != null && path.startsWith("/api/v1/admin/")) request.header("X-Access-Reason", reason);
+        if (body != null) request.header("Content-Type", "application/json");
+        if ("GET".equals(method)) request.GET();
+        else request.method(method, HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String token(String subject, UUID institution, UUID challenge, boolean admin) throws Exception {
+        Map<String, Object> header = Map.of("alg", "HS256", "typ", "JWT");
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("iss", ISSUER);
+        claims.put("aud", AUDIENCE);
+        claims.put("sub", subject);
+        claims.put("iat", Instant.now().getEpochSecond());
+        claims.put("nbf", Instant.now().minusSeconds(1).getEpochSecond());
+        claims.put("exp", Instant.now().plusSeconds(600).getEpochSecond());
+        if (institution != null) claims.put("institution_id", institution.toString());
+        if (challenge != null) {
+            claims.put("privacy_subject_verified", "true");
+            claims.put("privacy_challenge_id", challenge.toString());
+            claims.put("privacy_verification_expires_at", Instant.now().plusSeconds(3600).toString());
+        }
+        claims.put("mfa_assurance_source", "keycloak");
+        if (admin) {
+            claims.put("mfa_assurance", "MFA_RECENT");
+            claims.put("roles", java.util.List.of("platform-super-admin"));
+        }
+        String encodedHeader = encode(JSON.writeValueAsBytes(header));
+        String encodedClaims = encode(JSON.writeValueAsBytes(claims));
+        String signingInput = encodedHeader + "." + encodedClaims;
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return signingInput + "." + encode(mac.doFinal(signingInput.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String encode(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static PGSimpleDataSource dataSource(PostgreSQLContainer<?> postgres) {
+        PGSimpleDataSource source = new PGSimpleDataSource();
+        source.setURL(postgres.getJdbcUrl());
+        source.setUser(postgres.getUsername());
+        source.setPassword(postgres.getPassword());
+        return source;
+    }
+
+    private static void seedPolicy(PostgreSQLContainer<?> postgres, UUID institution) throws Exception {
+        try (Connection connection = dataSource(postgres).getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     insert into privacy_policies(policy_id, institution_id, purpose, legal_basis, notice_version,
+                       retention_class, consent_required, active, recorded_at)
+                     values ('default', ?, 'privacy', 'legal-obligation', 'v1', 'short', false, true, now())
+                     """)) {
+            statement.setObject(1, institution);
+            statement.executeUpdate();
+        }
+    }
+}
