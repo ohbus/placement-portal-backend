@@ -106,6 +106,37 @@ public class AuditIngestionService {
         }
     }
 
+    /** Verifies the append-only chain and its durable head for one institution. */
+    public boolean verifyIntegrity(UUID institutionId) {
+        if (institutionId == null) throw new IllegalArgumentException("institution scope is required");
+        String expectedPrevious = EMPTY_HASH;
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement events = connection.prepareStatement(
+                     "select payload_hash, previous_integrity_hash, integrity_hash, occurred_at "
+                             + "from audit_events where institution_id = ? order by occurred_at, event_id")) {
+            events.setObject(1, institutionId);
+            try (ResultSet rows = events.executeQuery()) {
+                while (rows.next()) {
+                    String previous = rows.getString("previous_integrity_hash");
+                    String actual = rows.getString("integrity_hash");
+                    String calculated = digest(expectedPrevious + "|" + rows.getString("payload_hash") + "|"
+                            + rows.getTimestamp("occurred_at").toInstant());
+                    if (!expectedPrevious.equals(previous) || !calculated.equals(actual)) return false;
+                    expectedPrevious = actual;
+                }
+            }
+            try (PreparedStatement head = connection.prepareStatement(
+                    "select last_integrity_hash from audit_integrity_heads where institution_id = ?")) {
+                head.setObject(1, institutionId);
+                try (ResultSet result = head.executeQuery()) {
+                    return result.next() && expectedPrevious.equals(result.getString(1));
+                }
+            }
+        } catch (SQLException failure) {
+            throw new AuditIngestionException("audit storage is unavailable", failure);
+        }
+    }
+
     private static UUID existingEvent(Connection connection, UUID eventId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("select event_id from audit_events where event_id = ?")) {
             statement.setObject(1, eventId);

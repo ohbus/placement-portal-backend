@@ -31,11 +31,13 @@ final class AuditIngestionServiceTest {
 
             assertEquals(AuditIngestionService.IngestStatus.ACCEPTED, service.ingest(event).status());
             assertEquals(AuditIngestionService.IngestStatus.DUPLICATE, service.ingest(event).status());
+            assertTrue(service.verifyIntegrity(institution));
             assertEquals(1, service.search(institution, "registration", 10).size());
             assertEquals(0, service.search(UUID.randomUUID(), null, 10).size());
 
             AuditIngestionService.AuditEvent second = event(UUID.randomUUID(), institution, "attendance-correction", "student-two");
             service.ingest(second);
+            assertTrue(service.verifyIntegrity(institution));
             assertEquals(2, service.search(institution, null, 10).size());
             try (Connection connection = dataSource.getConnection();
                  PreparedStatement statement = connection.prepareStatement("select actor_id_hash, previous_integrity_hash, integrity_hash from audit_events order by occurred_at, event_id")) {
@@ -47,6 +49,23 @@ final class AuditIngestionServiceTest {
                     assertEquals(firstHash, rows.getString("previous_integrity_hash"));
                 }
             }
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "alter table audit_events disable trigger audit_events_append_only")) {
+                statement.executeUpdate();
+            }
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "update audit_events set previous_integrity_hash = 'tampered' where event_id = ?")) {
+                statement.setObject(1, eventId);
+                statement.executeUpdate();
+            }
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "alter table audit_events enable trigger audit_events_append_only")) {
+                statement.executeUpdate();
+            }
+            assertEquals(false, service.verifyIntegrity(institution));
         }
     }
 
