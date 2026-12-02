@@ -248,11 +248,15 @@ services:
       DB_PASSWORD: ${ASSESSMENT_RUNTIME_DB_PASSWORD:-example-only-change-me}
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
     depends_on:
       assessment-result-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
     ports: ["8085:8085"]
     healthcheck:
       test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8085; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]

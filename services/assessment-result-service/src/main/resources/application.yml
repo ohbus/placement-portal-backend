@@ -1,6 +1,28 @@
 micronaut:
   application: { name: assessment-result-service }
   server: { port: "${PORT:8085}" }
+  security:
+    enabled: true
+    authentication: bearer
+    intercept-url-map:
+      - pattern: /api/v1/health
+        access: [isAnonymous()]
+      - pattern: /api/v1/liveness
+        access: [isAnonymous()]
+      - pattern: /api/v1/readiness
+        access: [isAnonymous()]
+      - pattern: /prometheus
+        access: [isAnonymous()]
+    token:
+      jwt:
+        claims-validators:
+          issuer: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER}
+          audience: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE}
+          not-before: true
+        signatures:
+          jwks:
+            keycloak:
+              url: ${MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL}
 datasources:
   default:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/assessment_result}

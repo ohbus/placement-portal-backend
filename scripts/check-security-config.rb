@@ -102,6 +102,15 @@ abort "academics-attendance-service Compose definition is missing" unless academ
 ].each do |setting|
   require_text(academics_service, setting, "academics-attendance-service Compose JWT configuration")
 end
+assessment_service = compose[/^  assessment-result-service:.*?(?=^  [a-z0-9-]+:\s*$|\z)/m]
+abort "assessment-result-service Compose definition is missing" unless assessment_service
+[
+  "MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER:",
+  "MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE:",
+  "MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL:"
+].each do |setting|
+  require_text(assessment_service, setting, "assessment-result-service Compose JWT configuration")
+end
 
 require_value(realm.dig("attributes", "mfa_assurance_mode"), "synthetic-test-only",
               "local Keycloak realm MFA mode")
