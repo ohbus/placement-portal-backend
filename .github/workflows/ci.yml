@@ -46,6 +46,7 @@ jobs:
           - audit-service
           - analytics-service
           - admin-service
+          - admin-ui
           - platform-access-migration
           - admissions-student-migration
           - academics-attendance-migration
@@ -65,14 +66,31 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
+      - uses: actions/setup-node@v4
+        if: matrix.artifact == 'admin-ui'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/admin-service/frontend/package-lock.json
       - run: make compose-config
+      - name: Install admin UI dependencies
+        if: matrix.artifact == 'admin-ui'
+        working-directory: services/admin-service/frontend
+        run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Build admin UI
+        if: matrix.artifact == 'admin-ui'
+        working-directory: services/admin-service/frontend
+        run: npm run build
+      - name: Verify admin UI checkout remains clean
+        if: matrix.artifact == 'admin-ui'
+        run: test -z "$(git status --porcelain --untracked-files=all)"
       - run: make package-smoke
         if: matrix.artifact == 'jvm'
       - run: docker compose -p ci-oci -f compose.yaml --profile app build "${{ matrix.artifact }}"
-        if: matrix.artifact != 'jvm'
+        if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
       - name: Verify OCI runtime metadata
         run: bash scripts/verify-oci-artifact.sh "ci-oci-${{ matrix.artifact }}"
-        if: matrix.artifact != 'jvm'
+        if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
 
   full-verification:
     runs-on: ubuntu-latest
