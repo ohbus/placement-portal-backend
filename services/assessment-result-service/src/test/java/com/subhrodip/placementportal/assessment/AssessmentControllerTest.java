@@ -34,13 +34,22 @@ class AssessmentControllerTest {
         assertEquals(result, controller.advanceMark(operator, INSTITUTION, EXAMINATION, STUDENT,
                 "REVIEWED", "key-1237", "review").get("markId"));
         assertEquals(result, controller.publish(operator, INSTITUTION, EXAMINATION, STUDENT,
-                "key-1238", "publish").resultId());
+                "key-1238", "publish", null, null).resultId());
         assertEquals(result, controller.transcript(operator, INSTITUTION, STUDENT,
-                "key-1239", "download").transcriptId());
+                "key-1239", "download", null, null).transcriptId());
         assertEquals(result, controller.result(operator, INSTITUTION, result, "read").resultId());
         assertEquals(result, controller.correct(operator, INSTITUTION, result,
-                new CorrectionCommand(BigDecimal.ONE), "key-1240", "correction").resultId());
+                new CorrectionCommand(BigDecimal.ONE), "key-1240", "correction", null, null).resultId());
         assertEquals(result, controller.getTranscript(operator, INSTITUTION, result, "download").transcriptId());
+        String correlationId = "00000000-0000-0000-0000-000000000030";
+        String traceparent = "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01";
+        assertEquals(result, controller.publish(operator, INSTITUTION, EXAMINATION, STUDENT,
+                "key-1241", "publish", correlationId, traceparent).resultId());
+        assertEquals(result, controller.transcript(operator, INSTITUTION, STUDENT,
+                "key-1242", "download", correlationId, traceparent).transcriptId());
+        assertEquals(result, controller.correct(operator, INSTITUTION, result,
+                new CorrectionCommand(BigDecimal.ONE), "key-1243", "correction", correlationId,
+                traceparent).resultId());
     }
 
     private static final class StubAssessmentService extends AssessmentService {
@@ -51,9 +60,12 @@ class AssessmentControllerTest {
         @Override public UUID recordMark(Authentication authentication, MarkCommand command, String key) { return UUID.fromString("00000000-0000-0000-0000-000000000004"); }
         @Override public UUID advanceMark(Authentication authentication, UUID institutionId, UUID examinationId, UUID studentId, String state, String key, String reason) { return UUID.fromString("00000000-0000-0000-0000-000000000004"); }
         @Override public ResultView publish(Authentication authentication, UUID institutionId, UUID examinationId, UUID studentId, String key, String reason) { return result(); }
+        @Override public ResultView publish(Authentication authentication, UUID institutionId, UUID examinationId, UUID studentId, String key, String reason, String correlationId, String traceparent) { return result(); }
         @Override public TranscriptView generateTranscript(Authentication authentication, UUID institutionId, UUID studentId, String key, String reason) { return transcript(); }
+        @Override public TranscriptView generateTranscript(Authentication authentication, UUID institutionId, UUID studentId, String key, String reason, String correlationId, String traceparent) { return transcript(); }
         @Override public ResultView getResult(Authentication authentication, UUID institutionId, UUID resultId, String reason) { return result(); }
         @Override public ResultView correctPublished(Authentication authentication, UUID institutionId, UUID resultId, BigDecimal mark, String key, String reason) { return result(); }
+        @Override public ResultView correctPublished(Authentication authentication, UUID institutionId, UUID resultId, BigDecimal mark, String key, String reason, String correlationId, String traceparent) { return result(); }
         @Override public TranscriptView getTranscript(Authentication authentication, UUID institutionId, UUID transcriptId, String reason) { return transcript(); }
 
         private ResultView result() { return new ResultView(UUID.fromString("00000000-0000-0000-0000-000000000004"), INSTITUTION, STUDENT, EXAMINATION, BigDecimal.ONE, "A", BigDecimal.TEN, BigDecimal.TEN, 1, "PUBLISHED"); }

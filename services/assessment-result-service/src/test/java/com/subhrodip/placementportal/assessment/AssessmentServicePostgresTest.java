@@ -134,8 +134,14 @@ class AssessmentServicePostgresTest {
         service.advanceMark(operator, INSTITUTION, examination, STUDENT, "REVIEWED", "review-key-2", "review");
         service.advanceMark(operator, INSTITUTION, examination, STUDENT, "MODERATED", "moderate-key-2", "moderate");
         service.advanceMark(operator, INSTITUTION, examination, STUDENT, "APPROVED", "approve-key-2", "approve");
-        service.publish(operator, INSTITUTION, examination, STUDENT, "publish-key-2", "publish");
-        TranscriptView transcript = service.generateTranscript(operator, INSTITUTION, STUDENT, "transcript-key-1", "download");
+        String correlationId = "00000000-0000-0000-0000-000000000030";
+        String traceparent = "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01";
+        service.publish(operator, INSTITUTION, examination, STUDENT, "publish-key-2", "publish",
+                correlationId, traceparent);
+        TranscriptView transcript = service.generateTranscript(operator, INSTITUTION, STUDENT,
+                "transcript-key-1", "download", correlationId, traceparent);
+        assertThrows(AssessmentException.class, () -> service.generateTranscript(operator, INSTITUTION, STUDENT,
+                "transcript-invalid-context", "download", correlationId, null));
         assertEquals("private://transcripts/" + transcript.transcriptId(), transcript.documentReference());
         assertEquals(transcript.transcriptId(), service.getTranscript(operator, INSTITUTION, transcript.transcriptId(), "download").transcriptId());
         assertEquals(transcript.transcriptId(), service.generateTranscript(operator, INSTITUTION, STUDENT,
@@ -150,6 +156,20 @@ class AssessmentServicePostgresTest {
             try (var rows = statement.executeQuery()) {
                 assertTrue(rows.next());
                 assertEquals(1, rows.getInt(1));
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select payload::text from assessment_outbox where aggregate_id=? and event_type=?")) {
+            statement.setObject(1, transcript.transcriptId());
+            statement.setString(2, "assessment.transcript.generated");
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                String payload = rows.getString(1);
+                assertTrue(payload.contains(correlationId), payload);
+                assertTrue(payload.contains(traceparent), payload);
+                assertTrue(!payload.contains("documentBytes"));
             }
         } catch (SQLException exception) {
             throw new IllegalStateException(exception);

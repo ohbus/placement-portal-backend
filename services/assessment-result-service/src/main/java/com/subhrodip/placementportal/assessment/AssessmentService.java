@@ -175,9 +175,16 @@ public class AssessmentService {
 
     public ResultView publish(Authentication authentication, UUID institutionId, UUID examinationId,
                               UUID studentId, String idempotencyKey, String reason) {
+        return publish(authentication, institutionId, examinationId, studentId, idempotencyKey, reason, null, null);
+    }
+
+    public ResultView publish(Authentication authentication, UUID institutionId, UUID examinationId,
+                              UUID studentId, String idempotencyKey, String reason,
+                              String correlationId, String traceparent) {
         if (institutionId == null || examinationId == null || studentId == null) {
             throw new AssessmentException(AssessmentError.INVALID_REQUEST);
         }
+        TraceContext context = traceContext(correlationId, traceparent);
         AssessmentAuthorization.requireOperator(authentication, institutionId, reason);
         AssessmentAuthorization.requireMfa(authentication);
         requireKey(idempotencyKey);
@@ -196,7 +203,7 @@ public class AssessmentService {
                     throw new AssessmentException(AssessmentError.PUBLICATION_BLOCKED);
                 }
                 ResultView result = insertPublished(connection, authentication, institutionId, examinationId,
-                        studentId, mark, null, reason);
+                        studentId, mark, null, reason, context);
                 complete(connection, "assessment.result.publish", institutionId, idempotencyKey, result.resultId());
                 connection.commit();
                 Metrics.counter("assessment.operations", "operation", "result_publish", "outcome", "published").increment();
@@ -212,9 +219,16 @@ public class AssessmentService {
 
     public ResultView correctPublished(Authentication authentication, UUID institutionId, UUID resultId,
                                        BigDecimal correctedMark, String idempotencyKey, String reason) {
+        return correctPublished(authentication, institutionId, resultId, correctedMark, idempotencyKey, reason, null, null);
+    }
+
+    public ResultView correctPublished(Authentication authentication, UUID institutionId, UUID resultId,
+                                       BigDecimal correctedMark, String idempotencyKey, String reason,
+                                       String correlationId, String traceparent) {
         if (institutionId == null || resultId == null || correctedMark == null) {
             throw new AssessmentException(AssessmentError.INVALID_REQUEST);
         }
+        TraceContext context = traceContext(correlationId, traceparent);
         AssessmentAuthorization.requireAuthority(authentication, institutionId, reason);
         AssessmentAuthorization.requireMfa(authentication);
         requireKey(idempotencyKey);
@@ -239,7 +253,7 @@ public class AssessmentService {
                 ResultView result = insertPublished(connection, authentication, institutionId,
                         previous.examinationId(), previous.studentId(),
                         new MarkData(null, correctedMark, "APPROVED", scheme.passMark(), scheme.maxMark()),
-                        previous.resultId(), reason);
+                        previous.resultId(), reason, context);
                 complete(connection, "assessment.result.correct", institutionId, idempotencyKey, result.resultId());
                 connection.commit();
                 Metrics.counter("assessment.operations", "operation", "result_correct", "outcome", "corrected").increment();
@@ -255,9 +269,16 @@ public class AssessmentService {
 
     public TranscriptView generateTranscript(Authentication authentication, UUID institutionId, UUID studentId,
                                              String idempotencyKey, String reason) {
+        return generateTranscript(authentication, institutionId, studentId, idempotencyKey, reason, null, null);
+    }
+
+    public TranscriptView generateTranscript(Authentication authentication, UUID institutionId, UUID studentId,
+                                             String idempotencyKey, String reason,
+                                             String correlationId, String traceparent) {
         if (institutionId == null || studentId == null) {
             throw new AssessmentException(AssessmentError.INVALID_REQUEST);
         }
+        TraceContext context = traceContext(correlationId, traceparent);
         AssessmentAuthorization.requireOperator(authentication, institutionId, reason);
         requireKey(idempotencyKey);
         try (Connection connection = dataSource.getConnection()) {
@@ -285,7 +306,7 @@ public class AssessmentService {
                 execute(connection, "insert into transcript_documents(transcript_id,institution_id,student_id,result_version_id,document_reference,expires_at,created_at) values (?,?,?,?,?,?,now())",
                         transcriptId, institutionId, studentId, resultVersionId, reference, Timestamp.from(expiresAt));
                 record(connection, authentication, institutionId, transcriptId,
-                        "assessment.transcript.generate", reason, "TRANSCRIPT_CREATED");
+                        "assessment.transcript.generate", reason, "TRANSCRIPT_CREATED", context);
                 complete(connection, "assessment.transcript.generate", institutionId, idempotencyKey, transcriptId);
                 connection.commit();
                 Metrics.counter("assessment.operations", "operation", "transcript_generate", "outcome", "created").increment();
@@ -360,7 +381,7 @@ public class AssessmentService {
 
     private ResultView insertPublished(Connection connection, Authentication authentication, UUID institutionId,
                                        UUID examinationId, UUID studentId, MarkData mark, UUID previousResultId,
-                                       String reason) throws SQLException {
+                                       String reason, TraceContext context) throws SQLException {
         String grade = grade(mark.mark(), mark.passMark(), mark.maxMark());
         BigDecimal sgpa = gradePoint(grade).setScale(2, RoundingMode.HALF_UP);
         int version = nextVersion(connection, institutionId, examinationId, studentId);
@@ -371,7 +392,7 @@ public class AssessmentService {
                 previousResultId);
         record(connection, authentication, institutionId, resultId,
                 previousResultId == null ? "assessment.result.publish" : "assessment.result.correct",
-                reason, previousResultId == null ? "RESULT_PUBLISHED" : "RESULT_CORRECTED");
+                reason, previousResultId == null ? "RESULT_PUBLISHED" : "RESULT_CORRECTED", context);
         return new ResultView(resultId, institutionId, studentId, examinationId, mark.mark(), grade, sgpa, cgpa,
                 version, "PUBLISHED");
     }
@@ -576,12 +597,17 @@ public class AssessmentService {
 
     private static void record(Connection connection, Authentication authentication, UUID institutionId, UUID targetId,
                                String operation, String reason, String eventType) throws SQLException {
+        record(connection, authentication, institutionId, targetId, operation, reason, eventType, null);
+    }
+
+    private static void record(Connection connection, Authentication authentication, UUID institutionId, UUID targetId,
+                               String operation, String reason, String eventType, TraceContext context) throws SQLException {
         UUID eventId = UUID.randomUUID();
         execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,created_at) values (?,?,?,?,?,now())",
                 institutionId, targetId, operation, authentication.getName(), reason.trim());
         execute(connection, "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) values (?,?,?,?,?::jsonb,now(),false)",
                 eventId, institutionId, targetId, eventType(eventType), eventPayload(eventId, authentication,
-                        institutionId, targetId, operation, eventType));
+                        institutionId, targetId, operation, eventType, context));
     }
 
     private static String eventType(String eventType) {
@@ -594,9 +620,9 @@ public class AssessmentService {
     }
 
     private static String eventPayload(UUID eventId, Authentication authentication, UUID institutionId,
-                                       UUID targetId, String operation, String eventType) {
+                                       UUID targetId, String operation, String eventType, TraceContext context) {
         String actorId = intentHash(authentication.getName()).substring(0, 32);
-        UUID correlationId = UUID.randomUUID();
+        UUID correlationId = context == null ? UUID.randomUUID() : context.correlationId();
         UUID causationId = UUID.randomUUID();
         String subject = "assessment/" + targetId;
         return "{"
@@ -611,6 +637,7 @@ public class AssessmentService {
                 + "\"institutionId\":\"" + institutionId + "\","
                 + "\"actorId\":\"" + actorId + "\","
                 + "\"correlationId\":\"" + correlationId + "\","
+                + (context == null ? "" : "\"traceparent\":\"" + context.traceparent() + "\",")
                 + "\"causationId\":\"" + causationId + "\","
                 + "\"datacontenttype\":\"application/json\","
                 + "\"dataschema\":\"https://contracts.placementportal.local/json-schema/v1/event-envelope.schema.json\","
@@ -620,6 +647,19 @@ public class AssessmentService {
                 + "\"installationRegion\":\"IN\",\"dataSubjectRef\":\"aggregate:" + targetId + "\"},"
                 + "\"data\":{\"aggregateId\":\"" + targetId + "\",\"operation\":\"" + json(operation) + "\"}"
                 + "}";
+    }
+
+    private static TraceContext traceContext(String correlationId, String traceparent) {
+        if (correlationId == null && traceparent == null) return null;
+        if (correlationId == null || traceparent == null
+                || !traceparent.matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}")) {
+            throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+        }
+        try {
+            return new TraceContext(UUID.fromString(correlationId), traceparent);
+        } catch (IllegalArgumentException exception) {
+            throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+        }
     }
 
     private static String json(String value) {
@@ -749,5 +789,8 @@ public class AssessmentService {
     }
 
     private record MarkState(UUID markId, String state) {
+    }
+
+    private record TraceContext(UUID correlationId, String traceparent) {
     }
 }

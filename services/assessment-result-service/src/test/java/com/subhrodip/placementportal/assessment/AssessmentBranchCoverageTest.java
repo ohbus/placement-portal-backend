@@ -144,6 +144,21 @@ final class AssessmentBranchCoverageTest {
                 UUID.randomUUID(), "valid-key", "reason"));
         assertThrows(AssessmentException.class, () -> new AssessmentService(null).generateTranscript(operator, INSTITUTION,
                 null, "valid-key", "reason"));
+        AssessmentService contextService = new AssessmentService(null);
+        String correlationId = "00000000-0000-0000-0000-000000000030";
+        String traceparent = "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01";
+        assertThrows(AssessmentException.class, () -> contextService.publish(operator, INSTITUTION,
+                UUID.randomUUID(), UUID.randomUUID(), "valid-key", "reason", correlationId, null));
+        assertThrows(AssessmentException.class, () -> contextService.publish(operator, INSTITUTION,
+                UUID.randomUUID(), UUID.randomUUID(), "valid-key", "reason", null, traceparent));
+        assertThrows(AssessmentException.class, () -> contextService.publish(operator, INSTITUTION,
+                UUID.randomUUID(), UUID.randomUUID(), "valid-key", "reason", correlationId, "not-a-trace"));
+        assertThrows(AssessmentException.class, () -> contextService.publish(operator, INSTITUTION,
+                UUID.randomUUID(), UUID.randomUUID(), "valid-key", "reason", "not-a-uuid", traceparent));
+        assertThrows(AssessmentException.class, () -> contextService.correctPublished(operator, INSTITUTION,
+                UUID.randomUUID(), BigDecimal.ONE, "valid-key", "reason", correlationId, null));
+        assertThrows(AssessmentException.class, () -> contextService.generateTranscript(operator, INSTITUTION,
+                UUID.randomUUID(), "valid-key", "reason", correlationId, "not-a-trace"));
         assertThrows(AssessmentException.class, () -> new AssessmentService(null).getTranscript(operator, null,
                 UUID.randomUUID(), "reason"));
         assertThrows(AssessmentException.class, () -> new AssessmentService(null).getTranscript(operator, INSTITUTION,

@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.assessment;
 
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
@@ -51,15 +52,25 @@ public final class AssessmentController {
     @Post("/results/{institutionId}/{examinationId}/{studentId}/publish")
     public ResultView publish(Authentication authentication, @PathVariable UUID institutionId,
                               @PathVariable UUID examinationId, @PathVariable UUID studentId,
-                              @Header("Idempotency-Key") String key, @Header("X-Access-Reason") String reason) {
-        return service.publish(authentication, institutionId, examinationId, studentId, key, reason);
+                              @Header("Idempotency-Key") String key, @Header("X-Access-Reason") String reason,
+                              @Header("X-Correlation-Id") @Nullable String correlationId,
+                              @Header("traceparent") @Nullable String traceparent) {
+        return correlationId == null && traceparent == null
+                ? service.publish(authentication, institutionId, examinationId, studentId, key, reason)
+                : service.publish(authentication, institutionId, examinationId, studentId, key, reason,
+                correlationId, traceparent);
     }
 
     @Post("/transcripts/{institutionId}/{studentId}")
     public TranscriptView transcript(Authentication authentication, @PathVariable UUID institutionId,
                                     @PathVariable UUID studentId, @Header("Idempotency-Key") String key,
-                                    @Header("X-Access-Reason") String reason) {
-        return service.generateTranscript(authentication, institutionId, studentId, key, reason);
+                                    @Header("X-Access-Reason") String reason,
+                                    @Header("X-Correlation-Id") @Nullable String correlationId,
+                                    @Header("traceparent") @Nullable String traceparent) {
+        return correlationId == null && traceparent == null
+                ? service.generateTranscript(authentication, institutionId, studentId, key, reason)
+                : service.generateTranscript(authentication, institutionId, studentId, key, reason,
+                correlationId, traceparent);
     }
 
     @Get("/results/{institutionId}/{resultId}")
@@ -71,8 +82,13 @@ public final class AssessmentController {
     @Post("/results/{institutionId}/{resultId}/corrections")
     public ResultView correct(Authentication authentication, @PathVariable UUID institutionId,
                               @PathVariable UUID resultId, @Body CorrectionCommand command,
-                              @Header("Idempotency-Key") String key, @Header("X-Access-Reason") String reason) {
-        return service.correctPublished(authentication, institutionId, resultId, command.mark(), key, reason);
+                              @Header("Idempotency-Key") String key, @Header("X-Access-Reason") String reason,
+                              @Header("X-Correlation-Id") @Nullable String correlationId,
+                              @Header("traceparent") @Nullable String traceparent) {
+        return correlationId == null && traceparent == null
+                ? service.correctPublished(authentication, institutionId, resultId, command.mark(), key, reason)
+                : service.correctPublished(authentication, institutionId, resultId, command.mark(), key, reason,
+                correlationId, traceparent);
     }
 
     @Get("/transcripts/{institutionId}/{transcriptId}")
