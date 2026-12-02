@@ -19,6 +19,11 @@ The system SHALL record security, authorization, lifecycle, workflow, export, do
 - **WHEN** any service attempts to update or delete a committed audit record
 - **THEN** the operation is denied and an integrity failure is exposed
 
+#### Scenario: Ingest an audit event exactly once
+- **WHEN** the audit consumer receives a valid event, including a redelivered event identity
+- **THEN** the first delivery appends one institution-scoped record with hashed actor/reason values and chained integrity metadata, while the redelivery is a no-op
+- **AND** a reused event identity with a different payload is rejected, and bounded institution search returns the committed record without raw identity values
+
 ### Requirement: Privacy and consent records are scoped
 The durable privacy runtime SHALL present applicable privacy notices, store
 consent and withdrawal records with purpose and time, and enforce institution
