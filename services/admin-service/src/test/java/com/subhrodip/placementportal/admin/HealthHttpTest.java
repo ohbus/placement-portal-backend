@@ -10,6 +10,8 @@ import java.net.http.HttpResponse;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HealthHttpTest {
     @Test
@@ -28,6 +30,10 @@ class HealthHttpTest {
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, index.statusCode());
             assertEquals("text/html", index.headers().firstValue("content-type").orElse("").split(";")[0]);
+            // The fallback is a real provider-control surface, so keep its basic accessibility and scope boundary executable.
+            assertTrue(index.body().contains("<main id=\"app\">")
+                    && index.body().contains("aria-label=\"Provider controls\""));
+            assertFalse(index.body().matches("(?is).*\\b(applicant|student|faculty|academic)\\b.*"));
             HttpResponse<String> deepLink = client.send(
                     HttpRequest.newBuilder(server.getURI().resolve("/admin/dashboards/overview")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
@@ -37,6 +43,7 @@ class HealthHttpTest {
                     HttpRequest.newBuilder(server.getURI().resolve("/admin.js")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, asset.statusCode());
+            assertFalse(asset.body().matches("(?is).*(email|phone|password|token|secret|document[-_ ]?(bytes|content)).*"));
             HttpResponse<String> stylesheet = client.send(
                     HttpRequest.newBuilder(server.getURI().resolve("/admin.css")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
