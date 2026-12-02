@@ -7,11 +7,23 @@ compose=(docker compose -p "${COMPOSE_PROJECT_NAME:-placement-portal-local}" -f 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 
+domain_probes=(
+  'admissions-student-service|8082|GET|/api/v1/applications/00000000-0000-0000-0000-000000000111'
+  'academics-attendance-service|8083|GET|/api/v1/academics/attendance/shortages/00000000-0000-0000-0000-000000000121'
+  'finance-service|8084|POST|/api/v1/finance/demands'
+  'assessment-result-service|8085|GET|/api/v1/assessment/results/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000161'
+  'document-service|8087|GET|/api/v1/documents/00000000-0000-0000-0000-000000000181/download'
+)
+
 assert_compose_managed_apps() {
-  local project rows row service state health exit_code container labels
+  local project rows row service state health exit_code container labels probe
+  local services=(gateway-service platform-access-service)
+  for probe in "${domain_probes[@]}"; do
+    services+=("${probe%%|*}")
+  done
   project="$("${compose[@]}" config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')"
   rows="$("${compose[@]}" --profile app ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}|{{.Name}}')"
-  for service in gateway-service platform-access-service; do
+  for service in "${services[@]}"; do
     row="$(printf '%s\n' "$rows" | awk -F '|' -v service="$service" '$1 == service { print; exit }')"
     [[ -n "$row" ]] || { echo "missing Compose-managed app service: $service" >&2; exit 1; }
     IFS='|' read -r _ state health exit_code container <<<"$row"
@@ -49,7 +61,7 @@ PY
 request_status() {
   local output="$1"
   shift
-  curl -sS -o "$output" -w '%{http_code}' "$@"
+  curl -sS --connect-timeout 5 --max-time 15 -o "$output" -w '%{http_code}' "$@"
 }
 
 require_status() {
@@ -64,18 +76,28 @@ require_status() {
 }
 
 assert_domain_authentication_boundaries() {
-  local service port path response status
-  while IFS='|' read -r service port path; do
+  local probe service port method path published_port response status
+  local institution='00000000-0000-0000-0000-000000000001'
+  local -a request
+  for probe in "${domain_probes[@]}"; do
+    IFS='|' read -r service port method path <<<"$probe"
+    published_port="$("${compose[@]}" --profile app port "$service" "$port")"
+    [[ "$published_port" == "0.0.0.0:$port" || "$published_port" == "127.0.0.1:$port" ]] || {
+      echo "expected $service on local TCP port $port, found $published_port" >&2
+      exit 1
+    }
+    request=(--noproxy 127.0.0.1 -X "$method" -H "X-Institution-Id: $institution"
+      -H 'X-Access-Reason: synthetic authentication boundary')
+    if [[ "$method" == POST ]]; then
+      request+=(-H 'Idempotency-Key: synthetic-authentication-boundary' -H 'Content-Type: application/json' --data '{}')
+    fi
     response="$work_dir/${service}-unauthenticated.json"
-    status="$(request_status "$response" "http://127.0.0.1:${port}${path}")"
-    require_status 401 "$status" "$response"
-  done <<'EOF'
-admissions-student-service|8082|/api/v1/applications/00000000-0000-0000-0000-000000000111
-academics-attendance-service|8083|/api/v1/academics/attendance/shortages/00000000-0000-0000-0000-000000000121
-finance-service|8084|/api/v1/finance/demands
-assessment-result-service|8085|/api/v1/assessment/results/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000161
-document-service|8086|/api/v1/documents
-EOF
+    status="$(request_status "$response" "${request[@]}" "http://127.0.0.1:${port}${path}")"
+    [[ "$status" == 401 ]] || {
+      echo "expected HTTP 401 for unauthenticated $service $method $path, received HTTP $status" >&2
+      exit 1
+    }
+  done
   echo "domain authentication boundaries passed"
 }
 
@@ -83,13 +105,14 @@ assert_compose_managed_apps
 assert_domain_authentication_boundaries
 
 token_response="$work_dir/token.json"
-curl -fsS -X POST \
+token_status="$(request_status "$token_response" -X POST \
   "$keycloak_url/realms/placement-portal-local/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode 'client_id=placement-portal-api' \
   --data-urlencode 'username=provider-admin' \
-  --data-urlencode 'password=example-only-change-me' >"$token_response"
+  --data-urlencode 'password=example-only-change-me')"
+[[ "$token_status" == 200 ]] || { echo "local Keycloak token request returned HTTP $token_status" >&2; exit 1; }
 access_token="$(json_field "$token_response" access_token)"
 run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')"
 correlation_id="${TELEMETRY_SMOKE_CORRELATION_ID:-$(python3 -c 'import uuid; print(uuid.uuid4())')}"
@@ -102,7 +125,8 @@ common_headers=(
 )
 
 health_response="$work_dir/health.json"
-curl -fsS "$gateway_url/api/v1/health" >"$health_response"
+health_status="$(request_status "$health_response" "$gateway_url/api/v1/health")"
+require_status 200 "$health_status" "$health_response"
 [[ "$(json_field "$health_response" status)" == "UP" ]]
 
 invalid_response="$work_dir/invalid.json"
@@ -218,4 +242,4 @@ else:
     raise SystemExit("campus event was not observed on Kafka")
 PY
 
-echo "authenticated stack E2E passed: institution=$institution_id campus=$campus_id"
+echo "authenticated topology E2E passed: institution=$institution_id campus=$campus_id"

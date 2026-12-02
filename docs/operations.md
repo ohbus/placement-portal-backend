@@ -28,22 +28,33 @@ all long-running services are healthchecked, dependencies are health-gated, and
 completion of the Kafka and MinIO initializers.
 `make infra-down` does not remove named volumes.
 
-The application profile builds and runs `gateway-service` on port 8080 and
-`platform-access-service` on port 8081. The imported local Keycloak realm
-contains the synthetic `provider-admin` user with the example-only password;
-replace it before any shared environment use. Its password-backed
+The application profile builds and runs all application services, including
+`gateway-service` on port 8080 and `platform-access-service` on port 8081. The
+imported local Keycloak realm contains the synthetic `provider-admin` user with
+the example-only password. Replace the password before shared environment use.
+Its password-backed
 `mfa_assurance=MFA_RECENT` claim is explicitly synthetic-test-only and is not
 production MFA evidence. Production deployments must set
 `MFA_ASSURANCE_SOURCE=authenticator-backed` and issue the matching claim only
 after an authenticator-backed MFA ceremony. Fresh PostgreSQL volumes create the
 separate `platform_access` database and apply its Flyway migrations.
 
-`make stack-e2e` obtains a token from that local realm, creates synthetic topology
-through the gateway, retries one command with the same idempotency key, and
-checks that Compose owns and healthchecks both application containers, verifies
-exactly one idempotency and outbox result plus the persisted correlation and
-traceparent audit fields, and checks both the outbox publication and the
-`topology.campus.v1` Kafka record with bounded database/Kafka queries.
+`make stack-e2e` requires healthy Compose-owned gateway, platform-access,
+admissions, academics, finance, assessment, and document containers. It verifies
+HTTP 401 on actual protected domain routes, then uses a token from the local
+realm to create synthetic topology through the gateway. It retries one command
+with the same idempotency key, checks for one idempotency record, one outbox
+record, and one audit record with the requested correlation and trace context,
+and verifies that Kafka receives the `topology.campus.v1` event.
+
+The ordered student lifecycle has service-owned integration evidence in
+`contracts/fixtures/synthetic-journey.json`. Its authenticated Compose journey
+requires trusted Keycloak token validation in each domain service and local
+synthetic identities with institution scope, fresh authorization, and authority
+for finance and assessment operations. Self-service submissions also require a
+verified applicant identity. The local provider fixture supplies the topology
+privileges. Proving automatic KPI updates requires a runtime path from business
+events to the analytics projection.
 
 `make package-smoke` builds JVM artifacts and writes SHA-256 checksums plus a
 CycloneDX SBOM under `build/package-evidence/`. The SBOM lists actual Gradle
