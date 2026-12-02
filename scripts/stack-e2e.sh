@@ -154,6 +154,32 @@ assert_full_domain_journey() {
   local session_id scheme_id examination_id mark_id result_id today starts ends
   local reason='compose synthetic lifecycle journey'
 
+  year_response="$work_dir/journey-year.json"
+  term_response="$work_dir/journey-term.json"
+  programme_response="$work_dir/journey-programme.json"
+  curriculum_response="$work_dir/journey-curriculum.json"
+  course_response="$work_dir/journey-course.json"
+  offering_response="$work_dir/journey-offering.json"
+  cycle_response="$work_dir/journey-cycle.json"
+  application_response="$work_dir/journey-application.json"
+  enrolment_response="$work_dir/journey-enrolment.json"
+  registration_response="$work_dir/journey-registration.json"
+  session_response="$work_dir/journey-session.json"
+  mark_response="$work_dir/journey-mark.json"
+  fee_response="$work_dir/journey-fee.json"
+  scheme_response="$work_dir/journey-scheme.json"
+  examination_response="$work_dir/journey-examination.json"
+  result_response="$work_dir/journey-result.json"
+  transcript_response="$work_dir/journey-transcript.json"
+  local response_path
+  local -a response_paths=("$year_response" "$term_response" "$programme_response" "$curriculum_response"
+    "$course_response" "$offering_response" "$cycle_response" "$application_response" "$enrolment_response"
+    "$registration_response" "$session_response" "$mark_response" "$fee_response" "$scheme_response"
+    "$examination_response" "$result_response" "$transcript_response")
+  for response_path in "${response_paths[@]}"; do
+    [[ -n "$response_path" ]] || { echo "lifecycle response path is empty" >&2; exit 1; }
+  done
+
   today="$(python3 -c 'from datetime import date; print(date.today().isoformat())')"
   starts="$(python3 -c 'from datetime import date,timedelta; print((date.today()-timedelta(days=1)).isoformat())')"
   ends="$(python3 -c 'from datetime import date,timedelta; print((date.today()+timedelta(days=30)).isoformat())')"
