@@ -88,3 +88,5 @@ jobs:
         with:
           ruby-version: '3.3'
       - run: make full-verification
+      - name: Verify checkout remains clean after Docker verification
+        run: test -z "$(git status --porcelain --untracked-files=all)"
