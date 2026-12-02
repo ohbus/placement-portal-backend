@@ -1,5 +1,6 @@
 export type ControlPlaneResponse = Readonly<Record<string, string>>;
 export type ReplayResponse = Readonly<{ status: string; eventId: string }>;
+export type AuditResponse = Readonly<{ scope: string; items: readonly unknown[]; nextCursor: string }>;
 
 /** Typed client for the provider-only BFF routes; no business or privacy payloads cross the UI boundary. */
 export class ControlPlaneClient {
@@ -18,6 +19,19 @@ export class ControlPlaneClient {
   dashboards(): Promise<ControlPlaneResponse> { return this.read('dashboards'); }
   scope(institutionId: string): Promise<ControlPlaneResponse> {
     return this.read(`scope?institutionId=${encodeURIComponent(institutionId)}`);
+  }
+
+  async audit(from: string, to: string, limit = 100): Promise<AuditResponse> {
+    if (!from || !to || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new Error('audit query must use bounded time and page parameters');
+    }
+    const query = new URLSearchParams({ from, to, limit: String(limit) });
+    const response = await fetch(`/api/v1/admin/audit?${query}`, {
+      credentials: 'include',
+      headers: { 'X-Access-Reason': 'provider-audit-review' },
+    });
+    if (!response.ok) throw new Error(`audit request failed (${response.status})`);
+    return response.json() as Promise<AuditResponse>;
   }
 
   async replay(eventId: string, idempotencyKey: string): Promise<ReplayResponse> {

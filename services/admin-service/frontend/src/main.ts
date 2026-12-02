@@ -65,12 +65,17 @@ class AppComponent {
 
   async load(): Promise<void> {
     try {
-      const [health, kafka, kpis, dashboards] = await Promise.all([this.client.health(), this.client.kafka(), this.client.kpis(), this.client.dashboards()]);
+      const to = new Date().toISOString();
+      const from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [health, kafka, kpis, dashboards, audit] = await Promise.all([
+        this.client.health(), this.client.kafka(), this.client.kpis(), this.client.dashboards(), this.client.audit(from, to),
+      ]);
       this.cards.set([
         { title: 'Service health', value: health.status ?? 'UNKNOWN', detail: health.source ?? 'control-plane' },
         { title: 'Broker / DLQ', value: kafka.status ?? 'UNKNOWN', detail: kafka.dlq ?? 'operator check required' },
         { title: 'KPI freshness', value: kpis.status ?? 'UNKNOWN', detail: kpis.scope ?? 'visible institution' },
         { title: 'Dashboards', value: dashboards.grafanaPath ?? 'Unavailable', detail: dashboards.scope ?? 'visible institution' },
+        { title: 'Audit evidence', value: String(audit.items.length), detail: audit.scope ?? 'provider scope' },
       ]);
       this.loaded.set(true);
     } catch { this.error.set('Control-plane data is unavailable or your authorization has expired.'); }
