@@ -55,6 +55,7 @@ public final class AdminControlPlaneController {
         return read(authentication, request, Map.of("grafanaPath", "/grafana", "scope", "visible-institution"));
     }
 
+
     private HttpResponse<Map<String, String>> read(Authentication authentication, HttpRequest<?> request,
                                                     Map<String, String> body) {
         String reason = request.getHeaders().get("X-Access-Reason");

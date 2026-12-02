@@ -76,4 +76,21 @@ class AdminAuthorizationTest {
         assertEquals(institutionId.toString(), authorization.visibleScope(provider, institutionId));
     }
 
+    @Test
+    void replayRequiresProviderMfaReasonAndBoundedIdempotency() {
+        Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
+                Map.of("mfa_assurance", "recent"));
+        assertTrue(authorization.canReplay(provider, "support", "replay-0001"));
+        assertFalse(authorization.canReplay(provider, null, "replay-0001"));
+        assertFalse(authorization.canReplay(provider, " ", "replay-0001"));
+        assertFalse(authorization.canReplay(provider, "support", null));
+        assertFalse(authorization.canReplay(provider, "support", "short"));
+        assertFalse(authorization.canReplay(provider, "support", "x".repeat(129)));
+        assertFalse(authorization.canReplay(null, "support", "replay-0001"));
+        assertFalse(authorization.canReplay(Authentication.build("operator", List.of("institution-operator"),
+                Map.of("mfa_assurance", "recent")), "support", "replay-0001"));
+        assertFalse(authorization.canReplay(Authentication.build("provider", List.of("platform-super-admin"),
+                Map.of()), "support", "replay-0001"));
+    }
+
 }

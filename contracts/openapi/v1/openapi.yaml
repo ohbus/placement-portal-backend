@@ -49,6 +49,56 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/control-plane/idp:
+    get:
+      operationId: getProviderIdpMetadata
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AccessReason' }]
+      responses:
+        '200': { description: Provider IdP metadata, content: { application/json: { schema: { $ref: '#/components/schemas/ControlPlaneStatus' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/control-plane/health:
+    get:
+      operationId: getProviderServiceHealth
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AccessReason' }]
+      responses:
+        '200': { description: Provider service health, content: { application/json: { schema: { $ref: '#/components/schemas/ControlPlaneStatus' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/control-plane/kafka:
+    get:
+      operationId: getProviderKafkaStatus
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AccessReason' }]
+      responses:
+        '200': { description: Provider broker and DLQ status, content: { application/json: { schema: { $ref: '#/components/schemas/ControlPlaneStatus' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/control-plane/kpis:
+    get:
+      operationId: getProviderKpiStatus
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AccessReason' }]
+      responses:
+        '200': { description: Provider KPI freshness, content: { application/json: { schema: { $ref: '#/components/schemas/ControlPlaneStatus' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/control-plane/dashboards:
+    get:
+      operationId: getProviderDashboards
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AccessReason' }]
+      responses:
+        '200': { description: Provider dashboard links, content: { application/json: { schema: { $ref: '#/components/schemas/ControlPlaneStatus' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/control-plane/scope:
+    get:
+      operationId: getProviderVisibleScope
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/InstitutionId'
+        - $ref: '#/components/parameters/AccessReason'
+      responses:
+        '200': { description: Visible institution scope, content: { application/json: { schema: { $ref: '#/components/schemas/ControlPlaneStatus' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /topology/institutions:
     get:
       operationId: listInstitutions
@@ -572,6 +622,11 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    ControlPlaneStatus:
+      type: object
+      additionalProperties:
+        type: string
+      description: Safe provider control-plane status fields; no tokens or personal data.
     Health:
       type: object
       required: [status]

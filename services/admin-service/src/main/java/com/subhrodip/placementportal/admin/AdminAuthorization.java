@@ -31,6 +31,12 @@ public final class AdminAuthorization {
                 ? institutionId.toString() : "DENIED";
     }
 
+    public boolean canReplay(Authentication authentication, String reason, String idempotencyKey) {
+        return authentication != null && hasRole(authentication, "platform-super-admin")
+                && hasMfa(authentication) && !blank(reason) && idempotencyKey != null
+                && idempotencyKey.length() >= 8 && idempotencyKey.length() <= 128;
+    }
+
     private static boolean hasProviderRole(Authentication authentication) {
         return hasRole(authentication, "platform-super-admin") || hasRole(authentication, "institution-operator");
     }

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -43,6 +44,31 @@ class AdminControlPlaneTest {
         assertEquals(Map.of("scope", institution.toString()),
                 controller.scope(request, provider, institution).body());
         assertEquals(HttpStatus.FORBIDDEN, controller.scope(request, null, institution).getStatus());
+    }
+
+    @Test
+    void auditWindowAndReplayFailClosed() {
+        AdminOperationsController controller = new AdminOperationsController(new AdminAuthorization());
+        Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
+                Map.of("mfa_assurance", "recent"));
+        HttpRequest<?> request = HttpRequest.GET("/").header("X-Access-Reason", "synthetic audit review");
+        String from = Instant.parse("2026-01-01T00:00:00Z").toString();
+        String to = Instant.parse("2026-01-02T00:00:00Z").toString();
+        assertEquals(HttpStatus.OK, controller.audit(request, provider, from, to, 100).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.audit(request, provider, from,
+                Instant.parse("2026-03-01T00:00:00Z").toString(), 100).getStatus());
+        HttpRequest<?> replayRequest = HttpRequest.POST("/", Map.of("eventId", UUID.randomUUID().toString()))
+                .header("X-Access-Reason", "synthetic replay review")
+                .header("Idempotency-Key", "replay-0001");
+        assertEquals(HttpStatus.ACCEPTED, controller.replay(replayRequest, provider,
+                Map.of("eventId", UUID.randomUUID().toString())).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.replay(HttpRequest.POST("/", Map.of("eventId", "event")),
+                provider, Map.of("eventId", "event")).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.replay(replayRequest, provider, Map.of()).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.audit(HttpRequest.GET("/"), provider, from, to, 100).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.audit(request, provider, "invalid", to, 100).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.audit(request, provider, from, to, 101).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.audit(request, provider, from, to, null).getStatus());
     }
 
 }
