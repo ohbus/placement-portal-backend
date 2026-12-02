@@ -84,6 +84,10 @@ versioned private export-artifact contract.
 - **WHEN** a generated client is incompatible or Kafka health cannot be read
 - **THEN** CI rejects incompatible contracts or the UI shows a correlated dependency error without exposing secrets, and the event/schema version remains explicit
 
+#### Scenario: Reject incomplete IdP metadata
+- **WHEN** the IdP issuer is absent, unresolved, or not an HTTP(S) URL
+- **THEN** the admin BFF returns bounded `UNKNOWN`/`UNAVAILABLE` metadata and never exposes a configuration placeholder or raw dependency value
+
 #### Scenario: Normalize Kafka control status
 - **WHEN** the provider requests Kafka/DLQ status with an absent, invalid, or unavailable dependency response
 - **THEN** the BFF returns a bounded degraded status without exposing raw dependency data, and valid broker status remains explicitly distinguishable from DLQ availability

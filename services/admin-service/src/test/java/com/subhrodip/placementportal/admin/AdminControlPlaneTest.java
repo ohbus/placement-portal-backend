@@ -30,7 +30,7 @@ class AdminControlPlaneTest {
         Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
                 Map.of("mfa_assurance", "recent"));
         HttpRequest<?> request = HttpRequest.GET("/").header("X-Access-Reason", "synthetic review");
-        assertEquals(Map.of("issuer", "${KEYCLOAK_ISSUER}", "status", "configured"),
+        assertEquals(Map.of("issuer", "UNKNOWN", "status", "UNAVAILABLE"),
                 controller.idp(request, provider).body());
         assertEquals(Map.of("status", "UP", "source", "local-control-plane"),
                 controller.health(request, provider).body());
@@ -55,6 +55,29 @@ class AdminControlPlaneTest {
         assertEquals(Map.of("scope", institution.toString()),
                 controller.scope(request, provider, institution).body());
         assertEquals(HttpStatus.FORBIDDEN, controller.scope(request, null, institution).getStatus());
+    }
+
+    @Test
+    void idpMetadataIsValidatedAndNeverExposesPlaceholders() {
+        AdminControlPlaneController configured = new AdminControlPlaneController(new AdminAuthorization(),
+                "UNKNOWN", " https://idp.example.test/realms/placement ");
+        Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
+                Map.of("mfa_assurance", "recent"));
+        HttpRequest<?> request = HttpRequest.GET("/").header("X-Access-Reason", "synthetic idp review");
+        assertEquals(Map.of("issuer", "https://idp.example.test/realms/placement", "status", "CONFIGURED"),
+                configured.idp(request, provider).body());
+
+        AdminControlPlaneController malformed = new AdminControlPlaneController(new AdminAuthorization(),
+                "UNKNOWN", "${KEYCLOAK_ISSUER}");
+        assertEquals(Map.of("issuer", "UNKNOWN", "status", "UNAVAILABLE"),
+                malformed.idp(request, provider).body());
+
+        for (String invalidIssuer : List.of(" ", "not a uri", "ftp://idp.example.test", "https:///missing-host")) {
+            AdminControlPlaneController invalid = new AdminControlPlaneController(new AdminAuthorization(),
+                    "UNKNOWN", invalidIssuer);
+            assertEquals(Map.of("issuer", "UNKNOWN", "status", "UNAVAILABLE"),
+                    invalid.idp(request, provider).body());
+        }
     }
 
     @Test

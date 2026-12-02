@@ -12,6 +12,8 @@ import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Map;
 import java.util.Locale;
 import java.util.UUID;
@@ -21,16 +23,23 @@ import java.util.UUID;
 public final class AdminControlPlaneController {
     private final AdminAuthorization authorization;
     private final String kafkaStatus;
+    private final String idpIssuer;
 
     public AdminControlPlaneController(AdminAuthorization authorization) {
-        this(authorization, "UNKNOWN");
+        this(authorization, "UNKNOWN", null);
+    }
+
+    AdminControlPlaneController(AdminAuthorization authorization, String kafkaStatus) {
+        this(authorization, kafkaStatus, null);
     }
 
     @Inject
     AdminControlPlaneController(AdminAuthorization authorization,
-                                @Value("${KAFKA_STATUS:UNKNOWN}") String kafkaStatus) {
+                                @Value("${KAFKA_STATUS:UNKNOWN}") String kafkaStatus,
+                                @Value("${KEYCLOAK_ISSUER:}") String idpIssuer) {
         this.authorization = authorization;
         this.kafkaStatus = normalizeKafkaStatus(kafkaStatus);
+        this.idpIssuer = normalizeIdpIssuer(idpIssuer);
     }
 
     @Get("/scope")
@@ -43,7 +52,8 @@ public final class AdminControlPlaneController {
 
     @Get("/idp")
     public HttpResponse<Map<String, String>> idp(HttpRequest<?> request, Authentication authentication) {
-        return read(authentication, request, Map.of("issuer", "${KEYCLOAK_ISSUER}", "status", "configured"));
+        String status = "UNKNOWN".equals(idpIssuer) ? "UNAVAILABLE" : "CONFIGURED";
+        return read(authentication, request, Map.of("issuer", idpIssuer, "status", status));
     }
 
     @Get("/health")
@@ -82,5 +92,19 @@ public final class AdminControlPlaneController {
     private static String normalizeKafkaStatus(String status) {
         String normalized = status == null ? "UNKNOWN" : status.trim().toUpperCase(Locale.ROOT);
         return normalized.equals("UP") || normalized.equals("DOWN") ? normalized : "UNKNOWN";
+    }
+
+    private static String normalizeIdpIssuer(String issuer) {
+        if (issuer == null || issuer.isBlank() || issuer.contains("${")) {
+            return "UNKNOWN";
+        }
+        try {
+            URI parsed = new URI(issuer.trim());
+            String scheme = parsed.getScheme();
+            return parsed.getHost() != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    ? parsed.toString() : "UNKNOWN";
+        } catch (URISyntaxException exception) {
+            return "UNKNOWN";
+        }
     }
 }
