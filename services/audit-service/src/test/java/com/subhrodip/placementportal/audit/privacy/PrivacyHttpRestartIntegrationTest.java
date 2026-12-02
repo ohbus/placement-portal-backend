@@ -49,6 +49,7 @@ final class PrivacyHttpRestartIntegrationTest {
             UUID challenge = UUID.randomUUID();
             String subjectToken = token("subject-http", institution, challenge, false);
             UUID correlation = UUID.randomUUID();
+            Map<String, UUID> requestIds = new HashMap<>();
             UUID requestId;
 
             try (EmbeddedServer server = start(postgres)) {
@@ -64,6 +65,7 @@ final class PrivacyHttpRestartIntegrationTest {
                         subjectToken, "request-key", correlation, requestBody);
                 assertEquals(201, created.statusCode(), created.body());
                 requestId = UUID.fromString(JSON.readTree(created.body()).get("requestId").asText());
+                requestIds.put("access", requestId);
                 HttpResponse<String> duplicate = send(client, server, "POST", "/api/v1/privacy/requests/access",
                         subjectToken, "request-key", correlation, requestBody);
                 assertEquals(201, duplicate.statusCode(), duplicate.body());
@@ -75,6 +77,7 @@ final class PrivacyHttpRestartIntegrationTest {
                         subjectToken, "portability-key", correlation, portabilityBody);
                 assertEquals(201, portability.statusCode(), portability.body());
                 UUID portabilityId = UUID.fromString(JSON.readTree(portability.body()).get("requestId").asText());
+                requestIds.put("portability", portabilityId);
                 HttpResponse<String> portabilityDuplicate = send(client, server, "POST",
                         "/api/v1/privacy/requests/portability", subjectToken, "portability-key", correlation,
                         portabilityBody);
@@ -89,15 +92,20 @@ final class PrivacyHttpRestartIntegrationTest {
                             "/api/v1/privacy/requests/" + operation, subjectToken,
                             operation + "-key", correlation, requestTemplate);
                     assertEquals(201, operationResponse.statusCode(), operationResponse.body());
+                    requestIds.put(operation, UUID.fromString(JSON.readTree(operationResponse.body())
+                            .get("requestId").asText()));
                 }
             }
 
             try (EmbeddedServer server = start(postgres)) {
                 HttpClient client = HttpClient.newHttpClient();
-                HttpResponse<String> status = send(client, server, "GET", "/api/v1/privacy/requests/" + requestId,
-                        subjectToken, null, correlation, null);
-                assertEquals(200, status.statusCode(), status.body());
-                assertEquals(requestId.toString(), JSON.readTree(status.body()).get("requestId").asText());
+                for (Map.Entry<String, UUID> request : requestIds.entrySet()) {
+                    HttpResponse<String> status = send(client, server, "GET",
+                            "/api/v1/privacy/requests/" + request.getValue(), subjectToken, null, correlation, null);
+                    assertEquals(200, status.statusCode(), request.getKey() + ": " + status.body());
+                    assertEquals(request.getValue().toString(), JSON.readTree(status.body()).get("requestId").asText());
+                }
+                requestId = requestIds.get("access");
 
                 String adminToken = token("admin-http", institution, null, true);
                 HttpResponse<String> missingReason = send(client, server, "POST",
