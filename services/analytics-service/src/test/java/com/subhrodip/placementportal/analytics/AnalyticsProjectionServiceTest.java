@@ -1,5 +1,8 @@
 package com.subhrodip.placementportal.analytics;
 
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -33,6 +36,25 @@ class AnalyticsProjectionServiceTest {
                 institutionScope(INSTITUTION));
         assertEquals(BigDecimal.ONE, snapshot.value());
         assertEquals("FRESH", snapshot.freshness());
+    }
+
+    @Test
+    void queryMetricsKeepOnlyBoundedKpiAndFreshnessLabels() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        Metrics.addRegistry(registry);
+        try {
+            AnalyticsProjectionService service = new AnalyticsProjectionService(new InMemoryStore(),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            service.query("enrolment-total", INSTITUTION, institutionScope(INSTITUTION));
+            String scrape = registry.scrape();
+            assertTrue(scrape.contains("analytics_kpi_queries_total"));
+            assertTrue(scrape.contains("kpi=\"enrolment-total\""));
+            assertTrue(scrape.contains("freshness=\"NEVER\""));
+            assertTrue(!scrape.contains("institution_id") && !scrape.contains("actor_id")
+                    && !scrape.contains("correlation_id") && !scrape.contains("email"));
+        } finally {
+            Metrics.removeRegistry(registry);
+        }
     }
 
     @Test
