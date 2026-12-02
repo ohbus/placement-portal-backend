@@ -20,10 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class AuditAccessControllerRouteTest {
     @Test
     void declaresBoundedAuditSearchRoute() throws Exception {
-        Method method = AuditAccessController.class.getDeclaredMethod("search", String.class, Integer.class,
+        Method method = AuditAccessController.class.getDeclaredMethod("search", String.class, String.class, UUID.class,
+                String.class, Instant.class, Instant.class, Integer.class,
                 String.class, Authentication.class);
         assertEquals("/events", method.getAnnotation(Get.class).value());
-        Method export = AuditAccessController.class.getDeclaredMethod("export", String.class, Integer.class,
+        Method export = AuditAccessController.class.getDeclaredMethod("export", String.class, String.class, UUID.class,
+                String.class, Instant.class, Instant.class, Integer.class,
                 String.class, String.class, Authentication.class);
         assertEquals("/events/export", export.getAnnotation(Get.class).value());
     }
@@ -35,13 +37,13 @@ final class AuditAccessControllerRouteTest {
         Authentication authentication = Authentication.build("operator", List.of("audit-reader"),
                 Map.of("institution_id", institution.toString()));
 
-        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, 50, null, authentication).getStatus());
-        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, 50, "review", null).getStatus());
-        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, 50, "review",
+        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, null, null, null, null, null, 50, null, authentication).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, null, null, null, null, null, 50, "review", null).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, null, null, null, null, null, 50, "review",
                 Authentication.build("student", List.of(), Map.of("institution_id", institution.toString())))
                 .getStatus());
-        assertEquals(HttpStatus.BAD_REQUEST, controller.search(null, 101, "review", authentication).getStatus());
-        assertTrue(controller.search(null, 0, "review", authentication).getStatus().equals(HttpStatus.BAD_REQUEST));
+        assertEquals(HttpStatus.BAD_REQUEST, controller.search(null, null, null, null, null, null, 101, "review", authentication).getStatus());
+        assertTrue(controller.search(null, null, null, null, null, null, 0, "review", authentication).getStatus().equals(HttpStatus.BAD_REQUEST));
     }
 
     @Test
@@ -54,12 +56,12 @@ final class AuditAccessControllerRouteTest {
                 UUID.randomUUID(), null, "standard");
 
         assertEquals(HttpStatus.OK, new AuditAccessController(new StubAuditService(List.of(event), null))
-                .search("registration", null, "review", authentication).getStatus());
+                .search("registration", null, null, null, null, null, 50, "review", authentication).getStatus());
         assertEquals(HttpStatus.BAD_REQUEST, new AuditAccessController(new StubAuditService(null,
-                new IllegalArgumentException())).search(null, 50, "review", authentication).getStatus());
+                new IllegalArgumentException())).search(null, null, null, null, null, null, 50, "review", authentication).getStatus());
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, new AuditAccessController(new StubAuditService(null,
                 new AuditIngestionService.AuditIngestionException("storage unavailable")))
-                .search(null, 50, "review", authentication).getStatus());
+                .search(null, null, null, null, null, null, 50, "review", authentication).getStatus());
     }
 
     @Test
@@ -72,12 +74,12 @@ final class AuditAccessControllerRouteTest {
                 UUID.randomUUID(), null, "standard");
         AuditAccessController controller = new AuditAccessController(new StubAuditService(List.of(event), null));
 
-        HttpResponse<?> response = controller.export("registration", 10, "csv", "review", authentication);
+        HttpResponse<?> response = controller.export("registration", null, null, null, null, null, 10, "csv", "review", authentication);
         assertEquals(HttpStatus.OK, response.getStatus());
         assertEquals(MediaType.TEXT_CSV_TYPE, response.getContentType().orElseThrow());
         assertTrue(response.body().toString().contains("registration,review"));
-        assertEquals(HttpStatus.BAD_REQUEST, controller.export(null, 10, "json", "review", authentication).getStatus());
-        assertEquals(HttpStatus.FORBIDDEN, controller.export(null, 10, "csv", "review", null).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.export(null, null, null, null, null, null, 10, "json", "review", authentication).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.export(null, null, null, null, null, null, 10, "csv", "review", null).getStatus());
     }
 
     private static final class StubAuditService extends AuditIngestionService {
@@ -96,6 +98,12 @@ final class AuditAccessControllerRouteTest {
                 throw failure;
             }
             return new ArrayList<>(events);
+        }
+
+        @Override
+        public List<AuditEvent> search(UUID institutionId, String actorHash, UUID targetId, String action,
+                                       String outcome, Instant from, Instant to, int limit) {
+            return search(institutionId, action, limit);
         }
     }
 }

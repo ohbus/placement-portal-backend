@@ -14,6 +14,7 @@ import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,6 +30,11 @@ public final class AuditAccessController {
 
     @Get("/events")
     public HttpResponse<?> search(@QueryValue("action") @Nullable String action,
+                                  @QueryValue("actor") @Nullable String actorHash,
+                                  @QueryValue("target") @Nullable UUID targetId,
+                                  @QueryValue("outcome") @Nullable String outcome,
+                                  @QueryValue("from") @Nullable Instant from,
+                                  @QueryValue("to") @Nullable Instant to,
                                   @QueryValue("limit") @Nullable Integer limit,
                                   @Header("X-Access-Reason") @Nullable String reason,
                                   Authentication authentication) {
@@ -42,7 +48,8 @@ public final class AuditAccessController {
                     "message", "limit must be between 1 and 100"));
         }
         try {
-            return HttpResponse.ok(service.search(institutionId, action, boundedLimit));
+            return HttpResponse.ok(service.search(institutionId, actorHash, targetId, action, outcome, from, to,
+                    boundedLimit));
         } catch (IllegalArgumentException invalidSearch) {
             return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_SEARCH",
                     "message", "audit search is invalid"));
@@ -53,6 +60,11 @@ public final class AuditAccessController {
 
     @Get("/events/export")
     public HttpResponse<?> export(@QueryValue("action") @Nullable String action,
+                                  @QueryValue("actor") @Nullable String actorHash,
+                                  @QueryValue("target") @Nullable UUID targetId,
+                                  @QueryValue("outcome") @Nullable String outcome,
+                                  @QueryValue("from") @Nullable Instant from,
+                                  @QueryValue("to") @Nullable Instant to,
                                   @QueryValue("limit") @Nullable Integer limit,
                                   @QueryValue("format") @Nullable String format,
                                   @Header("X-Access-Reason") @Nullable String reason,
@@ -72,7 +84,8 @@ public final class AuditAccessController {
         }
         try {
             StringBuilder csv = new StringBuilder("event_id,actor_hash,institution_id,action,target_id,outcome,occurred_at,correlation_id,retention_class\n");
-            for (AuditIngestionService.AuditEvent event : service.search(institutionId, action, boundedLimit)) {
+            for (AuditIngestionService.AuditEvent event : service.search(institutionId, actorHash, targetId, action,
+                    outcome, from, to, boundedLimit)) {
                 csv.append(csv(event.eventId())).append(',').append(csv(event.actorId())).append(',')
                         .append(csv(event.institutionId())).append(',').append(csv(event.action())).append(',')
                         .append(csv(event.targetId())).append(',').append(csv(event.outcome())).append(',')

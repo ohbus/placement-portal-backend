@@ -12,8 +12,8 @@ accountable through executable self-service and administration HTTP operations.
 The system SHALL record security, authorization, lifecycle, workflow, export, document, and administrative actions in append-only audit history with actor, institution, target, outcome, reason where required, time, correlation, and integrity metadata.
 
 #### Scenario: Search an audit event
-- **WHEN** an authorized auditor searches by institution, actor, target, time, or outcome
-- **THEN** matching records are returned in stable pagination order and cannot be edited through the application
+- **WHEN** an authorized auditor searches by institution, actor, target, action, outcome, or bounded time range
+- **THEN** matching records are returned in stable pagination order, limited to at most 100 records, and cannot be edited through the application
 
 #### Scenario: Reject audit mutation
 - **WHEN** any service attempts to update or delete a committed audit record

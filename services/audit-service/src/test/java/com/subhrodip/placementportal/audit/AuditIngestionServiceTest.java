@@ -39,6 +39,15 @@ final class AuditIngestionServiceTest {
             service.ingest(second);
             assertTrue(service.verifyIntegrity(institution));
             assertEquals(2, service.search(institution, null, 10).size());
+            AuditIngestionService.AuditEvent stored = service.search(institution, null, null,
+                    "attendance-correction", "SUCCESS", Instant.now().minusSeconds(60),
+                    Instant.now().plusSeconds(60), 10).getFirst();
+            assertEquals("attendance-correction", stored.action());
+            assertEquals(1, service.search(institution, stored.actorId(), stored.targetId(), null,
+                    "SUCCESS", null, null, 10).size());
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.search(institution, null, null, null, null,
+                            Instant.now(), Instant.now().minusSeconds(1), 10));
             try (Connection connection = dataSource.getConnection();
                  PreparedStatement statement = connection.prepareStatement("select actor_id_hash, previous_integrity_hash, integrity_hash from audit_events order by occurred_at, event_id")) {
                 try (var rows = statement.executeQuery()) {

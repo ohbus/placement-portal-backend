@@ -85,14 +85,29 @@ public class AuditIngestionService {
     }
 
     public List<AuditEvent> search(UUID institutionId, String action, int limit) {
+        return search(institutionId, null, null, action, null, null, null, limit);
+    }
+
+    public List<AuditEvent> search(UUID institutionId, String actorHash, UUID targetId, String action,
+                                   String outcome, Instant from, Instant to, int limit) {
         if (institutionId == null || limit < 1 || limit > 100) throw new IllegalArgumentException("bounded audit search is required");
-        String query = action == null || action.isBlank()
-                ? "select event_id, actor_id_hash, institution_id, action, target_id, outcome, occurred_at, correlation_id, reason_hash, retention_class from audit_events where institution_id = ? order by occurred_at desc, event_id desc limit ?"
-                : "select event_id, actor_id_hash, institution_id, action, target_id, outcome, occurred_at, correlation_id, reason_hash, retention_class from audit_events where institution_id = ? and action = ? order by occurred_at desc, event_id desc limit ?";
+        if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("audit time range is invalid");
+        var predicates = new ArrayList<String>();
+        var parameters = new ArrayList<Object>();
+        predicates.add("institution_id = ?");
+        parameters.add(institutionId);
+        if (actorHash != null && !actorHash.isBlank()) { predicates.add("actor_id_hash = ?"); parameters.add(actorHash); }
+        if (targetId != null) { predicates.add("target_id = ?"); parameters.add(targetId); }
+        if (action != null && !action.isBlank()) { predicates.add("action = ?"); parameters.add(action); }
+        if (outcome != null && !outcome.isBlank()) { predicates.add("outcome = ?"); parameters.add(outcome); }
+        if (from != null) { predicates.add("occurred_at >= ?"); parameters.add(Timestamp.from(from)); }
+        if (to != null) { predicates.add("occurred_at <= ?"); parameters.add(Timestamp.from(to)); }
+        String query = "select event_id, actor_id_hash, institution_id, action, target_id, outcome, occurred_at, correlation_id, reason_hash, retention_class from audit_events where "
+                + String.join(" and ", predicates) + " order by occurred_at desc, event_id desc limit ?";
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(query)) {
-            statement.setObject(1, institutionId);
-            if (action == null || action.isBlank()) statement.setInt(2, limit);
-            else { statement.setString(2, action); statement.setInt(3, limit); }
+            int parameterIndex = 1;
+            for (Object parameter : parameters) statement.setObject(parameterIndex++, parameter);
+            statement.setInt(parameterIndex, limit);
             try (ResultSet results = statement.executeQuery()) {
                 var events = new ArrayList<AuditEvent>();
                 while (results.next()) events.add(new AuditEvent(results.getObject(1, UUID.class), results.getString(2),
