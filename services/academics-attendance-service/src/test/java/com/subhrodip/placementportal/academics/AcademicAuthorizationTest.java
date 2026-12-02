@@ -21,6 +21,14 @@ class AcademicAuthorizationTest {
     }
 
     @Test
+    void acceptsMicronautRolePrefixedAuthority() {
+        Authentication authentication = Authentication.build("admin", List.of("ROLE_PLATFORM_SUPER_ADMIN"),
+                Map.of("iss", "issuer", "institution_id", INSTITUTION.toString(),
+                        "authorization_projection_fresh", "true", "mfa_assurance", "MFA_RECENT"));
+        assertDoesNotThrow(() -> AcademicAuthorization.requireInstitution(authentication, INSTITUTION, "journey"));
+    }
+
+    @Test
     void allowsOnlyTheScopedStudentToRegister() {
         UUID student = UUID.randomUUID();
         Map<String, Object> attributes = new HashMap<>(Map.of("iss", "issuer", "institution_id",

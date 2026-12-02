@@ -2,6 +2,7 @@ package com.subhrodip.placementportal.academics;
 
 import io.micronaut.security.authentication.Authentication;
 
+import java.util.Locale;
 import java.util.UUID;
 
 final class AcademicAuthorization {
@@ -10,18 +11,17 @@ final class AcademicAuthorization {
 
     static void requireInstitution(Authentication authentication, UUID institutionId, String reason) {
         requireFreshScope(authentication, institutionId);
-        boolean operator = authentication.getRoles().stream().anyMatch(role ->
-                role.equals("institution-operator") || role.equals("faculty")
-                        || role.equals("academic-admin") || role.equals("platform-super-admin"));
+        boolean operator = hasRole(authentication, "institution-operator") || hasRole(authentication, "faculty")
+                || hasRole(authentication, "academic-admin") || hasRole(authentication, "platform-super-admin");
         if (!operator) {
             throw new AcademicException("ACADEMIC_ACCESS_DENIED", "required authority is missing");
         }
-        if ((authentication.getRoles().contains("platform-super-admin")
-                || authentication.getRoles().contains("institution-operator"))
+        if ((hasRole(authentication, "platform-super-admin")
+                || hasRole(authentication, "institution-operator"))
                 && (reason == null || reason.isBlank())) {
             throw new AcademicException("ACADEMIC_REASON_REQUIRED", "access reason is required");
         }
-        if (authentication.getRoles().contains("platform-super-admin")
+        if (hasRole(authentication, "platform-super-admin")
                 && !"MFA_RECENT".equals(authentication.getAttributes().get("mfa_assurance"))) {
             throw new AcademicException("ACADEMIC_MFA_REQUIRED", "recent MFA assurance is required");
         }
@@ -29,7 +29,7 @@ final class AcademicAuthorization {
 
     static void requireRegistration(Authentication authentication, UUID institutionId, UUID studentId, String reason) {
         requireFreshScope(authentication, institutionId);
-        if (authentication.getRoles().contains("student")) {
+        if (hasRole(authentication, "student")) {
             Object claim = authentication.getAttributes().get("student_id");
             if (studentId == null || claim == null || !studentId.toString().equals(claim.toString())) {
                 throw new AcademicException("ACADEMIC_SCOPE_DENIED", "student registration scope is invalid");
@@ -64,11 +64,15 @@ final class AcademicAuthorization {
 
     static void requireCorrectionAuthority(Authentication authentication, UUID institutionId, String reason) {
         requireInstitution(authentication, institutionId, reason);
-        boolean allowed = authentication.getRoles().stream().anyMatch(role ->
-                role.equals("institution-operator") || role.equals("academic-admin")
-                        || role.equals("platform-super-admin"));
+        boolean allowed = hasRole(authentication, "institution-operator") || hasRole(authentication, "academic-admin")
+                || hasRole(authentication, "platform-super-admin");
         if (!allowed) {
             throw new AcademicException("ACADEMIC_ACCESS_DENIED", "attendance correction authority is required");
         }
+    }
+
+    private static boolean hasRole(Authentication authentication, String role) {
+        return authentication.getRoles().contains(role)
+                || authentication.getRoles().contains("ROLE_" + role.toUpperCase(Locale.ROOT).replace('-', '_'));
     }
 }
