@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.Metrics;
+import io.micronaut.data.connection.annotation.Connectable;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Singleton;
 
@@ -21,7 +22,8 @@ import java.util.UUID;
 import java.security.MessageDigest;
 
 @Singleton
-public final class AcademicService {
+@Connectable
+public class AcademicService {
     private final DataSource dataSource;
     private final ObjectMapper objectMapper;
 
