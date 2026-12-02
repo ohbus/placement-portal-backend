@@ -83,6 +83,32 @@ final class FinanceServiceIntegrationTest {
     }
 
     @Test
+    void successfulMutationsPersistBoundedAuditAndCollectionMetrics() throws SQLException {
+        DemandView demand = service.createDemand(operator(), "audit-metric-demand", demand("2026-09-10", BigDecimal.ZERO));
+        PaymentView payment = service.pay(student(), "audit-metric-payment", new PaymentCommand(INSTITUTION,
+                demand.demandId(), new BigDecimal("10.00"), "SUCCESS", "audit-metric-provider", "collect"));
+
+        assertEquals("SUCCEEDED", payment.status());
+        assertEquals(1.0, metrics.get("finance.payments").tag("status", "SUCCEEDED").counter().count());
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select action, outcome, actor_id, reason from finance_audit where demand_id=? order by created_at")) {
+            statement.setObject(1, demand.demandId());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("DEMAND_CREATED", rows.getString("action"));
+                assertEquals("SUCCESS", rows.getString("outcome"));
+                assertEquals("operator", rows.getString("actor_id"));
+                assertEquals("fee assessment", rows.getString("reason"));
+                assertTrue(rows.next());
+                assertEquals("PAYMENT_SUCCEEDED", rows.getString("action"));
+                assertEquals("SUCCESS", rows.getString("outcome"));
+                assertEquals("student", rows.getString("actor_id"));
+                assertEquals("collect", rows.getString("reason"));
+            }
+        }
+    }
+
+    @Test
     void feeStructureAndInstalmentAreScopedAndIdempotent() {
         FeeStructureView fee = service.createFeeStructure(operator(), "default-fee-key",
                 new FeeStructureCommand(INSTITUTION, TERM, "Tuition", new BigDecimal("100.00"), "fixture setup"));
