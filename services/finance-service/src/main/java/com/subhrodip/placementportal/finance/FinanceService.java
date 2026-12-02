@@ -14,11 +14,14 @@ import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Map;
 
 @Singleton
 public final class FinanceService {
@@ -170,6 +173,65 @@ public final class FinanceService {
                 throw new FinanceException(FinanceError.STORAGE_UNAVAILABLE);
             }
         } catch (SQLException exception) {
+            throw new FinanceException(FinanceError.STORAGE_UNAVAILABLE);
+        }
+    }
+
+    public Map<String, Object> setEligibility(Authentication authentication, String key,
+                                                         EligibilityCommand command) {
+        if (command == null || command.institutionId() == null || command.academicTermId() == null
+                || command.studentId() == null || command.reason() == null || command.reason().isBlank()
+                || command.reason().length() > 1024 || key == null || key.length() < 8 || key.length() > 128
+                || command.validUntil() == null || command.validUntil().isBlank()) {
+            throw new FinanceException(FinanceError.INVALID_REQUEST);
+        }
+        LocalDate validUntil;
+        try {
+            validUntil = LocalDate.parse(command.validUntil());
+        } catch (DateTimeParseException invalid) {
+            throw new FinanceException(FinanceError.INVALID_REQUEST);
+        }
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        if (!validUntil.isAfter(today) || validUntil.isAfter(today.plusYears(1))) {
+            throw new FinanceException(FinanceError.INVALID_REQUEST);
+        }
+        authorization.requireOperator(authentication, command.institutionId(), command.reason());
+        String intent = intent(command.academicTermId(), command.studentId(), command.eligible(), validUntil);
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement prior = connection.prepareStatement(
+                        "select intent_hash from finance_eligibility_commands where institution_id=? and idempotency_key=?")) {
+                    prior.setObject(1, command.institutionId()); prior.setString(2, key);
+                    try (ResultSet result = prior.executeQuery()) {
+                        if (result.next()) {
+                            if (!intent.equals(result.getString(1))) throw new FinanceException(FinanceError.IDEMPOTENCY_CONFLICT);
+                            connection.commit();
+                            return Map.of("status", "DUPLICATE", "studentId", command.studentId());
+                        }
+                    }
+                }
+                try (PreparedStatement insert = connection.prepareStatement(
+                        "insert into finance_eligibility_commands(institution_id,idempotency_key,intent_hash) values (?,?,?)")) {
+                    insert.setObject(1, command.institutionId()); insert.setString(2, key); insert.setString(3, intent); insert.executeUpdate();
+                }
+                try (PreparedStatement update = connection.prepareStatement(
+                        "insert into finance_student_eligibility(institution_id,academic_term_id,student_id,eligible,valid_until) values (?,?,?,?,?) "
+                                + "on conflict (institution_id,academic_term_id,student_id) do update set eligible=excluded.eligible,valid_until=excluded.valid_until")) {
+                    update.setObject(1, command.institutionId()); update.setObject(2, command.academicTermId());
+                    update.setObject(3, command.studentId()); update.setBoolean(4, command.eligible());
+                    update.setTimestamp(5, Timestamp.valueOf(validUntil.atStartOfDay())); update.executeUpdate();
+                }
+                audit(connection, null, command.institutionId(), "STUDENT_ELIGIBILITY_SET", "SUCCESS",
+                        authentication.getName(), command.reason());
+                connection.commit();
+                return Map.of("status", "APPLIED", "studentId", command.studentId(), "eligible", command.eligible());
+            } catch (RuntimeException | SQLException failure) {
+                rollback(connection);
+                if (failure instanceof FinanceException finance) throw finance;
+                throw new FinanceException(FinanceError.STORAGE_UNAVAILABLE);
+            }
+        } catch (SQLException failure) {
             throw new FinanceException(FinanceError.STORAGE_UNAVAILABLE);
         }
     }

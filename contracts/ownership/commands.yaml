@@ -78,6 +78,15 @@ commands:
     status: FUTURE
     contractOnly: true
     notes: No executable controller exists in the current platform slice.
+  - id: finance.set-student-eligibility
+    owner: finance-service
+    path: /api/v1/finance/eligibility
+    method: POST
+    institutionScope: required
+    idempotencyNamespace: [operation, scope, institutionId, key]
+    audit: required
+    accessReasonHeader: required
+    mfa: token-provenance-required
   - id: finance.record-payment
     owner: finance-service
     path: /api/v1/payments

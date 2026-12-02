@@ -26,6 +26,7 @@ final class FinanceControllerTest {
     void malformedCommandsReturnProblemResponses() {
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.feeStructure(operator(), "fee-key-1", null).getStatus());
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.demand(operator(), "demand-key-1", null).getStatus());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.eligibility(operator(), "eligibility-key-1", null).getStatus());
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.instalment(operator(), "instalment-key-1", null).getStatus());
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.payment(operator(), "payment-key-1", null).getStatus());
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.callback(operator(), "callback-key-1", null).getStatus());

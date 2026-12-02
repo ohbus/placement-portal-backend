@@ -13,6 +13,8 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -79,6 +81,34 @@ final class FinanceServiceIntegrationTest {
              var rows = statement.executeQuery("select count(*) from finance_audit")) {
             assertTrue(rows.next());
             assertEquals(2, rows.getInt(1));
+        }
+    }
+
+    @Test
+    void eligibilityProjectionIsInstitutionScopedAndIdempotent() throws SQLException {
+        LocalDate validUntil = LocalDate.now(ZoneOffset.UTC).plusDays(180);
+        EligibilityCommand command = new EligibilityCommand(INSTITUTION, TERM, STUDENT, true, validUntil.toString(), "academic approval");
+        assertEquals("APPLIED", service.setEligibility(operator(), "eligibility-key-1", command).get("status"));
+        assertEquals("DUPLICATE", service.setEligibility(operator(), "eligibility-key-1", command).get("status"));
+        assertThrows(FinanceException.class, () -> service.setEligibility(operator(), "eligibility-key-1",
+                new EligibilityCommand(INSTITUTION, TERM, STUDENT, false, "2030-01-01", "changed")));
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select eligible, valid_until from finance_student_eligibility where institution_id=? and academic_term_id=? and student_id=?")) {
+            statement.setObject(1, INSTITUTION);
+            statement.setObject(2, TERM);
+            statement.setObject(3, STUDENT);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertTrue(rows.getBoolean("eligible"));
+                assertEquals(validUntil, rows.getDate("valid_until").toLocalDate());
+            }
+        }
+        try (Connection connection = dataSource.getConnection(); var statement = connection.prepareStatement(
+                "select count(*) from finance_audit where action='STUDENT_ELIGIBILITY_SET'")) {
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(1, rows.getInt(1));
+            }
         }
     }
 

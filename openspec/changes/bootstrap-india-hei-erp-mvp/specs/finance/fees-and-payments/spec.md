@@ -17,6 +17,13 @@ The system SHALL define fee structures, demands, instalments, concessions, due d
 - **WHEN** a concession exceeds the applicable amount or is applied outside its authority or institution
 - **THEN** the demand is rejected without changing the receivable
 
+### Requirement: Eligibility projections are service-owned and idempotent
+The finance service SHALL accept an institution-scoped, authorized operator command to project a student's term eligibility with a future expiry, persist the projection, and audit it transactionally.
+
+#### Scenario: Project an eligible student
+- **WHEN** an authorized finance operator submits a valid eligibility projection
+- **THEN** the projection is available to demand validation and a duplicate retry does not create another mutation or audit event
+
 ### Requirement: Payments produce controlled receipts
 The system SHALL support manual receipts and deterministic local mock payments, record pending, succeeded, failed, and reconciled states, and SHALL never call a real payment gateway in the MVP.
 

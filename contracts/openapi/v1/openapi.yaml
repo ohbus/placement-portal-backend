@@ -253,6 +253,19 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '500': { $ref: '#/components/responses/UnexpectedFailure' }
+  /finance/eligibility:
+    post:
+      operationId: setStudentEligibility
+      summary: Project a student's finance eligibility for a term
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/AccessReason' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StudentEligibilityCommand' } } } }
+      responses:
+        '200': { description: Eligibility projection applied or replayed, content: { application/json: { schema: { $ref: '#/components/schemas/StudentEligibilityOutcome' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/UnexpectedFailure' }
   /privacy/verifications:
     post:
       operationId: verifyPrivacySubject
@@ -806,6 +819,25 @@ components:
         commandId: { type: string, format: uuid }
         status: { type: string, enum: [ACCEPTED, COMPLETED, DUPLICATE] }
         correlationId: { type: string, format: uuid }
+    StudentEligibilityCommand:
+      type: object
+      additionalProperties: false
+      required: [institutionId, academicTermId, studentId, eligible, validUntil, reason]
+      properties:
+        institutionId: { type: string, format: uuid }
+        academicTermId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        eligible: { type: boolean }
+        validUntil: { type: string, format: date }
+        reason: { type: string, minLength: 1, maxLength: 1024 }
+    StudentEligibilityOutcome:
+      type: object
+      additionalProperties: false
+      required: [status, studentId]
+      properties:
+        status: { type: string, enum: [APPLIED, DUPLICATE] }
+        studentId: { type: string, format: uuid }
+        eligible: { type: boolean }
     CorrectionCommand:
       allOf:
         - $ref: '#/components/schemas/ScopedCommand'

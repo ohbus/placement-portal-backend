@@ -420,6 +420,7 @@ def require_executable_contracts(root: Path, openapi: dict, asyncapi: dict, owne
         "privacy.record-transfer", "privacy.record-processing-activity",
         "privacy.record-dpia", "privacy.record-breach", "privacy.record-data-inventory", "privacy.record-consent",
         "reliability.replay-dlq",
+        "finance.set-student-eligibility",
     }
     command_by_id = {command["id"]: command for command in ownership.get("commands", [])}
     for command_id in executable_ids:

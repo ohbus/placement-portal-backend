@@ -34,6 +34,12 @@ public final class FinanceController {
         return execute(() -> service.createDemand(a, key, c), HttpStatus.CREATED);
     }
 
+    @Post("/eligibility")
+    public HttpResponse<?> eligibility(Authentication a, @Header("Idempotency-Key") String key,
+                                       @Body EligibilityCommand c) {
+        return execute(() -> service.setEligibility(a, key, c), HttpStatus.OK);
+    }
+
     @Post("/instalments")
     public HttpResponse<?> instalment(Authentication a, @Header("Idempotency-Key") String key,
                                       @Body InstalmentCommand c) {
