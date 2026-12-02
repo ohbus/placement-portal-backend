@@ -1,6 +1,7 @@
 package com.subhrodip.placementportal.academics;
 
 import io.micrometer.core.instrument.Metrics;
+import io.micronaut.data.connection.annotation.Connectable;
 import io.micronaut.scheduling.annotation.Scheduled;
 import jakarta.inject.Singleton;
 import org.apache.kafka.clients.producer.RecordMetadata;
@@ -13,7 +14,7 @@ import java.sql.SQLException;
 import java.util.UUID;
 
 @Singleton
-public final class AcademicOutboxPublisher {
+public class AcademicOutboxPublisher {
     private final DataSource dataSource;
     private final AcademicEventProducer producer;
 
@@ -23,6 +24,7 @@ public final class AcademicOutboxPublisher {
     }
 
     @Scheduled(fixedDelay = "${placementportal.outbox.poll-interval:1s}")
+    @Connectable
     void publishAvailable() {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
