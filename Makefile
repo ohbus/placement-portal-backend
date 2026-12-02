@@ -95,9 +95,10 @@ openspec: ## Run strict OpenSpec validation.
 test: ## Run all Gradle service tests.
 	$(call run-gradle-locked,"$(GRADLE)" test)
 
-# `integration-test` requires Docker and runs the opt-in database/outbox integration coverage.
+# `integration-test` requires Docker and runs opt-in database/outbox integration tests; the
+# aggregate coverage gate belongs to `test` because this target intentionally selects only integration classes.
 integration-test: ## Run PostgreSQL migration and reliability integration tests.
-	$(call run-gradle-locked,TESTCONTAINERS_ENABLED=true "$(GRADLE)" :services:platform-access-service:test --tests '*IntegrationTest' -DTESTCONTAINERS_ENABLED=true)
+	$(call run-gradle-locked,TESTCONTAINERS_ENABLED=true "$(GRADLE)" :services:platform-access-service:test --tests '*IntegrationTest' -DTESTCONTAINERS_ENABLED=true -x jacocoTestCoverageVerification)
 
 # `recovery-evidence` requires Docker and runs every named synthetic failure/recovery test in the catalog.
 recovery-evidence: ## Run the checked-in recovery evidence matrix.
