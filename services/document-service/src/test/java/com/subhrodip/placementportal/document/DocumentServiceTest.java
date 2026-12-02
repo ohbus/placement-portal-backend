@@ -35,6 +35,7 @@ final class DocumentServiceTest {
         assertEquals(first.documentId(), duplicate.documentId());
         assertEquals(DocumentState.AVAILABLE, duplicate.state());
         assertEquals(1, store.putKeys.size());
+        assertEquals(1, database.outbox.size());
         assertNotNull(download.url());
         assertTrue(download.expiresAt().isAfter(Instant.now()));
         assertTrue(download.expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(5)).plusSeconds(1)));
@@ -62,6 +63,7 @@ final class DocumentServiceTest {
         DocumentView view = service.upload(AUTHENTICATION, "document-key-3", command("bad.pdf", "application/pdf", "bad"));
 
         assertEquals(DocumentState.QUARANTINED, view.state());
+        assertEquals(1, database.outbox.size());
         assertEquals(1, store.deletedKeys.size());
         assertEquals(DocumentException.Code.QUARANTINED,
                 assertThrows(DocumentException.class,

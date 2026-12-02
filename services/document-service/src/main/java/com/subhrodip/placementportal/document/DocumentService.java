@@ -9,6 +9,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 @Singleton
@@ -63,7 +65,7 @@ public final class DocumentService {
                     case INFECTED -> DocumentState.QUARANTINED;
                     case UNAVAILABLE -> DocumentState.PENDING_SCAN;
                 };
-                updateScanState(documentId, state, scanResult.name());
+                updateScanState(documentId, command, state, scanResult.name());
                 if (state == DocumentState.QUARANTINED) {
                     objectStore.delete(objectKey);
                 }
@@ -148,16 +150,54 @@ public final class DocumentService {
         }
     }
 
-    private void updateScanState(UUID documentId, DocumentState state, String detail) {
-        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
-                "update documents set state = ?, scan_detail = ?, updated_at = now() where document_id = ?")) {
-            statement.setString(1, state.name());
-            statement.setString(2, detail);
-            statement.setObject(3, documentId);
-            statement.executeUpdate();
+    private void updateScanState(UUID documentId, DocumentUploadCommand command, DocumentState state, String detail) {
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "update documents set state = ?, scan_detail = ?, updated_at = now() where document_id = ?")) {
+                statement.setString(1, state.name());
+                statement.setString(2, detail);
+                statement.setObject(3, documentId);
+                statement.executeUpdate();
+            }
+            if (state != DocumentState.PENDING_SCAN) {
+                insertScanEvent(connection, documentId, command, state);
+            }
+            connection.commit();
         } catch (SQLException exception) {
             throw new DocumentException(DocumentException.Code.STORAGE_UNAVAILABLE);
         }
+    }
+
+    private static void insertScanEvent(Connection connection, UUID documentId,
+                                         DocumentUploadCommand command, DocumentState state) throws SQLException {
+        UUID eventId = UUID.randomUUID();
+        String payload = "{\"specversion\":\"1.0\",\"id\":\"" + eventId
+                + "\",\"type\":\"document.scan.completed\",\"source\":\"document-service\","
+                + "\"time\":\"" + Instant.now() + "\",\"subject\":\"document/" + documentId
+                + "\",\"schemaVersion\":\"v1\",\"aggregateId\":\"" + documentId
+                + "\",\"institutionId\":\"" + command.institutionId()
+                + "\",\"actorId\":\"document-service\",\"correlationId\":\"" + eventId
+                + "\",\"causationId\":\"" + eventId
+                + "\",\"datacontenttype\":\"application/json\",\"data\":{\"documentId\":\""
+                + documentId + "\",\"institutionId\":\"" + command.institutionId()
+                + "\",\"ownerReference\":\"" + escapeJson(command.ownerReference())
+                + "\",\"scanStatus\":\"" + state.name() + "\",\"checksumSha256\":\""
+                + command.checksumSha256().toLowerCase(Locale.ROOT) + "\"}}";
+        try (PreparedStatement statement = connection.prepareStatement(
+                "insert into document_outbox(event_id, document_id, institution_id, event_type, payload, created_at) "
+                        + "values (?, ?, ?, ?, cast(? as jsonb), now()) on conflict (document_id, event_type) do nothing")) {
+            statement.setObject(1, eventId);
+            statement.setObject(2, documentId);
+            statement.setObject(3, command.institutionId());
+            statement.setString(4, "document.scan.completed");
+            statement.setString(5, payload);
+            statement.executeUpdate();
+        }
+    }
+
+    private static String escapeJson(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private void markFailed(UUID documentId, String detail) {

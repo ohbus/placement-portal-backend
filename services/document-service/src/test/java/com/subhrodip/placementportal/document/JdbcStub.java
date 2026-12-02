@@ -17,6 +17,7 @@ import java.util.UUID;
 final class JdbcStub {
     final Map<UUID, Row> rows = new HashMap<>();
     final List<String> audits = new ArrayList<>();
+    final List<String> outbox = new ArrayList<>();
     boolean storageFailure;
     boolean failScanUpdate;
     boolean omitIntent;
@@ -110,6 +111,8 @@ final class JdbcStub {
             }
         } else if (sql.startsWith("insert into document_audit")) {
             audits.add((String) parameters.get(3) + ":" + parameters.get(4));
+        } else if (sql.startsWith("insert into document_outbox")) {
+            outbox.add((String) parameters.get(4));
         }
         return 1;
     }
