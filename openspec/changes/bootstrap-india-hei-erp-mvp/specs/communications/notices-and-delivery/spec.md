@@ -48,7 +48,8 @@ The system SHALL prevent cross-institution notice access, audit content metadata
 
 #### Scenario: Validate notice trace context
 - **WHEN** notice publication carries a direct-service correlation UUID and W3C `traceparent`
-- **THEN** valid context reaches the notice operation and malformed context is rejected without scheduling delivery
+- **THEN** valid context reaches the notice operation, is persisted with the notice and its audit entries,
+  and malformed context is rejected without scheduling delivery
 
 ### Requirement: Communications delivery is verified from contract through Compose
 The communications workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.

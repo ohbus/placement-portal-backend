@@ -54,8 +54,8 @@ public final class JdbcNoticeRepository implements NoticeRepository {
             try {
                 try (PreparedStatement statement = connection.prepareStatement(
                         "insert into notices(notice_id, institution_id, idempotency_key, fingerprint, template_name, "
-                                + "template_version, audience, subject, body, state, correlation_id, actor_reference, created_at) "
-                                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                                + "template_version, audience, subject, body, state, correlation_id, traceparent, actor_reference, created_at) "
+                                + "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                     statement.setObject(1, notice.noticeId());
                     statement.setObject(2, notice.institutionId());
                     statement.setString(3, notice.idempotencyKey());
@@ -67,8 +67,9 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                     statement.setString(9, notice.body());
                     statement.setString(10, notice.state().name());
                     statement.setObject(11, notice.correlationId());
-                    statement.setString(12, notice.actorReference());
-                    statement.setTimestamp(13, Timestamp.from(notice.createdAt()));
+                    statement.setString(12, notice.traceparent());
+                    statement.setString(13, notice.actorReference());
+                    statement.setTimestamp(14, Timestamp.from(notice.createdAt()));
                     statement.executeUpdate();
                 }
                 try (PreparedStatement statement = connection.prepareStatement(
@@ -154,7 +155,7 @@ public final class JdbcNoticeRepository implements NoticeRepository {
     public void appendAudit(AuditEntry entry) {
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
                 "insert into notice_audit(event_id, notice_id, institution_id, actor_reference, action, outcome, "
-                        + "reason, correlation_id, occurred_at, previous_integrity_hash, integrity_hash) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                        + "reason, correlation_id, traceparent, occurred_at, previous_integrity_hash, integrity_hash) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             statement.setObject(1, entry.eventId());
             statement.setObject(2, entry.noticeId());
             statement.setObject(3, entry.institutionId());
@@ -163,9 +164,10 @@ public final class JdbcNoticeRepository implements NoticeRepository {
             statement.setString(6, entry.outcome());
             statement.setString(7, entry.reason());
             statement.setObject(8, entry.correlationId());
-            statement.setTimestamp(9, Timestamp.from(entry.occurredAt()));
-            statement.setString(10, entry.previousIntegrityHash());
-            statement.setString(11, entry.integrityHash());
+            statement.setString(9, entry.traceparent());
+            statement.setTimestamp(10, Timestamp.from(entry.occurredAt()));
+            statement.setString(11, entry.previousIntegrityHash());
+            statement.setString(12, entry.integrityHash());
             statement.executeUpdate();
         } catch (SQLException exception) {
             throw new NoticeException(NoticeException.Code.STORAGE_UNAVAILABLE, exception);
@@ -209,7 +211,8 @@ public final class JdbcNoticeRepository implements NoticeRepository {
                 results.getString("template_name"), results.getInt("template_version"),
                 results.getString("audience"), results.getString("subject"), results.getString("body"),
                 NoticeState.valueOf(results.getString("state")), results.getObject("correlation_id", UUID.class),
-                results.getString("actor_reference"), results.getTimestamp("created_at").toInstant(), recipients);
+                results.getString("traceparent"), results.getString("actor_reference"),
+                results.getTimestamp("created_at").toInstant(), recipients);
     }
 
     private static void rollback(Connection connection) {

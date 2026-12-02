@@ -69,7 +69,7 @@ public final class NoticeService {
                 NoticeValidator.fingerprint(resolvedCommand), resolvedCommand.templateName(),
                 resolvedCommand.templateVersion(), resolvedCommand.audience(), resolvedCommand.subject(),
                 resolvedCommand.body(), NoticeState.PENDING, UUID.fromString(correlationId),
-                authentication.getName(), Instant.now(), resolved.stream()
+                traceparent, authentication.getName(), Instant.now(), resolved.stream()
                 .map(recipient -> new StoredRecipient(UUID.randomUUID(), recipient.subjectReference(), recipient.channel(),
                         recipient.destination(), DeliveryState.PENDING, 0, null)).toList());
         try {
@@ -155,7 +155,7 @@ public final class NoticeService {
         String previous = repository.latestIntegrityHash(notice.institutionId());
         String material = previous + "|" + notice.noticeId() + "|" + action + "|" + outcome + "|" + reason;
         AuditEntry entry = new AuditEntry(UUID.randomUUID(), notice.institutionId(), notice.noticeId(), actor, action,
-                outcome, reason, notice.correlationId(), Instant.now(), previous, digest(material));
+                outcome, reason, notice.correlationId(), notice.traceparent(), Instant.now(), previous, digest(material));
         repository.appendAudit(entry);
     }
 

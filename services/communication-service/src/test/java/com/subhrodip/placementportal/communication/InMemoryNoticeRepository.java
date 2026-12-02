@@ -40,7 +40,8 @@ final class InMemoryNoticeRepository implements NoticeRepository {
                         recipient.destination(), state, attempts, externalReference) : recipient).toList();
         notices.put(noticeId, new StoredNotice(notice.noticeId(), notice.institutionId(), notice.idempotencyKey(),
                 notice.fingerprint(), notice.templateName(), notice.templateVersion(), notice.audience(), notice.subject(),
-                notice.body(), notice.state(), notice.correlationId(), notice.actorReference(), notice.createdAt(), recipients));
+                notice.body(), notice.state(), notice.correlationId(), notice.traceparent(), notice.actorReference(),
+                notice.createdAt(), recipients));
     }
 
     @Override

@@ -40,6 +40,19 @@ final class NoticeServiceTest {
     }
 
     @Test
+    void persistsTraceparentAcrossNoticeAndAuditEntries() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        NoticeView view = new NoticeService(repository, new DirectAudienceResolver(),
+                new RecordingAdapter(0), new RecordingAdapter(0)).publish(OPERATOR, "trace-persisted",
+                CORRELATION.toString(), traceparent, "trace-test", "MFA_RECENT",
+                command(new RecipientCommand("student-1", NoticeChannel.EMAIL, "student@example.edu")));
+
+        assertEquals(traceparent, repository.notices.get(view.noticeId()).traceparent());
+        assertEquals(traceparent, repository.audits.getFirst().traceparent());
+    }
+
+    @Test
     void changedIdempotencyIntentAndCrossTenantAreDenied() {
         InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
         NoticeService service = service(repository, new RecordingAdapter(0), new RecordingAdapter(0));

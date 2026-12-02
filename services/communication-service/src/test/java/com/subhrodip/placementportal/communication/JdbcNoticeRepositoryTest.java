@@ -150,8 +150,9 @@ final class JdbcNoticeRepositoryTest {
                 row.put("body", parameters.get(9));
                 row.put("state", parameters.get(10));
                 row.put("correlation_id", parameters.get(11));
-                row.put("actor_reference", parameters.get(12));
-                row.put("created_at", parameters.get(13));
+                row.put("traceparent", parameters.get(12));
+                row.put("actor_reference", parameters.get(13));
+                row.put("created_at", parameters.get(14));
                 notices.put((UUID) parameters.get(1), row);
             } else if (sql.startsWith("insert into notice_recipients")) {
                 Map<String, Object> row = new HashMap<>();
@@ -176,7 +177,7 @@ final class JdbcNoticeRepositoryTest {
                     row.put("external_reference", parameters.get(3));
                 });
             } else if (sql.startsWith("insert into notice_audit")) {
-                hashes.add((String) parameters.get(11));
+                hashes.add((String) parameters.get(12));
             }
             return 1;
         }
