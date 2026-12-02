@@ -26,6 +26,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
+      - run: bash scripts/check-ci-delivery-matrix.sh
       - run: make ci
 
   delivery-evidence:
