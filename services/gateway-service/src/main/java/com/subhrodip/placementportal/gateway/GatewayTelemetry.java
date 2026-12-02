@@ -13,7 +13,7 @@ import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
-import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
 import io.micronaut.context.annotation.Property;
 import jakarta.annotation.PreDestroy;
@@ -40,7 +40,10 @@ public final class GatewayTelemetry {
                 .setTimeout(Duration.ofSeconds(2))
                 .build();
         SdkTracerProvider provider = SdkTracerProvider.builder()
-                .addSpanProcessor(SimpleSpanProcessor.create(exporter))
+                .addSpanProcessor(BatchSpanProcessor.builder(exporter)
+                        .setScheduleDelay(Duration.ofMillis(200))
+                        .setMaxExportBatchSize(32)
+                        .build())
                 .build();
         sdk = OpenTelemetrySdk.builder().setTracerProvider(provider).build();
         tracer = sdk.getTracer(INSTRUMENTATION_SCOPE);
