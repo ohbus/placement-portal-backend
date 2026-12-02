@@ -81,6 +81,11 @@
       "evidence": "scripts/stack-e2e.sh"
     },
     {
+      "name": "domain-service-unauthenticated",
+      "expected": "HTTP_401",
+      "evidence": "scripts/stack-e2e.sh#assert_domain_authentication_boundaries"
+    },
+    {
       "name": "cross-tenant-transcript",
       "expected": "DENIED",
       "evidence": "services/assessment-result-service/src/test/java/com/subhrodip/placementportal/assessment/AssessmentServicePostgresTest.java#transcriptIsPrivateExpiringAndTenantScoped"

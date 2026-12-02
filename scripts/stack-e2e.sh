@@ -63,7 +63,24 @@ require_status() {
   fi
 }
 
+assert_domain_authentication_boundaries() {
+  local service port path response status
+  while IFS='|' read -r service port path; do
+    response="$work_dir/${service}-unauthenticated.json"
+    status="$(request_status "$response" "http://127.0.0.1:${port}${path}")"
+    require_status 401 "$status" "$response"
+  done <<'EOF'
+admissions-student-service|8082|/api/v1/applications/00000000-0000-0000-0000-000000000111
+academics-attendance-service|8083|/api/v1/academics/attendance/shortages/00000000-0000-0000-0000-000000000121
+finance-service|8084|/api/v1/finance/demands
+assessment-result-service|8085|/api/v1/assessment/results/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000161
+document-service|8086|/api/v1/documents
+EOF
+  echo "domain authentication boundaries passed"
+}
+
 assert_compose_managed_apps
+assert_domain_authentication_boundaries
 
 token_response="$work_dir/token.json"
 curl -fsS -X POST \
