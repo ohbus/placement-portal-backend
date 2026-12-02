@@ -81,6 +81,15 @@ final class PrivacyHttpRestartIntegrationTest {
                 assertEquals(201, portabilityDuplicate.statusCode(), portabilityDuplicate.body());
                 assertEquals(portabilityId,
                         UUID.fromString(JSON.readTree(portabilityDuplicate.body()).get("requestId").asText()));
+
+                String requestTemplate = "{\"institutionId\":\"" + institution
+                        + "\",\"verificationId\":\"" + verificationId + "\"}";
+                for (String operation : List.of("rectification", "restriction", "objection", "erasure-anonymization")) {
+                    HttpResponse<String> operationResponse = send(client, server, "POST",
+                            "/api/v1/privacy/requests/" + operation, subjectToken,
+                            operation + "-key", correlation, requestTemplate);
+                    assertEquals(201, operationResponse.statusCode(), operationResponse.body());
+                }
             }
 
             try (EmbeddedServer server = start(postgres)) {
