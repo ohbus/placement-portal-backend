@@ -1,0 +1,52 @@
+package com.subhrodip.placementportal.audit;
+
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Header;
+import io.micronaut.http.annotation.QueryValue;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+
+import java.util.Map;
+import java.util.UUID;
+
+@Controller("/api/v1/audit")
+@Secured(SecurityRule.IS_AUTHENTICATED)
+@ExecuteOn(TaskExecutors.BLOCKING)
+public final class AuditAccessController {
+    private final AuditIngestionService service;
+
+    public AuditAccessController(AuditIngestionService service) {
+        this.service = service;
+    }
+
+    @Get("/events")
+    public HttpResponse<?> search(@QueryValue("action") @Nullable String action,
+                                  @QueryValue("limit") @Nullable Integer limit,
+                                  @Header("X-Access-Reason") @Nullable String reason,
+                                  Authentication authentication) {
+        UUID institutionId = AuditAccessAuthorization.institution(authentication);
+        if (institutionId == null || !AuditAccessAuthorization.canRead(authentication, reason)) {
+            return HttpResponse.status(HttpStatus.FORBIDDEN);
+        }
+        int boundedLimit = limit == null ? 50 : limit;
+        if (boundedLimit < 1 || boundedLimit > 100) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_LIMIT",
+                    "message", "limit must be between 1 and 100"));
+        }
+        try {
+            return HttpResponse.ok(service.search(institutionId, action, boundedLimit));
+        } catch (IllegalArgumentException invalidSearch) {
+            return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_SEARCH",
+                    "message", "audit search is invalid"));
+        } catch (AuditIngestionService.AuditIngestionException unavailable) {
+            return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+}

@@ -19,7 +19,7 @@ import java.util.UUID;
 
 /** Durable, append-only audit sink used by event consumers. */
 @Singleton
-public final class AuditIngestionService {
+public class AuditIngestionService {
     private static final String EMPTY_HASH = "";
     private final DataSource dataSource;
 

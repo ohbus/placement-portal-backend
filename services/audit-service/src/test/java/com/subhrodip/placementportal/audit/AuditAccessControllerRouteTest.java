@@ -1,0 +1,78 @@
+package com.subhrodip.placementportal.audit;
+
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.security.authentication.Authentication;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Method;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+final class AuditAccessControllerRouteTest {
+    @Test
+    void declaresBoundedAuditSearchRoute() throws Exception {
+        Method method = AuditAccessController.class.getDeclaredMethod("search", String.class, Integer.class,
+                String.class, Authentication.class);
+        assertEquals("/events", method.getAnnotation(Get.class).value());
+    }
+
+    @Test
+    void deniesMissingScopeRoleOrReasonBeforeStorageAccess() {
+        AuditAccessController controller = new AuditAccessController(null);
+        UUID institution = UUID.randomUUID();
+        Authentication authentication = Authentication.build("operator", List.of("audit-reader"),
+                Map.of("institution_id", institution.toString()));
+
+        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, 50, null, authentication).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, 50, "review", null).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.search(null, 50, "review",
+                Authentication.build("student", List.of(), Map.of("institution_id", institution.toString())))
+                .getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.search(null, 101, "review", authentication).getStatus());
+        assertTrue(controller.search(null, 0, "review", authentication).getStatus().equals(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void mapsSuccessfulSearchAndStorageFailures() {
+        UUID institution = UUID.randomUUID();
+        Authentication authentication = Authentication.build("operator", List.of("audit-reader"),
+                Map.of("institution_id", institution.toString()));
+        AuditIngestionService.AuditEvent event = new AuditIngestionService.AuditEvent(UUID.randomUUID(),
+                "actor-hash", institution, "registration", UUID.randomUUID(), "SUCCESS", Instant.now(),
+                UUID.randomUUID(), null, "standard");
+
+        assertEquals(HttpStatus.OK, new AuditAccessController(new StubAuditService(List.of(event), null))
+                .search("registration", null, "review", authentication).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, new AuditAccessController(new StubAuditService(null,
+                new IllegalArgumentException())).search(null, 50, "review", authentication).getStatus());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, new AuditAccessController(new StubAuditService(null,
+                new AuditIngestionService.AuditIngestionException("storage unavailable")))
+                .search(null, 50, "review", authentication).getStatus());
+    }
+
+    private static final class StubAuditService extends AuditIngestionService {
+        private final List<AuditEvent> events;
+        private final RuntimeException failure;
+
+        private StubAuditService(List<AuditEvent> events, RuntimeException failure) {
+            super(null);
+            this.events = events;
+            this.failure = failure;
+        }
+
+        @Override
+        public List<AuditEvent> search(UUID institutionId, String action, int limit) {
+            if (failure != null) {
+                throw failure;
+            }
+            return new ArrayList<>(events);
+        }
+    }
+}
