@@ -3,6 +3,13 @@ micronaut:
     name: admin-service
   server:
     port: ${PORT:8090}
+  router:
+    static-resources:
+      default:
+        enabled: true
+        mapping: /**
+        paths:
+          - classpath:static
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
   database: none
