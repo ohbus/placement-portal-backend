@@ -71,9 +71,19 @@ class AcademicServiceIntegrationTest {
                 "mark-key-1", null, UUID.randomUUID());
         assertEquals(1, mark.version());
         assertEquals(1, service.shortage(operator(), INSTITUTION, STUDENT, "report"));
+        AcademicException openCorrection = assertThrows(AcademicException.class, () -> service.correct(operator(),
+                new CorrectionCommand(INSTITUTION, mark.markId(), "PRESENT", "approved"),
+                "correction-open-key", "approved", UUID.randomUUID()));
+        assertEquals("ATTENDANCE_SESSION_LOCKED", openCorrection.code());
+        assertEquals(1, service.shortage(operator(), INSTITUTION, STUDENT, "report"));
         service.lockSession(operator(), INSTITUTION, session.id(), "lock-key-1", "close", UUID.randomUUID());
         assertThrows(AcademicException.class, () -> service.mark(faculty(), new MarkCommand(INSTITUTION, session.id(), STUDENT, "PRESENT"),
                 "mark-key-2", null, UUID.randomUUID()));
+        AttendanceView corrected = service.correct(operator(),
+                new CorrectionCommand(INSTITUTION, mark.markId(), "PRESENT", "approved"),
+                "correction-key-1", "approved", UUID.randomUUID());
+        assertEquals(2, corrected.version());
+        assertEquals(0, service.shortage(operator(), INSTITUTION, STUDENT, "report"));
     }
 
     private static Authentication operator() {

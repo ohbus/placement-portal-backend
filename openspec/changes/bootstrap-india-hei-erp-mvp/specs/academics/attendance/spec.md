@@ -28,6 +28,10 @@ The system SHALL lock attendance according to the configured window and SHALL re
 - **WHEN** a user edits a locked record without correction authority or reason
 - **THEN** the request is rejected and the original record is unchanged
 
+#### Scenario: Require a locked session before correction
+- **WHEN** an authorized correction command targets a mark in an open attendance session
+- **THEN** the request is rejected before mutation; after the session is locked, the reasoned correction versions the mark and recomputes shortage
+
 ### Requirement: Attendance supports idempotency and recovery
 The system SHALL make session creation, marking, and correction commands idempotent and SHALL retry downstream shortage or KPI propagation without duplicating attendance state.
 

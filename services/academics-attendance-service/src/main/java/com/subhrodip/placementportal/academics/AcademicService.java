@@ -315,6 +315,13 @@ public final class AcademicService {
                 query.setObject(1, markId); query.setObject(2, command.institutionId());
                 try (ResultSet rs = query.executeQuery()) { if (!rs.next()) throw new AcademicException("ATTENDANCE_MARK_NOT_FOUND", "attendance mark is unavailable"); old = rs.getString("status"); sessionId = rs.getObject("session_id", UUID.class); studentId = rs.getObject("student_id", UUID.class); version = rs.getInt("version") + 1; }
             }
+            try (PreparedStatement lock = connection.prepareStatement(
+                    "select 1 from attendance_sessions where session_id=? and institution_id=? and locked_at is not null for update")) {
+                lock.setObject(1, sessionId); lock.setObject(2, command.institutionId());
+                try (ResultSet rs = lock.executeQuery()) {
+                    if (!rs.next()) throw new AcademicException("ATTENDANCE_SESSION_LOCKED", "attendance session must be locked before correction");
+                }
+            }
             try (PreparedStatement update = connection.prepareStatement("update attendance_marks set status=?,version=version+1,updated_at=? where mark_id=? and institution_id=?")) {
                 update.setString(1, command.status()); update.setTimestamp(2, Timestamp.from(Instant.now())); update.setObject(3, markId); update.setObject(4, command.institutionId()); update.executeUpdate();
             }
