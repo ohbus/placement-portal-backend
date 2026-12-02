@@ -26,6 +26,16 @@ The authoritative event and authorization schemas are under
 `contracts/asyncapi`, `contracts/json-schema`, and
 `contracts/authorization`; this service stores only service-owned records.
 
+## Operator recovery and contracts
+
+`POST /api/v1/notices/{noticeId}/replay` is the only delivery recovery path.
+It requires the provider role, recent MFA, a non-empty `X-Access-Reason`,
+`Idempotency-Key`, and `X-Correlation-Id`; every attempt is recorded in the
+append-only audit trail. The delivery state machine is `PENDING` → `SENT`,
+`RETRYING`, or `DLQ`, and duplicate commands or replay keys do not create a
+second delivery. The versioned command/event ownership and authorization
+contracts are the source of truth for clients.
+
 Anonymous Prometheus scraping is available at `/api/v1/metrics` (and
 `/prometheus`). The `placementportal_notice_delivery_total` counter is tagged
 only by service and outcome (`published`, `sent`, `retry`, `failed`, or `dlq`); it never

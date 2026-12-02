@@ -12,3 +12,15 @@ The dependency-free policy core is in
 verification, idempotency, holds, erasure, consent, transfer, and artifact
 invariants used by the service contract. Run `make self-checks` for the
 synthetic rights, hold, erasure, idempotency, and transfer checks.
+
+## Audit and privacy operations
+
+Audit entries are append-only, deduplicated by event identity, and retain only
+the identifiers, action, institution scope, reason, outcome, integrity
+metadata, and retention class required by `contracts/audit/catalog.yaml`.
+Privacy notices, consent, retention holds, and data-request states are
+versioned by the schemas under `contracts/privacy/v1`; destructive work fails
+closed while a hold is active. Administrator approval, export, and replay
+operations require recent MFA, a non-empty `X-Access-Reason`, idempotency, and
+audit correlation. The OpenAPI and ownership contracts are the executable
+source of truth for request and response shapes.

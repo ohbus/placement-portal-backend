@@ -17,5 +17,6 @@ python3 "$repo_root/scripts/check-synthetic-journey.py" "$repo_root/contracts"
 python3 "$repo_root/scripts/check-contract-compatibility.py" "$repo_root/contracts"
 ruby "$repo_root/scripts/check-ownership.rb" "$repo_root/contracts"
 ruby "$repo_root/scripts/check-error-catalog.rb" "$repo_root/contracts"
+bash "$repo_root/scripts/verify-domain-docs.sh"
 
 echo "contract syntax checks passed"

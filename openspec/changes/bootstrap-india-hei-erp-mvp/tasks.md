@@ -78,7 +78,7 @@ checkbox. A checkbox is not complete until its stated evidence exists.
 - [ ] 8.2 Implement append-only audit ingestion, integrity metadata, access/export search, privacy notices, consent records, retention holds, and data-request states; verify audit mutation denial, duplicate audit deduplication, and required-evidence retention.
 - [ ] 8.3 Implement non-PII KPI projections for application conversion, enrolment, registration, attendance shortage, finance, marks, and publication; verify duplicate events, stale KPI status, scope enforcement, and controlled rebuild convergence.
 - [ ] 8.4 Add communication, audit, analytics authorization, metrics, traces, DLQ/replay handling, and contract tests; verify Mailpit delivery, audit-storage recovery, KPI freshness alerts, and no PII in projections or telemetry.
-- [ ] 8.5 Document notice, audit/privacy, KPI catalogs, freshness behavior, and operator replay procedures; verify documentation points to versioned contracts and required reasons.
+- [x] 8.5 Document notice, audit/privacy, KPI catalogs, freshness behavior, and operator replay procedures; verify documentation points to versioned contracts and required reasons. `make contracts` runs `scripts/verify-domain-docs.sh`, which checks the communication, audit, and analytics runbooks for state/replay/freshness/privacy guidance and required versioned contract references.
 
 ## 9. Provider administration
 
