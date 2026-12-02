@@ -150,7 +150,7 @@ assert_full_domain_journey() {
   local programme_response cycle_response application_response transition_response enrolment_response
   local year_response term_response curriculum_response course_response offering_response registration_response
   local session_response mark_response fee_response demand_response scheme_response examination_response
-  local result_response transcript_response
+  local result_response transcript_response eligibility_response
   local programme_id cycle_id application_id student_id year_id term_id curriculum_id course_id offering_id
   local session_id scheme_id examination_id mark_id result_id today starts ends
   local reason='compose synthetic lifecycle journey'
@@ -168,6 +168,7 @@ assert_full_domain_journey() {
   session_response="$work_dir/journey-session.json"
   mark_response="$work_dir/journey-mark.json"
   fee_response="$work_dir/journey-fee.json"
+  eligibility_response="$work_dir/journey-eligibility.json"
   scheme_response="$work_dir/journey-scheme.json"
   examination_response="$work_dir/journey-examination.json"
   result_response="$work_dir/journey-result.json"
@@ -175,7 +176,7 @@ assert_full_domain_journey() {
   local response_path
   local -a response_paths=("$year_response" "$term_response" "$programme_response" "$curriculum_response"
     "$course_response" "$offering_response" "$cycle_response" "$application_response" "$enrolment_response"
-    "$registration_response" "$session_response" "$mark_response" "$fee_response" "$scheme_response"
+    "$registration_response" "$session_response" "$mark_response" "$fee_response" "$eligibility_response" "$scheme_response"
     "$examination_response" "$result_response" "$transcript_response")
   for response_path in "${response_paths[@]}"; do
     [[ -n "$response_path" ]] || { echo "lifecycle response path is empty" >&2; exit 1; }
@@ -230,6 +231,12 @@ assert_full_domain_journey() {
 
   domain_request "$fee_response" 201 8084 POST /api/v1/finance/fee-structures "journey-fee-$run_id" \
     "{\"institutionId\":\"$institution\",\"academicTermId\":\"$term_id\",\"name\":\"Synthetic Fee\",\"amount\":\"1000.00\",\"reason\":\"$reason\"}"
+  domain_request "$eligibility_response" 200 8084 POST /api/v1/finance/eligibility "journey-eligibility-$run_id" \
+    "{\"institutionId\":\"$institution\",\"academicTermId\":\"$term_id\",\"studentId\":\"$student_id\",\"eligible\":true,\"validUntil\":\"$ends\",\"reason\":\"$reason\"}"
+  [[ "$(json_field "$eligibility_response" status)" == APPLIED ]] || {
+    echo "finance eligibility was not applied" >&2
+    exit 1
+  }
   for _ in $(seq 1 15); do
     demand_response="$work_dir/journey-demand.json"
     demand_status="$(request_status "$demand_response" --noproxy 127.0.0.1 "${common_headers[@]}" -H 'X-Access-Reason: compose synthetic lifecycle journey' -H "Idempotency-Key: journey-demand-$run_id" -H 'Content-Type: application/json' -X POST http://127.0.0.1:8084/api/v1/finance/demands --data "{\"institutionId\":\"$institution\",\"studentId\":\"$student_id\",\"academicTermId\":\"$term_id\",\"amount\":\"1000.00\",\"concession\":\"0.00\",\"dueDate\":\"$ends\",\"reason\":\"$reason\"}")"
