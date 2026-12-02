@@ -115,8 +115,10 @@ require_value(provider_admin.dig("attributes", "mfa_assurance_source"), ["synthe
 mappers = realm.fetch("clients").flat_map { |client| client.fetch("protocolMappers", []) }
 mfa_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "mfa_assurance" }
 source_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "mfa_assurance_source" }
+roles_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "roles" }
 abort "local Keycloak MFA mapper is missing" unless mfa_mapper
 abort "local Keycloak MFA source mapper is missing" unless source_mapper
+abort "local Keycloak realm roles mapper is missing" unless roles_mapper
 require_value(mfa_mapper.dig("config", "user.attribute"), "mfa_assurance",
               "local Keycloak MFA mapper source attribute")
 require_value(mfa_mapper.dig("config", "access.token.claim"), "true",
@@ -125,6 +127,12 @@ require_value(source_mapper.dig("config", "user.attribute"), "mfa_assurance_sour
               "local Keycloak MFA source mapper source attribute")
 require_value(source_mapper.dig("config", "access.token.claim"), "true",
               "local Keycloak MFA source mapper access-token claim")
+require_value(roles_mapper["protocolMapper"], "oidc-usermodel-realm-role-mapper",
+              "local Keycloak realm roles mapper type")
+require_value(roles_mapper.dig("config", "multivalued"), "true",
+              "local Keycloak realm roles mapper multivalued claim")
+require_value(roles_mapper.dig("config", "access.token.claim"), "true",
+              "local Keycloak realm roles mapper access-token claim")
 
 require_text(identity_spec, "MFA_ASSURANCE_SOURCE=authenticator-backed", "identity-and-authorization spec")
 require_text(identity_spec, "synthetic-test-only", "identity-and-authorization spec")

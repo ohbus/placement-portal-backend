@@ -51,6 +51,19 @@
           }
         },
         {
+          "name": "api-realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
           "name": "mfa-assurance-source",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-usermodel-attribute-mapper",
