@@ -24,15 +24,24 @@ institution before writes.
 Registration locks the offering row before checking state, capacity, and the
 institution-scoped duplicate constraint. Sessions and marks are owned by the
 offering's assigned faculty. A session with `locked_at` set cannot be edited;
-attendance corrections require an academic operator/admin, a reason, and are
+attendance corrections require an academic operator/admin with a fresh
+institution-scoped authorization projection and a non-blank reason, and are
 recorded as versioned correction rows. Shortage reports count only absent marks.
+
+Outbox events follow the same aggregate order as setup and delivery:
+`academic.year.created`, `academic.term.created`, `academic.programme.created`,
+`academic.curriculum.created`, `academic.course.created`,
+`academic.offering.created`, `academic.registration.created`,
+`attendance.session.created`, then `attendance.marked`. Registration and
+attendance marking are institution-scoped, idempotent, and faculty/assignment
+checked; corrections are restricted to academic operators or administrators.
 
 The synthetic university fixture at
 `contracts/fixtures/academics-setup.json` records the required aggregate order
 (`academic-year → term → programme → curriculum → course → offering →
-registration → attendance`) for one awarding university and two colleges. It
-also records inactive/cross-institution rejection expectations. Validate its
-scope and ordering evidence with:
+registration → attendance`) and the corresponding event order for one awarding
+university and two colleges. It also records inactive/cross-institution
+rejection expectations. Validate its scope and ordering evidence with:
 
 ```shell
 python3 scripts/check-academics-fixture.py contracts

@@ -28,6 +28,17 @@
     {"sequence": 8, "name": "attendance.session.create", "aggregate": "attendance-session"},
     {"sequence": 9, "name": "attendance.mark", "aggregate": "attendance-mark"}
   ],
+  "eventOrdering": [
+    {"sequence": 1, "type": "academic.year.created", "afterAggregate": "academic-year"},
+    {"sequence": 2, "type": "academic.term.created", "afterAggregate": "term"},
+    {"sequence": 3, "type": "academic.programme.created", "afterAggregate": "programme"},
+    {"sequence": 4, "type": "academic.curriculum.created", "afterAggregate": "curriculum"},
+    {"sequence": 5, "type": "academic.course.created", "afterAggregate": "course"},
+    {"sequence": 6, "type": "academic.offering.created", "afterAggregate": "offering"},
+    {"sequence": 7, "type": "academic.registration.created", "afterAggregate": "registration"},
+    {"sequence": 8, "type": "attendance.session.created", "afterAggregate": "attendance-session"},
+    {"sequence": 9, "type": "attendance.marked", "afterAggregate": "attendance-mark"}
+  ],
   "scopeAssertions": [
     {"name": "inactive-curriculum", "expected": "ACADEMIC_REFERENCE_INVALID"},
     {"name": "cross-institution-curriculum", "expected": "ACADEMIC_REFERENCE_INVALID"},
@@ -41,6 +52,7 @@
   "expected": {
     "syntheticOnly": true,
     "aggregateOrder": true,
+    "eventOrder": true,
     "institutionScope": true,
     "universityWithTwoColleges": true
   }

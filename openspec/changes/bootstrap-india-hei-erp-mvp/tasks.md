@@ -54,7 +54,7 @@ checkbox. A checkbox is not complete until its stated evidence exists.
 - [ ] 5.2 Implement student course registration with eligibility, curriculum, prerequisite, duplicate, capacity, term, and institution validation; verify valid registration and each invalid-registration scenario.
 - [ ] 5.3 Implement teaching sessions, assigned-faculty attendance marking, locking windows, correction requests/approval, thresholds, shortage reports, and versioned history; verify unauthorized marking, locked edit denial, approved correction, and shortage calculation.
 - [ ] 5.4 Add academics and attendance metrics, audit events, outbox/inbox handlers, idempotency, recovery behavior, and contract tests; verify duplicate registration/marking produces one state and KPI/notification failure retries safely.
-- [ ] 5.5 Document academic setup, registration rules, attendance correction authority, and event ordering; verify the university/college fixture exercises scope and aggregate ordering.
+- [x] 5.5 Document academic setup, registration rules, attendance correction authority, and event ordering; verify the university/college fixture exercises scope and aggregate ordering. `scripts/check-academics-fixture.py` validates the synthetic university/two-college fixture, aggregate command order, matching outbox event order, and inactive/cross-institution rejection evidence; the academics README documents registration/attendance authority and event ordering.
 
 ## 6. Parallel domain wave: finance
 

@@ -14,6 +14,11 @@ EXPECTED_AGGREGATES = [
     "academic-year", "term", "programme", "curriculum", "course", "offering",
     "registration", "attendance-session", "attendance-mark",
 ]
+EXPECTED_EVENTS = [
+    "academic.year.created", "academic.term.created", "academic.programme.created",
+    "academic.curriculum.created", "academic.course.created", "academic.offering.created",
+    "academic.registration.created", "attendance.session.created", "attendance.marked",
+]
 
 
 def fail(message: str) -> None:
@@ -49,6 +54,14 @@ def main(root: Path) -> None:
     if any(not command.get("name") for command in commands):
         fail("every ordered command needs a name")
 
+    events = fixture.get("eventOrdering", [])
+    if [event.get("sequence") for event in events] != list(range(1, len(events) + 1)):
+        fail("event sequence is not contiguous")
+    if [event.get("type") for event in events] != EXPECTED_EVENTS:
+        fail("academic event ordering is invalid")
+    if [event.get("afterAggregate") for event in events] != EXPECTED_AGGREGATES:
+        fail("events do not follow aggregate command order")
+
     expected_scope = {"inactive-curriculum", "cross-institution-curriculum", "cross-institution-registration"}
     assertions = fixture.get("scopeAssertions", [])
     if {assertion.get("name") for assertion in assertions} != expected_scope:
@@ -65,9 +78,10 @@ def main(root: Path) -> None:
     if FORBIDDEN.search(json.dumps(fixture, sort_keys=True)):
         fail("fixture contains a prohibited personal-data or secret field")
     expected = fixture.get("expected", {})
-    if not expected.get("aggregateOrder") or not expected.get("institutionScope") or not expected.get("universityWithTwoColleges"):
+    if (not expected.get("aggregateOrder") or not expected.get("eventOrder")
+            or not expected.get("institutionScope") or not expected.get("universityWithTwoColleges")):
         fail("fixture expectations are incomplete")
-    print("academics fixture passed: university, two colleges, ordered aggregates, and scope assertions")
+    print("academics fixture passed: university, two colleges, ordered aggregates/events, and scope assertions")
 
 
 if __name__ == "__main__":
