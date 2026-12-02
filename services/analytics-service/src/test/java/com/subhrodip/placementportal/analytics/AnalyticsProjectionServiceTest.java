@@ -51,6 +51,21 @@ class AnalyticsProjectionServiceTest {
     }
 
     @Test
+    void recordsScopedRejectionsWithoutChangingKpis() {
+        InMemoryStore store = new InMemoryStore();
+        AnalyticsProjectionService service = new AnalyticsProjectionService(store, Clock.fixed(NOW, ZoneOffset.UTC));
+        ProjectionEvent unknown = event("unknown.event", Map.of());
+        assertEquals("QUARANTINED", service.accept(unknown, institutionScope(INSTITUTION)).outcome());
+        assertThrows(AnalyticsException.class, () -> service.accept(event("student.enrolled",
+                Map.of("email", "synthetic")), institutionScope(INSTITUTION)));
+        assertThrows(AnalyticsException.class, () -> service.accept(eventWithInstitution(UUID.randomUUID()),
+                institutionScope(INSTITUTION)));
+        assertEquals(List.of("INGEST:QUARANTINED", "INGEST:INVALID", "INGEST:SCOPE_DENIED"), store.operations);
+        assertEquals(BigDecimal.ZERO, service.query("enrolment-total", INSTITUTION,
+                institutionScope(INSTITUTION)).value());
+    }
+
+    @Test
     void handlesPaymentAttendanceAndInvalidAmounts() {
         InMemoryStore store = new InMemoryStore();
         AnalyticsProjectionService service = new AnalyticsProjectionService(store, Clock.fixed(NOW, ZoneOffset.UTC));
@@ -296,6 +311,7 @@ class AnalyticsProjectionServiceTest {
         private final List<ProjectionEvent> claimed = new ArrayList<>();
         private final Map<String, KpiSnapshot> values = new HashMap<>();
         private final List<String> quarantined = new ArrayList<>();
+        private final List<String> operations = new ArrayList<>();
 
         @Override
         public boolean claim(ProjectionEvent event) {
@@ -331,6 +347,7 @@ class AnalyticsProjectionServiceTest {
         @Override
         public void operation(String operation, UUID institutionId, ProjectionEvent event,
                               AnalyticsScope scope, String outcome) {
+            operations.add(operation + ":" + outcome);
         }
 
         @Override

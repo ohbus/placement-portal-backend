@@ -18,6 +18,13 @@ public interface AnalyticsStore {
 
     void quarantine(ProjectionEvent event, String reason);
 
+    default void quarantineAndAudit(ProjectionEvent event, String reason, AnalyticsScope scope) {
+        quarantine(event, reason);
+        if (scope != null) {
+            operation("INGEST", event.institutionId(), event, scope, "QUARANTINED");
+        }
+    }
+
     void clear(UUID institutionId);
 
     default void acknowledge(ProjectionEvent event) {

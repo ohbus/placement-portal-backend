@@ -122,6 +122,23 @@ class JdbcAnalyticsStoreTest {
         assertTrue(database.rollbacks >= 2);
     }
 
+    @Test
+    void atomicallyQuarantinesAndAuditsScopedEvents() {
+        FakeDatabase database = new FakeDatabase();
+        JdbcAnalyticsStore store = new JdbcAnalyticsStore(database.dataSource());
+        ProjectionEvent event = new ProjectionEvent(UUID.randomUUID(), "unknown.event", INSTITUTION,
+                EVENT_TIME, UUID.randomUUID(), Map.of());
+        store.quarantineAndAudit(event, "UNKNOWN_EVENT_TYPE", SCOPE);
+        assertTrue(database.statements.stream().anyMatch(sql -> sql.startsWith("insert into analytics_dlq")));
+        assertTrue(database.statements.stream().anyMatch(sql -> sql.startsWith("insert into analytics_operation_audit")));
+        store.quarantineAndAudit(event, "UNKNOWN_EVENT_TYPE", null);
+
+        database.failUpdates = true;
+        assertThrows(AnalyticsException.class,
+                () -> store.quarantineAndAudit(event, "UNKNOWN_EVENT_TYPE", SCOPE));
+        assertTrue(database.rollbacks > 0);
+    }
+
     private static final class FakeDatabase {
         private final List<String> statements = new ArrayList<>();
         private int rollbacks;

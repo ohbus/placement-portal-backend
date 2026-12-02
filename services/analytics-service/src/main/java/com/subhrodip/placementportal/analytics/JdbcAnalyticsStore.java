@@ -164,6 +164,37 @@ public final class JdbcAnalyticsStore implements AnalyticsStore {
     }
 
     @Override
+    public void quarantineAndAudit(ProjectionEvent event, String reason, AnalyticsScope scope) {
+        if (scope == null) {
+            quarantine(event, reason);
+            return;
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                lockInstitution(connection, event.institutionId());
+                markProcessed(connection, event);
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "insert into analytics_dlq(event_id, institution_id, payload, reason, created_at) "
+                                + "values (?, ?, cast(? as jsonb), ?, now())")) {
+                    statement.setObject(1, event.eventId());
+                    statement.setObject(2, event.institutionId());
+                    statement.setString(3, JsonSupport.write(event.data()));
+                    statement.setString(4, reason);
+                    statement.executeUpdate();
+                }
+                insertOperationAudit(connection, "INGEST", event.institutionId(), event, scope, "QUARANTINED");
+                connection.commit();
+            } catch (SQLException | RuntimeException exception) {
+                connection.rollback();
+                throw exception;
+            }
+        } catch (SQLException exception) {
+            throw new AnalyticsException("analytics quarantine unavailable");
+        }
+    }
+
+    @Override
     public void clear(UUID institutionId) {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
@@ -273,19 +304,8 @@ public final class JdbcAnalyticsStore implements AnalyticsStore {
                           AnalyticsScope scope, String outcome) {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
-            try (PreparedStatement audit = connection.prepareStatement(
-                    "insert into analytics_operation_audit(audit_id, operation, institution_id, event_id, "
-                            + "correlation_id, issuer, subject, reason, outcome) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-                audit.setObject(1, UUID.randomUUID());
-                audit.setString(2, operation);
-                audit.setObject(3, institutionId);
-                audit.setObject(4, event == null ? null : event.eventId());
-                audit.setObject(5, event == null ? null : event.correlationId());
-                audit.setString(6, scope.issuer());
-                audit.setString(7, scope.subject());
-                audit.setString(8, scope.reason());
-                audit.setString(9, outcome);
-                audit.executeUpdate();
+            try {
+                insertOperationAudit(connection, operation, institutionId, event, scope, outcome);
                 if ("REBUILD".equals(operation)) {
                     try (PreparedStatement state = connection.prepareStatement(
                             "insert into analytics_projection_state(institution_id, rebuild_state, updated_at, active_rebuilds) "
@@ -309,6 +329,25 @@ public final class JdbcAnalyticsStore implements AnalyticsStore {
             }
         } catch (SQLException exception) {
             throw new AnalyticsException("analytics audit unavailable");
+        }
+    }
+
+    private static void insertOperationAudit(Connection connection, String operation, UUID institutionId,
+                                             ProjectionEvent event, AnalyticsScope scope, String outcome)
+            throws SQLException {
+        try (PreparedStatement audit = connection.prepareStatement(
+                "insert into analytics_operation_audit(audit_id, operation, institution_id, event_id, "
+                        + "correlation_id, issuer, subject, reason, outcome) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            audit.setObject(1, UUID.randomUUID());
+            audit.setString(2, operation);
+            audit.setObject(3, institutionId);
+            audit.setObject(4, event == null ? null : event.eventId());
+            audit.setObject(5, event == null ? null : event.correlationId());
+            audit.setString(6, scope.issuer());
+            audit.setString(7, scope.subject());
+            audit.setString(8, scope.reason());
+            audit.setString(9, outcome);
+            audit.executeUpdate();
         }
     }
 

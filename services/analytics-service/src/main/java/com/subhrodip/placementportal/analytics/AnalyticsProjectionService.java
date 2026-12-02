@@ -44,11 +44,20 @@ public final class AnalyticsProjectionService {
      * The no-scope overload is retained for trusted in-process consumers only.
      */
     public ProjectionResult accept(ProjectionEvent event, AnalyticsScope scope) {
-        validateEvent(event);
+        try {
+            validateEvent(event);
+        } catch (AnalyticsException exception) {
+            Metrics.counter("analytics.events", "outcome", "INVALID").increment();
+            auditRejected(event, scope, "INVALID");
+            throw exception;
+        }
         if (scope != null && !scope.permits(event.institutionId())) {
+            Metrics.counter("analytics.events", "outcome", "SCOPE_DENIED").increment();
+            auditRejected(event, scope, "SCOPE_DENIED");
             throw new AnalyticsException("event institution scope denied");
         }
         if (!store.claim(event)) {
+            Metrics.counter("analytics.events", "outcome", "DUPLICATE").increment();
             return new ProjectionResult(false, "DUPLICATE", null);
         }
         KpiDelta delta = delta(event);
@@ -57,11 +66,18 @@ public final class AnalyticsProjectionService {
             return new ProjectionResult(false, "ACKNOWLEDGED", null);
         }
         if (delta == null) {
-            store.quarantine(event, "UNKNOWN_EVENT_TYPE");
+            store.quarantineAndAudit(event, "UNKNOWN_EVENT_TYPE", scope);
+            Metrics.counter("analytics.events", "outcome", "QUARANTINED").increment();
             return new ProjectionResult(false, "QUARANTINED", null);
         }
         store.apply(event.institutionId(), delta.kpiId(), delta.value(), event);
         return new ProjectionResult(true, "APPLIED", delta.kpiId());
+    }
+
+    private void auditRejected(ProjectionEvent event, AnalyticsScope scope, String outcome) {
+        if (event != null && event.institutionId() != null && scope != null) {
+            recordOperation("INGEST", event.institutionId(), event, scope, outcome);
+        }
     }
 
     public KpiSnapshot query(String kpiId, UUID institutionId, AnalyticsScope scope) {
