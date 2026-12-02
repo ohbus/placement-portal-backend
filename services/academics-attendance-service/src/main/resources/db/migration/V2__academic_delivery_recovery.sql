@@ -4,6 +4,8 @@ alter table academic_outbox add column if not exists available_at timestamptz no
 alter table academic_outbox add column if not exists retry_status varchar(24) not null default 'PENDING';
 alter table academic_outbox add column if not exists last_error varchar(500);
 
+alter table offerings add column if not exists curriculum_id uuid references curricula(curriculum_id);
+
 create table if not exists academic_inbox (
     event_id uuid primary key,
     institution_id uuid not null,

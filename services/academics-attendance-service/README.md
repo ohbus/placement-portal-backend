@@ -12,7 +12,9 @@ an `Idempotency-Key`.
 ## Academic setup
 
 Create an active year, term, programme, curriculum version, course, and offering
-in that order. An offering may include the assigned faculty subject and creates
+in that order. Pass the active curriculum version as `curriculumId` when creating
+an offering; inactive or cross-institution curriculum references are rejected.
+An offering may include the assigned faculty subject and creates
 the corresponding faculty assignment. Inactive curriculum versions cannot be
 used for new setup. References are always checked against the command's
 institution before writes.

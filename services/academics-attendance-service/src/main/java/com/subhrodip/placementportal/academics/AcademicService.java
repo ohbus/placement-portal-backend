@@ -191,12 +191,17 @@ public final class AcademicService {
                     || !exists(connection, "select 1 from courses where course_id=? and institution_id=? and state='ACTIVE'", command.courseId(), command.institutionId())) {
                 throw new AcademicException("ACADEMIC_REFERENCE_INVALID", "term or course is outside institution scope");
             }
+            if (command.curriculumId() != null && !exists(connection,
+                    "select 1 from curricula where curriculum_id=? and institution_id=? and active=true",
+                    command.curriculumId(), command.institutionId())) {
+                throw new AcademicException("ACADEMIC_REFERENCE_INVALID", "curriculum is inactive or outside institution scope");
+            }
             try (PreparedStatement statement = connection.prepareStatement(
-                    "insert into offerings(offering_id,institution_id,term_id,course_id,section,capacity,faculty_subject,state) values(?,?,?,?,?,?,?,'OPEN')")) {
+                    "insert into offerings(offering_id,institution_id,term_id,course_id,curriculum_id,section,capacity,faculty_subject,state) values(?,?,?,?,?,?,?,?,'OPEN')")) {
                 statement.setObject(1, id); statement.setObject(2, command.institutionId());
                 statement.setObject(3, command.termId()); statement.setObject(4, command.courseId());
-                statement.setString(5, command.section().trim()); statement.setInt(6, command.capacity());
-                statement.setString(7, command.facultySubject()); statement.executeUpdate();
+                statement.setObject(5, command.curriculumId()); statement.setString(6, command.section().trim());
+                statement.setInt(7, command.capacity()); statement.setString(8, command.facultySubject()); statement.executeUpdate();
             }
             audit(connection, authentication, command.institutionId(), "academic.offering.create", id, reason, correlationId);
             if (command.facultySubject() != null && !command.facultySubject().isBlank()) {

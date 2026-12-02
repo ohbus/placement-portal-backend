@@ -128,6 +128,15 @@ class AcademicFailurePathsTest {
     }
 
     @Test
+    void rejectsOfferingForInactiveCurriculum() {
+        Jdbc jdbc = new Jdbc();
+        jdbc.missing = "select 1 from curricula";
+        OfferingCommand offering = new OfferingCommand(ID, ID, ID, ID, "A", 10, "faculty");
+        assertCode("ACADEMIC_REFERENCE_INVALID",
+                () -> jdbc.service().createOffering(OPERATOR, offering, KEY, "setup", ID));
+    }
+
+    @Test
     void controllerRoutesRejectMalformedCorrelationIds() throws Exception {
         AcademicController controller = new AcademicController(new Jdbc().service());
         for (var method : AcademicController.class.getDeclaredMethods()) {
