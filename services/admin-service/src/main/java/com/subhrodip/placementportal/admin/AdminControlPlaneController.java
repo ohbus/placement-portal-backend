@@ -6,6 +6,8 @@ import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.QueryValue;
+import io.micronaut.context.annotation.Value;
+import jakarta.inject.Inject;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
@@ -17,9 +19,17 @@ import java.util.UUID;
 @Secured(SecurityRule.IS_AUTHENTICATED)
 public final class AdminControlPlaneController {
     private final AdminAuthorization authorization;
+    private final String kafkaStatus;
 
     public AdminControlPlaneController(AdminAuthorization authorization) {
+        this(authorization, "UNKNOWN");
+    }
+
+    @Inject
+    AdminControlPlaneController(AdminAuthorization authorization,
+                                @Value("${KAFKA_STATUS:UNKNOWN}") String kafkaStatus) {
         this.authorization = authorization;
+        this.kafkaStatus = normalizeKafkaStatus(kafkaStatus);
     }
 
     @Get("/scope")
@@ -42,7 +52,12 @@ public final class AdminControlPlaneController {
 
     @Get("/kafka")
     public HttpResponse<Map<String, String>> kafka(HttpRequest<?> request, Authentication authentication) {
-        return read(authentication, request, Map.of("status", "UNKNOWN", "dlq", "operator-check-required"));
+        String dlq = switch (kafkaStatus) {
+            case "UP" -> "READY";
+            case "DOWN" -> "UNAVAILABLE";
+            default -> "operator-check-required";
+        };
+        return read(authentication, request, Map.of("status", kafkaStatus, "dlq", dlq));
     }
 
     @Get("/kpis")
@@ -61,5 +76,10 @@ public final class AdminControlPlaneController {
         String reason = request.getHeaders().get("X-Access-Reason");
         return authorization.canRead(authentication, null, reason) ? HttpResponse.ok(body)
                 : HttpResponse.status(HttpStatus.FORBIDDEN);
+    }
+
+    private static String normalizeKafkaStatus(String status) {
+        String normalized = status == null ? "UNKNOWN" : status.trim().toUpperCase(java.util.Locale.ROOT);
+        return normalized.equals("UP") || normalized.equals("DOWN") ? normalized : "UNKNOWN";
     }
 }

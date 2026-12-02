@@ -36,6 +36,17 @@ class AdminControlPlaneTest {
                 controller.health(request, provider).body());
         assertEquals(Map.of("status", "UNKNOWN", "dlq", "operator-check-required"),
                 controller.kafka(request, provider).body());
+        AdminControlPlaneController degraded = new AdminControlPlaneController(new AdminAuthorization(), "down");
+        assertEquals(Map.of("status", "DOWN", "dlq", "UNAVAILABLE"),
+                degraded.kafka(request, provider).body());
+        AdminControlPlaneController untrusted = new AdminControlPlaneController(new AdminAuthorization(), "secret-token");
+        assertEquals(Map.of("status", "UNKNOWN", "dlq", "operator-check-required"),
+                untrusted.kafka(request, provider).body());
+        AdminControlPlaneController configured = new AdminControlPlaneController(new AdminAuthorization(), " up ");
+        assertEquals(Map.of("status", "UP", "dlq", "READY"), configured.kafka(request, provider).body());
+        AdminControlPlaneController absent = new AdminControlPlaneController(new AdminAuthorization(), null);
+        assertEquals(Map.of("status", "UNKNOWN", "dlq", "operator-check-required"),
+                absent.kafka(request, provider).body());
         assertEquals(Map.of("status", "STALE", "scope", "visible-institution"),
                 controller.kpis(request, provider).body());
         assertEquals(Map.of("grafanaPath", "/grafana", "scope", "visible-institution"),
