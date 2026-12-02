@@ -8,6 +8,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.clients.producer.RecordMetadata;
 
 import javax.sql.DataSource;
 import java.io.PrintWriter;
@@ -129,7 +131,7 @@ class AssessmentServicePostgresTest {
     }
 
     @Test
-    void transcriptIsPrivateExpiringAndTenantScoped() {
+    void transcriptIsPrivateExpiringAndTenantScoped() throws SQLException {
         Authentication operator = operator(INSTITUTION, "MFA_RECENT");
         UUID scheme = service.createScheme(operator,
                 new AssessmentSchemeCommand(INSTITUTION, "Final", BigDecimal.valueOf(40), BigDecimal.valueOf(100), "setup"),
@@ -147,6 +149,47 @@ class AssessmentServicePostgresTest {
                 correlationId, traceparent);
         TranscriptView transcript = service.generateTranscript(operator, INSTITUTION, STUDENT,
                 "transcript-key-1", "download", correlationId, traceparent);
+        List<String> published = new ArrayList<>();
+        AssessmentEventProducer producer = new AssessmentEventProducer() {
+            private RecordMetadata acknowledge(String topic, String payload) {
+                published.add(topic + ":" + payload);
+                return new RecordMetadata(new TopicPartition(topic, 0), 0, 0, 0L, 0, 0);
+            }
+
+            @Override public RecordMetadata resultPublished(String aggregateId, String payload) {
+                return acknowledge("assessment.result.published.v1", payload);
+            }
+
+            @Override public RecordMetadata resultCorrected(String aggregateId, String payload) {
+                return acknowledge("assessment.result.corrected.v1", payload);
+            }
+
+            @Override public RecordMetadata transcriptGenerated(String aggregateId, String payload) {
+                return acknowledge("assessment.transcript.generated.v1", payload);
+            }
+        };
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) "
+                        + "values (?,?,?,?,?::jsonb,now(),false)")) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setObject(2, INSTITUTION);
+            statement.setObject(3, transcript.resultVersionId());
+            statement.setString(4, "assessment.result.published");
+            statement.setString(5, "{}");
+            statement.executeUpdate();
+            statement.setObject(1, UUID.randomUUID());
+            statement.setString(4, "assessment.result.corrected");
+            statement.executeUpdate();
+        }
+        new AssessmentOutboxPublisher(dataSource, producer).publishAvailable();
+        assertTrue(published.stream().anyMatch(event -> event.startsWith("assessment.transcript.generated.v1:")));
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select published from assessment_outbox where event_type='assessment.transcript.generated'")) {
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertTrue(rows.getBoolean(1));
+            }
+        }
         assertThrows(AssessmentException.class, () -> service.generateTranscript(operator, INSTITUTION, STUDENT,
                 "transcript-invalid-context", "download", correlationId, null));
         assertEquals("private://transcripts/" + transcript.transcriptId(), transcript.documentReference());

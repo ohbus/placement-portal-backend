@@ -51,6 +51,9 @@ channels:
   resultCorrected:
     address: assessment.result.corrected.v1
     messages: { resultCorrected: { $ref: '#/components/messages/ResultCorrected' } }
+  transcriptGenerated:
+    address: assessment.transcript.generated.v1
+    messages: { transcriptGenerated: { $ref: '#/components/messages/TranscriptGenerated' } }
   documentScanCompleted:
     address: document.scan.completed.v1
     messages: { documentScanCompleted: { $ref: '#/components/messages/DocumentScanCompleted' } }
@@ -90,6 +93,7 @@ operations:
   publishPaymentUpdated: { action: send, channel: { $ref: '#/channels/paymentUpdated' }, messages: [{ $ref: '#/channels/paymentUpdated/messages/paymentUpdated' }] }
   publishResultPublished: { action: send, channel: { $ref: '#/channels/resultPublished' }, messages: [{ $ref: '#/channels/resultPublished/messages/resultPublished' }] }
   publishResultCorrected: { action: send, channel: { $ref: '#/channels/resultCorrected' }, messages: [{ $ref: '#/channels/resultCorrected/messages/resultCorrected' }] }
+  publishTranscriptGenerated: { action: send, channel: { $ref: '#/channels/transcriptGenerated' }, messages: [{ $ref: '#/channels/transcriptGenerated/messages/transcriptGenerated' }] }
   publishDocumentScanCompleted: { action: send, channel: { $ref: '#/channels/documentScanCompleted' }, messages: [{ $ref: '#/channels/documentScanCompleted/messages/documentScanCompleted' }] }
   publishNoticeDelivered: { action: send, channel: { $ref: '#/channels/noticeDelivered' }, messages: [{ $ref: '#/channels/noticeDelivered/messages/noticeDelivered' }] }
   publishAuditRecorded: { action: send, channel: { $ref: '#/channels/auditRecorded' }, messages: [{ $ref: '#/channels/auditRecorded/messages/auditRecorded' }] }
@@ -114,6 +118,7 @@ components:
     PaymentUpdated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     ResultPublished: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     ResultCorrected: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
+    TranscriptGenerated: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     DocumentScanCompleted: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     NoticeDelivered: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }
     AuditRecorded: { payload: { $ref: '../../json-schema/v1/event-envelope.schema.json' } }

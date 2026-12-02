@@ -46,6 +46,9 @@ events:
   - type: assessment.result.corrected
     owner: assessment-result-service
     topic: assessment.result.corrected.v1
+  - type: assessment.transcript.generated
+    owner: assessment-result-service
+    topic: assessment.transcript.generated.v1
   - type: document.scan.completed
     owner: document-service
     topic: document.scan.completed.v1

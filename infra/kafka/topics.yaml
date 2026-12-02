@@ -17,6 +17,7 @@ topics:
   - finance.payment.v1
   - assessment.result.published.v1
   - assessment.result.corrected.v1
+  - assessment.transcript.generated.v1
   - document.scan.completed.v1
   - communication.notice.delivered.v1
   - audit.recorded.v1

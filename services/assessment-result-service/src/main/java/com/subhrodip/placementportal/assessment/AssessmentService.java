@@ -318,8 +318,8 @@ public class AssessmentService {
                     connection.commit();
                     return concurrent;
                 }
-                record(connection, authentication, institutionId, transcriptId,
-                        "assessment.transcript.generate", reason, "TRANSCRIPT_CREATED", context);
+                recordTranscript(connection, authentication, institutionId, transcriptId, studentId, resultVersionId,
+                        reference, "assessment.transcript.generate", reason, context);
                 complete(connection, "assessment.transcript.generate", institutionId, idempotencyKey, transcriptId);
                 connection.commit();
                 Metrics.counter("assessment.operations", "operation", "transcript_generate", "outcome", "created").increment();
@@ -623,6 +623,19 @@ public class AssessmentService {
                         institutionId, targetId, operation, eventType, context));
     }
 
+    private static void recordTranscript(Connection connection, Authentication authentication, UUID institutionId,
+                                         UUID transcriptId, UUID studentId, UUID resultVersionId, String reference,
+                                         String operation, String reason, TraceContext context) throws SQLException {
+        UUID eventId = UUID.randomUUID();
+        execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,created_at) values (?,?,?,?,?,now())",
+                institutionId, transcriptId, operation, authentication.getName(), reason.trim());
+        String data = "\"studentId\":\"" + studentId + "\",\"resultVersionId\":\"" + resultVersionId
+                + "\",\"documentReference\":\"" + json(reference) + "\"";
+        execute(connection, "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) values (?,?,?,?,?::jsonb,now(),false)",
+                eventId, institutionId, transcriptId, eventType("TRANSCRIPT_CREATED"), eventPayload(eventId,
+                        authentication, institutionId, transcriptId, operation, "TRANSCRIPT_CREATED", context, data));
+    }
+
     private static String eventType(String eventType) {
         return switch (eventType) {
             case "RESULT_PUBLISHED" -> "assessment.result.published";
@@ -634,6 +647,12 @@ public class AssessmentService {
 
     private static String eventPayload(UUID eventId, Authentication authentication, UUID institutionId,
                                        UUID targetId, String operation, String eventType, TraceContext context) {
+        return eventPayload(eventId, authentication, institutionId, targetId, operation, eventType, context, null);
+    }
+
+    private static String eventPayload(UUID eventId, Authentication authentication, UUID institutionId,
+                                       UUID targetId, String operation, String eventType, TraceContext context,
+                                       String extraData) {
         String actorId = intentHash(authentication.getName()).substring(0, 32);
         UUID correlationId = context == null ? UUID.randomUUID() : context.correlationId();
         UUID causationId = UUID.randomUUID();
@@ -658,7 +677,8 @@ public class AssessmentService {
                 + "\"legalBasis\":\"legitimate-interest\",\"noticeVersion\":\"v1\","
                 + "\"retentionClass\":\"assessment-record\",\"institutionId\":\"" + institutionId + "\","
                 + "\"installationRegion\":\"IN\",\"dataSubjectRef\":\"aggregate:" + targetId + "\"},"
-                + "\"data\":{\"aggregateId\":\"" + targetId + "\",\"operation\":\"" + json(operation) + "\"}"
+                + "\"data\":{\"aggregateId\":\"" + targetId + "\",\"operation\":\"" + json(operation) + "\""
+                + (extraData == null ? "" : "," + extraData) + "}"
                 + "}";
     }
 

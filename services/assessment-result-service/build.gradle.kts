@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.micronaut.runtime)
     implementation(libs.micronaut.security.jwt)
     implementation(libs.micronaut.validation)
+    implementation(libs.micronaut.kafka)
     implementation(libs.micronaut.flyway)
     implementation(libs.micrometer.prometheus)
     annotationProcessor(libs.micronaut.inject.java)
