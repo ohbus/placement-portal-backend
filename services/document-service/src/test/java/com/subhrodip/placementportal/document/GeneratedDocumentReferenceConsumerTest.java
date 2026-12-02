@@ -4,13 +4,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GeneratedDocumentReferenceConsumerTest {
     @Test
@@ -40,6 +43,38 @@ class GeneratedDocumentReferenceConsumerTest {
         assertThrows(IllegalArgumentException.class, () -> consumer.consume(validPayload("private://wrong/one")));
     }
 
+    @Test
+    void acceptsOptionalTraceparentAndRejectsBadUuid() {
+        GeneratedDocumentReferenceConsumer consumer = new GeneratedDocumentReferenceConsumer(dataSource(), new ObjectMapper());
+        assertDoesNotThrow(() -> consumer.consume(validPayload("private://transcripts/two")
+                .replace("\"data\"", "\"traceparent\":\"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\",\"data\"")));
+        assertThrows(IllegalArgumentException.class,
+                () -> consumer.consume(validPayload("private://transcripts/two").replace("000000000001", "not-a-uuid")));
+    }
+
+    @Test
+    void mapsStorageFailureToBoundedDocumentError() {
+        DataSource failing = proxy(DataSource.class, (proxy, method, args) -> {
+            if (method.getName().equals("getConnection")) throw new SQLException("down");
+            return null;
+        });
+        GeneratedDocumentReferenceConsumer consumer = new GeneratedDocumentReferenceConsumer(failing, new ObjectMapper());
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> consumer.consume(validPayload("private://transcripts/three")));
+        assertTrue(failure.getCause() instanceof DocumentException);
+    }
+
+    @Test
+    void rejectsMissingAndMismatchedRequiredFields() {
+        GeneratedDocumentReferenceConsumer consumer = new GeneratedDocumentReferenceConsumer(dataSource(), new ObjectMapper());
+        assertThrows(IllegalArgumentException.class,
+                () -> consumer.consume(validPayload("private://transcripts/four").replace("\"v1\"", "\"v2\"")));
+        assertThrows(IllegalArgumentException.class,
+                () -> consumer.consume(validPayload("private://transcripts/four").replace("\"documentReference\":\"private://transcripts/four\"", "\"documentReference\":\"\"")));
+        assertThrows(IllegalArgumentException.class,
+                () -> consumer.consume(validPayload("private://transcripts/four").replace("\"data\":{", "\"other\":{")));
+    }
+
     private static String validPayload(String reference) {
         return "{\"specversion\":\"1.0\",\"schemaVersion\":\"v1\","
                 + "\"id\":\"00000000-0000-0000-0000-000000000001\","
@@ -60,7 +95,7 @@ class GeneratedDocumentReferenceConsumerTest {
                 method.getName().equals("getConnection") ? connection : null);
     }
 
-    private static <T> T proxy(Class<T> type, java.lang.reflect.InvocationHandler handler) {
+    private static <T> T proxy(Class<T> type, InvocationHandler handler) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
     }
 }
