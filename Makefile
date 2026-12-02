@@ -24,7 +24,7 @@ INIT_SERVICES := kafka-init minio-init
 MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
-.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke
+.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test recovery-evidence build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke
 
 # Serialize only commands that can mutate this checkout's shared Gradle output.
 # `mkdir` is the portable atomic lock primitive; EXIT cleanup also runs on the
@@ -98,6 +98,10 @@ test: ## Run all Gradle service tests.
 # `integration-test` requires Docker and runs the opt-in database/outbox integration coverage.
 integration-test: ## Run PostgreSQL migration and reliability integration tests.
 	$(call run-gradle-locked,TESTCONTAINERS_ENABLED=true "$(GRADLE)" :services:platform-access-service:test --tests '*IntegrationTest' -DTESTCONTAINERS_ENABLED=true)
+
+# `recovery-evidence` requires Docker and runs every named synthetic failure/recovery test in the catalog.
+recovery-evidence: ## Run the checked-in recovery evidence matrix.
+	TESTCONTAINERS_ENABLED=true $(PYTHON) scripts/run-recovery-evidence.py
 
 # `build` writes only ignored Gradle output, needs Java 25+, is safe for CI, and proves the complete Gradle build succeeds.
 build: ## Build all services and artifacts.

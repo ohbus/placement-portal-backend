@@ -19,6 +19,7 @@ make stack-health
 make stack-e2e
 make stack-logs
 make stack-down
+make recovery-evidence
 ```
 
 The core target changes local Docker state. The telemetry profile is opt-in;
@@ -50,3 +51,9 @@ runtime artifacts with resolved versions, Maven package URLs, and artifact
 hashes; it does not infer versions from a printed dependency tree. CI builds
 each of the eleven application images and nine migration images separately,
 without publishing images or requiring registry credentials.
+
+`make recovery-evidence` runs every named synthetic failure/recovery test in
+`contracts/fixtures/recovery-evidence.json` with Testcontainers enabled. It
+fails closed when Docker-backed evidence is not explicitly enabled and groups
+tests by service so duplicate business-state and bounded-retry assertions are
+executed rather than merely catalogued.
