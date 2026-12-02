@@ -90,6 +90,14 @@ class AssessmentServicePostgresTest {
         assertEquals(2, corrected.version());
         assertNotEquals(first.resultId(), corrected.resultId());
         assertEquals("B", service.getResult(operator, INSTITUTION, first.resultId(), "history").grade());
+        assertThrows(SQLException.class, () -> {
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "update result_versions set mark = 0 where result_id = ?")) {
+                statement.setObject(1, first.resultId());
+                statement.executeUpdate();
+            }
+        });
     }
 
     private void assertEnvelope(String eventType, UUID aggregateId) {

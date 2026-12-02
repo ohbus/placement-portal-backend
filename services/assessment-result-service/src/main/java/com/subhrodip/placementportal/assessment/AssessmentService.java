@@ -360,12 +360,10 @@ public class AssessmentService {
         BigDecimal sgpa = gradePoint(grade).setScale(2, RoundingMode.HALF_UP);
         int version = nextVersion(connection, institutionId, examinationId, studentId);
         UUID resultId = UUID.randomUUID();
+        BigDecimal cgpa = computeCgpa(connection, institutionId, studentId, examinationId, sgpa);
         execute(connection, "insert into result_versions(result_id,institution_id,examination_id,student_id,mark,grade,sgpa,cgpa,version,state,previous_result_id,published_at) values (?,?,?,?,?,?,?,?,?,'PUBLISHED',?,now())",
-                resultId, institutionId, examinationId, studentId, mark.mark(), grade, sgpa, sgpa, version,
+                resultId, institutionId, examinationId, studentId, mark.mark(), grade, sgpa, cgpa, version,
                 previousResultId);
-        BigDecimal cgpa = computeCgpa(connection, institutionId, studentId);
-        execute(connection, "update result_versions set cgpa=? where result_id=? and institution_id=?",
-                cgpa, resultId, institutionId);
         record(connection, authentication, institutionId, resultId,
                 previousResultId == null ? "assessment.result.publish" : "assessment.result.correct",
                 reason, previousResultId == null ? "RESULT_PUBLISHED" : "RESULT_CORRECTED");
@@ -387,11 +385,15 @@ public class AssessmentService {
         }
     }
 
-    private static BigDecimal computeCgpa(Connection connection, UUID institutionId, UUID studentId) throws SQLException {
+    private static BigDecimal computeCgpa(Connection connection, UUID institutionId, UUID studentId,
+                                          UUID examinationId, BigDecimal pendingSgpa) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "select coalesce(avg(sgpa),0) from (select distinct on (examination_id) sgpa from result_versions where institution_id=? and student_id=? and state='PUBLISHED' order by examination_id,version desc) latest")) {
+                "select coalesce(avg(sgpa),0) from (select examination_id, sgpa from (select distinct on (examination_id) examination_id, sgpa from result_versions where institution_id=? and student_id=? and state='PUBLISHED' order by examination_id,version desc) latest where examination_id<>? union all select ?::uuid, ?::numeric) combined")) {
             statement.setObject(1, institutionId);
             statement.setObject(2, studentId);
+            statement.setObject(3, examinationId);
+            statement.setObject(4, examinationId);
+            statement.setBigDecimal(5, pendingSgpa);
             try (ResultSet resultSet = statement.executeQuery()) {
                 resultSet.next();
                 return resultSet.getBigDecimal(1).setScale(2, RoundingMode.HALF_UP);
