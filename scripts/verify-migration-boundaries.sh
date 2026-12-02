@@ -9,6 +9,18 @@ psql() {
   "${compose[@]}" exec -T postgres psql -U "${POSTGRES_USER:-placement}" "$@"
 }
 
+expect_runtime_denied() {
+  local database="$1"
+  local runtime_role="$2"
+  local statement="$3"
+  if psql -d "$database" -v ON_ERROR_STOP=1 -Atqc \
+    "begin; set local role \"$runtime_role\"; $statement; rollback;" >/dev/null 2>&1; then
+    printf 'migration boundary failed for %s: runtime role %s executed %s\n' \
+      "$database" "$runtime_role" "$statement" >&2
+    exit 1
+  fi
+}
+
 services=(
   "platform_access|platform_access|platform_access_migration"
   "admissions_student|admissions_student|admissions_student_migration"
@@ -45,6 +57,13 @@ for entry in "${services[@]}"; do
     printf 'migration boundary failed for %s: runtime CREATE privileges=%s\n' "$database" "$privileges" >&2
     exit 1
   }
+
+  expect_runtime_denied "$database" "$runtime_role" \
+    "alter table public.flyway_schema_history add column placement_runtime_probe text"
 done
+
+# Audit append-only protection must not be disableable by the runtime login.
+expect_runtime_denied audit audit \
+  "alter table public.privacy_audit disable trigger privacy_audit_append_only"
 
 echo "migration boundaries passed"
