@@ -11,9 +11,17 @@ accountable through executable self-service and administration HTTP operations.
 ### Requirement: Audit history is append-only and searchable
 The system SHALL record security, authorization, lifecycle, workflow, export, document, and administrative actions in append-only audit history with actor, institution, target, outcome, reason where required, time, correlation, and integrity metadata.
 
+The audit service SHALL own audit persistence and SHALL expose an authenticated,
+bounded administrative search route for the provider BFF; no other service may
+query its tables or use its database credentials.
+
 #### Scenario: Search an audit event
 - **WHEN** an authorized auditor searches by institution, actor, target, action, outcome, or bounded time range
 - **THEN** matching records are returned in stable pagination order, limited to at most 100 records, and cannot be edited through the application
+
+#### Scenario: Search through the service-owned administrative route
+- **WHEN** the provider BFF requests global or institution-scoped audit evidence
+- **THEN** the audit service rechecks MFA, reason, and scope, applies bounded filters, and returns safe records or a fail-closed dependency response
 
 #### Scenario: Reject audit mutation
 - **WHEN** any service attempts to update or delete a committed audit record

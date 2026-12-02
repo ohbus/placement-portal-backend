@@ -111,9 +111,16 @@ versioned private export-artifact contract.
 ### Requirement: Global access evidence is searchable and schema-compatible
 The system SHALL expose `GET /api/v1/admin/audit` for provider-global audit search with required bounded time range, stable cursor pagination, and a maximum page size of 100.
 
+The BFF SHALL obtain audit records through the authenticated audit-service
+search contract; it SHALL never read the audit-service database directly.
+
 #### Scenario: Search within bounded pagination
 - **WHEN** a provider-global audit search supplies valid time bounds and cursor pagination
 - **THEN** the system returns results from `GET /api/v1/admin/audit` with a page size no greater than 100
+
+#### Scenario: Keep audit storage service-owned
+- **WHEN** the BFF serves a provider audit search
+- **THEN** it forwards the caller's bearer, reason, correlation, scope, and bounded filters to the audit-service admin search route and returns a dependency error when that service or its storage is unavailable
 
 ### Requirement: Global audit search is safely scoped
 Audit search SHALL cover implemented provider administration reads, mutations,
@@ -127,6 +134,10 @@ request correlation, and W3C trace context.
 
 ### Requirement: Audit responses are safe and explicitly scoped
 Global records SHALL carry `GLOBAL_PROVIDER`; institution records SHALL carry `INSTITUTION`. Audit responses SHALL expose only safe identifiers and operational metadata.
+
+The audit-service admin search route SHALL enforce the same provider MFA,
+institution scope, and access-reason policy as the BFF and SHALL return only
+records owned by the requested scope.
 
 #### Scenario: Exclude sensitive audit fields
 - **WHEN** audit evidence is returned
