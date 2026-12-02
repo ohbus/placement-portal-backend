@@ -201,6 +201,34 @@ class AdmissionServiceIntegrationTest {
     }
 
     @Test
+    void retriesReturnIdempotentResultsAfterLifecycleDependenciesChange() throws Exception {
+        Authentication operator = operator(INSTITUTION);
+        AdmissionCycle cycle = service.createCycle(operator, cycleCommand(INSTITUTION, "cycle-retry"),
+                "cycle-retry-key", "setup", UUID.randomUUID());
+        AdmissionApplication application = submit(operator, cycle, "retry-applicant", "retry-submit-key");
+        ApplicationTransitionCommand review = transition(INSTITUTION, "START_REVIEW", null, "review");
+
+        AdmissionApplication reviewed = service.transition(operator, application.applicationId(), review,
+                "retry-transition-key", "review", UUID.randomUUID());
+        assertEquals("UNDER_REVIEW", reviewed.state());
+        assertEquals(reviewed, service.transition(operator, application.applicationId(), review,
+                "retry-transition-key", "review", UUID.randomUUID()));
+
+        AdmissionApplication submittedBeforeClose = service.submit(operator,
+                new ApplicationCommand(INSTITUTION, cycle.cycleId(), PROGRAMME, "retry-applicant-2", List.of()),
+                "retry-submit-key-2", "submit", UUID.randomUUID(), null);
+
+        try (Connection connection = dataSource.getConnection();
+             var update = connection.prepareStatement("update admission_cycles set status = 'CLOSED' where cycle_id = ?")) {
+            update.setObject(1, cycle.cycleId());
+            update.executeUpdate();
+        }
+        assertEquals(submittedBeforeClose, service.submit(operator,
+                new ApplicationCommand(INSTITUTION, cycle.cycleId(), PROGRAMME, "retry-applicant-2", List.of()),
+                "retry-submit-key-2", "submit", UUID.randomUUID(), null));
+    }
+
+    @Test
     void rejectsMalformedCommandsAndMissingResources() throws Exception {
         Authentication operator = operator(INSTITUTION);
         Instant now = Instant.now();

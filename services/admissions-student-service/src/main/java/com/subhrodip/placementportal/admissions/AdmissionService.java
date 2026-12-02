@@ -93,13 +93,13 @@ public final class AdmissionService {
                 command.cycleId(), command.programmeId(), "SUBMITTED", List.of(), now, now);
         String result = json(application);
         return inTransaction(connection -> {
-            validateDocumentReferences(connection, command);
-            ensureOpenCycle(connection, command.cycleId(), command.institutionId());
             Idempotent prior = claim(connection, "admissions.submit-application", command.institutionId(),
                     idempotencyKey, fingerprint(command));
             if (prior != null) {
                 return read(prior.resultJson(), AdmissionApplication.class);
             }
+            validateDocumentReferences(connection, command);
+            ensureOpenCycle(connection, command.cycleId(), command.institutionId());
             insertApplication(connection, application, command.applicantReference());
             audit(connection, authentication, "admissions.submit-application", applicationId,
                     command.institutionId(), "SUCCESS", reason, correlationId);
@@ -218,6 +218,12 @@ public final class AdmissionService {
         }
         requireKey(idempotencyKey);
         return inTransaction(connection -> {
+            String intent = fingerprint(applicationId + ":" + command);
+            Idempotent prior = claim(connection, "admissions.transition-application", command.institutionId(),
+                    idempotencyKey, intent);
+            if (prior != null) {
+                return read(prior.resultJson(), AdmissionApplication.class);
+            }
             AdmissionApplication current = load(connection, applicationId, command.institutionId());
             String next = nextState(current.state(), command.action());
             if (("START_REVIEW".equals(command.action()) || "VERIFY".equals(command.action()))
@@ -235,12 +241,6 @@ public final class AdmissionService {
                     ? Collections.emptyList() : List.copyOf(command.requestedItems());
             if ("REQUEST_INFORMATION".equals(command.action()) && requestedItems.isEmpty()) {
                 throw new AdmissionException(AdmissionError.INVALID_REQUEST);
-            }
-            String intent = fingerprint(command);
-            Idempotent prior = claim(connection, "admissions.transition-application", command.institutionId(),
-                    idempotencyKey, intent);
-            if (prior != null) {
-                return read(prior.resultJson(), AdmissionApplication.class);
             }
             Instant now = Instant.now();
             AdmissionApplication updated = new AdmissionApplication(current.applicationId(), current.institutionId(),
