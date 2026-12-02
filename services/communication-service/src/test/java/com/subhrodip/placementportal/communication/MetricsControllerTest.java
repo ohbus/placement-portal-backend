@@ -17,6 +17,11 @@ final class MetricsControllerTest {
 
         assertEquals(HttpStatus.OK, controller.metrics().getStatus());
         assertTrue(controller.metrics().body().contains("placementportal_notice_delivery_total"));
+        String scrape = controller.metrics().body();
+        assertTrue(scrape.contains("service=\"communication-service\""));
+        assertTrue(scrape.contains("outcome=\"sent\""));
+        assertTrue(!scrape.contains("email") && !scrape.contains("phone")
+                && !scrape.contains("recipient") && !scrape.contains("institution_id"));
         assertEquals(HttpStatus.OK, controller.prometheus().getStatus());
     }
 }
