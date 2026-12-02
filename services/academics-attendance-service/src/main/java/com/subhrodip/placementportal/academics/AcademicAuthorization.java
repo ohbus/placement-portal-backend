@@ -2,7 +2,9 @@ package com.subhrodip.placementportal.academics;
 
 import io.micronaut.security.authentication.Authentication;
 
+import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 final class AcademicAuthorization {
@@ -72,7 +74,14 @@ final class AcademicAuthorization {
     }
 
     private static boolean hasRole(Authentication authentication, String role) {
-        return authentication.getRoles().contains(role)
-                || authentication.getRoles().contains("ROLE_" + role.toUpperCase(Locale.ROOT).replace('-', '_'));
+        String normalized = "ROLE_" + role.toUpperCase(Locale.ROOT).replace('-', '_');
+        if (authentication.getRoles().contains(role) || authentication.getRoles().contains(normalized)) return true;
+        Object realmAccess = authentication.getAttributes().get("realm_access");
+        if (!(realmAccess instanceof Map<?, ?> claims)) return false;
+        Object claimRoles = claims.get("roles");
+        if (claimRoles instanceof Collection<?> values) {
+            return values.stream().map(String::valueOf).anyMatch(value -> value.equals(role) || value.equals(normalized));
+        }
+        return claimRoles != null && (claimRoles.toString().equals(role) || claimRoles.toString().equals(normalized));
     }
 }

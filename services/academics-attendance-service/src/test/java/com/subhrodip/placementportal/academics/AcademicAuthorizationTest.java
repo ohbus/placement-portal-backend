@@ -29,6 +29,35 @@ class AcademicAuthorizationTest {
     }
 
     @Test
+    void extractsKeycloakRealmAccessRolesWhenMicronautRoleListIsEmpty() {
+        Map<String, Object> attributes = new HashMap<>(Map.of("iss", "issuer", "institution_id",
+                INSTITUTION.toString(), "authorization_projection_fresh", "true", "mfa_assurance", "MFA_RECENT",
+                "realm_access", Map.of("roles", List.of("platform-super-admin"))));
+        Authentication authentication = Authentication.build("admin", List.of(), attributes);
+        assertDoesNotThrow(() -> AcademicAuthorization.requireInstitution(authentication, INSTITUTION, "journey"));
+
+        attributes.put("realm_access", Map.of("roles", List.of("ROLE_PLATFORM_SUPER_ADMIN")));
+        assertDoesNotThrow(() -> AcademicAuthorization.requireInstitution(Authentication.build("admin", List.of(), attributes),
+                INSTITUTION, "journey"));
+
+        attributes.put("realm_access", Map.of("roles", List.of("unrelated-role")));
+        assertThrows(AcademicException.class,
+                () -> AcademicAuthorization.requireInstitution(Authentication.build("admin", List.of(), attributes),
+                        INSTITUTION, "journey"));
+
+        attributes.put("realm_access", Map.of("roles", "platform-super-admin"));
+        assertDoesNotThrow(() -> AcademicAuthorization.requireInstitution(Authentication.build("admin", List.of(), attributes),
+                INSTITUTION, "journey"));
+        attributes.put("realm_access", Map.of("roles", "ROLE_PLATFORM_SUPER_ADMIN"));
+        assertDoesNotThrow(() -> AcademicAuthorization.requireInstitution(Authentication.build("admin", List.of(), attributes),
+                INSTITUTION, "journey"));
+        attributes.put("realm_access", Map.of());
+        assertThrows(AcademicException.class,
+                () -> AcademicAuthorization.requireInstitution(Authentication.build("admin", List.of(), attributes),
+                        INSTITUTION, "journey"));
+    }
+
+    @Test
     void allowsOnlyTheScopedStudentToRegister() {
         UUID student = UUID.randomUUID();
         Map<String, Object> attributes = new HashMap<>(Map.of("iss", "issuer", "institution_id",
