@@ -24,9 +24,9 @@ services=(
 for entry in "${services[@]}"; do
   IFS='|' read -r database runtime_role migration_role <<<"$entry"
   role_row="$(psql -d placement -Atqc \
-    "select r.rolname || '|' || r.rolsuper || '|' || r.rolcreatedb || '|' || r.rolcreaterole from pg_roles r where r.rolname in ('$runtime_role', '$migration_role') order by r.rolname")"
-  expected_roles="$runtime_role|f|f|f
-$migration_role|f|f|f"
+    "select r.rolname || '|' || r.rolsuper || '|' || r.rolcreatedb || '|' || r.rolcreaterole from pg_roles r where r.rolname in ('$runtime_role', '$migration_role')" | sort)"
+  expected_roles="$(printf '%s\n%s\n' \
+    "$runtime_role|f|f|f" "$migration_role|f|f|f" | sort)"
   [[ "$role_row" == "$expected_roles" ]] || {
     printf 'migration boundary failed for %s: unexpected roles\n%s\n' "$database" "$role_row" >&2
     exit 1
