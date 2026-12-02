@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -172,9 +173,11 @@ public final class DocumentService {
     private static void insertScanEvent(Connection connection, UUID documentId,
                                          DocumentUploadCommand command, DocumentState state) throws SQLException {
         UUID eventId = UUID.randomUUID();
+        Instant eventTime = Instant.now();
+        Instant expiresAt = eventTime.plus(Duration.ofDays(30));
         String payload = "{\"specversion\":\"1.0\",\"id\":\"" + eventId
                 + "\",\"type\":\"document.scan.completed\",\"source\":\"document-service\","
-                + "\"time\":\"" + Instant.now() + "\",\"subject\":\"document/" + documentId
+                + "\"time\":\"" + eventTime + "\",\"subject\":\"document/" + documentId
                 + "\",\"schemaVersion\":\"v1\",\"aggregateId\":\"" + documentId
                 + "\",\"institutionId\":\"" + command.institutionId()
                 + "\",\"actorId\":\"document-service\",\"correlationId\":\"" + eventId
@@ -182,7 +185,9 @@ public final class DocumentService {
                 + "\",\"datacontenttype\":\"application/json\",\"data\":{\"documentId\":\""
                 + documentId + "\",\"institutionId\":\"" + command.institutionId()
                 + "\",\"scanStatus\":\"" + state.name() + "\",\"checksumSha256\":\""
-                + command.checksumSha256().toLowerCase(Locale.ROOT) + "\"}}";
+                + command.checksumSha256().toLowerCase(Locale.ROOT) + "\",\"ownerHash\":\""
+                + DocumentValidator.sha256(command.ownerReference().getBytes(StandardCharsets.UTF_8))
+                + "\",\"expiresAt\":\"" + expiresAt + "\"}}";
         try (PreparedStatement statement = connection.prepareStatement(
                 "insert into document_outbox(event_id, document_id, institution_id, event_type, payload, created_at) "
                         + "values (?, ?, ?, ?, cast(? as jsonb), now()) on conflict (document_id, event_type) do nothing")) {
