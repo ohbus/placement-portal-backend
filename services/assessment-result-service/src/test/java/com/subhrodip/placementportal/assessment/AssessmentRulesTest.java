@@ -70,4 +70,20 @@ class AssessmentRulesTest {
         assertEquals(AssessmentError.NOT_FOUND, exception.error());
         assertEquals("NOT_FOUND", exception.getMessage());
     }
+
+    @Test
+    void workflowStagesRequireTheirDistinctAuthorities() {
+        AssessmentAuthorization.requireWorkflowRole(Authentication.build("faculty", List.of("faculty"),
+                Map.of("institution_id", INSTITUTION.toString())), INSTITUTION, "review", "REVIEWED");
+        AssessmentAuthorization.requireWorkflowRole(Authentication.build("moderator", List.of("assessment-moderator"),
+                Map.of("institution_id", INSTITUTION.toString())), INSTITUTION, "moderate", "MODERATED");
+        AssessmentAuthorization.requireWorkflowRole(Authentication.build("authority", List.of("assessment-authority"),
+                Map.of("institution_id", INSTITUTION.toString())), INSTITUTION, "approve", "APPROVED");
+        assertThrows(AssessmentException.class, () -> AssessmentAuthorization.requireWorkflowRole(
+                Authentication.build("faculty", List.of("faculty"), Map.of("institution_id", INSTITUTION.toString())),
+                INSTITUTION, "moderate", "MODERATED"));
+        assertThrows(AssessmentException.class, () -> AssessmentAuthorization.requireWorkflowRole(
+                Authentication.build("operator", List.of("institution-operator"), Map.of("institution_id", INSTITUTION.toString())),
+                INSTITUTION, "unknown", "UNKNOWN"));
+    }
 }

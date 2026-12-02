@@ -139,7 +139,7 @@ public class AssessmentService {
                 || !isWorkflowState(targetState)) {
             throw new AssessmentException(AssessmentError.INVALID_REQUEST);
         }
-        AssessmentAuthorization.requireOperator(authentication, institutionId, reason);
+        AssessmentAuthorization.requireWorkflowRole(authentication, institutionId, reason, targetState);
         requireKey(idempotencyKey);
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);

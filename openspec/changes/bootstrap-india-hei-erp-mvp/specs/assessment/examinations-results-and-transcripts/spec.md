@@ -32,6 +32,10 @@ The system SHALL preserve published results and SHALL require an audited correct
 - **WHEN** a persistence client attempts to update or delete a published result version outside the correction workflow
 - **THEN** the append-only guard rejects the mutation and the prior publication remains retrievable
 
+#### Scenario: Enforce staged mark authority
+- **WHEN** a mark advances through review, moderation, and approval
+- **THEN** each transition requires its corresponding institution-scoped role and reason, while an unauthorized stage transition is rejected before mutation
+
 ### Requirement: Results and transcripts are institution-scoped
 The system SHALL calculate grades, SGPA, and CGPA using the published curriculum and grading rules and SHALL prevent access to another institution's assessment or transcript.
 

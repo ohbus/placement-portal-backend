@@ -20,6 +20,18 @@ final class AssessmentAuthorization {
         requireRole(authentication, institutionId, reason, "assessment-authority", "platform-super-admin");
     }
 
+    static void requireWorkflowRole(Authentication authentication, UUID institutionId, String reason, String targetState) {
+        switch (targetState) {
+            case "REVIEWED" -> requireRole(authentication, institutionId, reason,
+                    "institution-operator", "faculty", "platform-super-admin");
+            case "MODERATED" -> requireRole(authentication, institutionId, reason,
+                    "institution-operator", "assessment-moderator", "platform-super-admin");
+            case "APPROVED" -> requireRole(authentication, institutionId, reason,
+                    "institution-operator", "assessment-authority", "platform-super-admin");
+            default -> throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+        }
+    }
+
     private static void requireRole(Authentication authentication, UUID institutionId, String reason,
                                     String... allowedRoles) {
         if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()
