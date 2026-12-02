@@ -200,6 +200,8 @@ def check_fixture(path: Path) -> None:
         check_executable_operations(document, path)
     if path.name == "admissions-document-examples.json":
         check_admissions_document_examples(document, path)
+    if path.name == "finance-examples.json":
+        check_finance_examples(document, path)
 
 
 def check_topology_events(document: dict, path: Path) -> None:
@@ -327,6 +329,37 @@ def check_admissions_document_examples(document: dict, path: Path) -> None:
         raise SystemExit(f"document lifecycle documentation is incomplete: {path}")
     if set(document["expected"]) != {"restExamplesValidate", "eventsValidate", "idempotencyDocumented"} or not all(document["expected"].values()):
         raise SystemExit(f"admissions/document example assertions are incomplete: {path}")
+
+
+def check_finance_examples(document: dict, path: Path) -> None:
+    required_commands = {
+        "feeStructure", "demand", "instalment", "pendingPayment", "reconciledCallback", "manualReceipt",
+    }
+    if set(document) != {"fixture", "synthetic", "commands", "states", "expected"}:
+        raise SystemExit(f"finance example fixture shape is incomplete: {path}")
+    if set(document["commands"]) != required_commands:
+        raise SystemExit(f"finance command examples are incomplete: {path}")
+    institution = document["commands"]["demand"].get("institutionId")
+    if not UUID.fullmatch(institution or ""):
+        raise SystemExit(f"finance examples have invalid institution scope: {path}")
+    for command in document["commands"].values():
+        if command.get("institutionId") != institution:
+            raise SystemExit(f"finance examples cross institution scope: {path}")
+    if document["commands"]["pendingPayment"].get("outcome") != "PENDING":
+        raise SystemExit(f"finance pending example is invalid: {path}")
+    callback = document["commands"]["reconciledCallback"]
+    pending = document["commands"]["pendingPayment"]
+    if callback.get("outcome") != "RECONCILED" or callback.get("providerReference") != pending.get("providerReference"):
+        raise SystemExit(f"finance reconciliation example is invalid: {path}")
+    if document["commands"]["manualReceipt"].get("amount") != callback.get("amount"):
+        raise SystemExit(f"finance receipt example is invalid: {path}")
+    expected = document["expected"]
+    required = {
+        "stateTransitionsDocumented", "manualReceiptUsesLocalAdapter", "failedPaymentLeavesBalanceOutstanding",
+        "duplicateIntentIsIdempotent", "conflictingProviderReferenceIsQuarantined", "boundedOutboxRetry", "institutionScoped",
+    }
+    if set(expected) != required or not all(expected.values()):
+        raise SystemExit(f"finance example assertions are incomplete: {path}")
 
 
 def require_executable_contracts(root: Path, openapi: dict, asyncapi: dict, ownership: dict, authorization: dict) -> None:

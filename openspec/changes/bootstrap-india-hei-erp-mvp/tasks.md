@@ -62,7 +62,7 @@ checkbox. A checkbox is not complete until its stated evidence exists.
 - [ ] 6.2 Implement manual receipts and deterministic local mock payments with pending, succeeded, failed, and reconciled states; verify no real gateway is invoked and failed payments leave balances outstanding.
 - [ ] 6.3 Implement idempotent payment commands/callbacks by idempotency key and provider reference, conflict quarantine, durable reconciliation, and bounded retry; verify duplicate success changes a balance once and conflicting callbacks do not mutate it.
 - [ ] 6.4 Add finance authorization, audit, collection metrics, trace/log correlation, contract tests, and synthetic payment fixtures; verify cross-institution denial and accounting-projection recovery.
-- [ ] 6.5 Document fee and payment state machines, mock adapter semantics, receipt rules, and reconciliation behavior; verify all examples validate and expose no credentials.
+- [x] 6.5 Document fee and payment state machines, mock adapter semantics, receipt rules, and reconciliation behavior; verify all examples validate and expose no credentials. Verified by `services/finance-service/README.md`, synthetic `contracts/fixtures/finance-examples.json`, and `make contracts` finance-fixture validation; the fixture uses UUIDs and local adapter references only.
 
 ## 7. Parallel domain wave: assessment, results, and transcripts
 
