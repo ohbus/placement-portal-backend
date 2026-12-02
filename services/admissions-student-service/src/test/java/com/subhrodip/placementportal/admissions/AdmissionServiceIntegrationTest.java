@@ -530,7 +530,8 @@ class AdmissionServiceIntegrationTest {
                 "accept-enrol", "accept", UUID.randomUUID());
 
         EnrolmentCommand command = new EnrolmentCommand(application.applicationId(), INSTITUTION, INSTITUTION, INSTITUTION);
-        Enrolment first = service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID());
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        Enrolment first = service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID(), traceparent);
         assertEquals("ENROLLED", first.status());
         assertEquals(first, service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID()));
         assertEquals(first, service.enrol(operator, command, "enrol-key-second", "enrol applicant", UUID.randomUUID()));
@@ -564,6 +565,7 @@ class AdmissionServiceIntegrationTest {
                 assertEquals(1, result.getInt(1));
                 assertTrue(result.getString(2).contains("student.enrolled"));
                 assertTrue(result.getString(2).contains(first.studentId().toString()));
+                assertTrue(result.getString(2).contains(traceparent));
                 assertFalse(result.getString(2).contains("enrol-applicant"));
             }
         }

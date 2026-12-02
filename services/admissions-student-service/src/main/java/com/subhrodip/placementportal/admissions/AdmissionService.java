@@ -140,6 +140,11 @@ public final class AdmissionService {
 
     public Enrolment enrol(Authentication authentication, EnrolmentCommand command, String idempotencyKey,
                            String reason, UUID correlationId) {
+        return enrol(authentication, command, idempotencyKey, reason, correlationId, null);
+    }
+
+    public Enrolment enrol(Authentication authentication, EnrolmentCommand command, String idempotencyKey,
+                           String reason, UUID correlationId, String traceparent) {
         if (command == null || command.applicationId() == null || command.institutionId() == null
                 || command.operatingInstitutionId() == null || command.awardingInstitutionId() == null
                 || !command.institutionId().equals(command.operatingInstitutionId())
@@ -177,7 +182,7 @@ public final class AdmissionService {
                     "ENROLLED", now);
             insertEnrolment(connection, enrolment, authentication.getName());
             outboxEnrolled(connection, enrolment, authentication, correlationId,
-                    causationId("admissions.enrol", idempotencyKey));
+                    causationId("admissions.enrol", idempotencyKey), traceparent);
             audit(connection, authentication, "admissions.enrol", studentId, command.institutionId(),
                     "SUCCESS", reason, correlationId);
             saveResult(connection, "admissions.enrol", command.institutionId(), idempotencyKey, intent,
@@ -534,7 +539,7 @@ public final class AdmissionService {
     }
 
     private void outboxEnrolled(Connection connection, Enrolment enrolment, Authentication authentication,
-                                UUID correlationId, UUID causationId) throws SQLException {
+                                UUID correlationId, UUID causationId, String traceparent) throws SQLException {
         UUID eventId = UUID.randomUUID();
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("specversion", "1.0");
@@ -550,6 +555,9 @@ public final class AdmissionService {
         event.put("correlationId", correlationId);
         event.put("causationId", causationId);
         event.put("datacontenttype", "application/json");
+        if (traceparent != null && !traceparent.isBlank()) {
+            event.put("traceparent", traceparent);
+        }
         event.put("dataschema", "https://contracts.placementportal.local/json-schema/v1/student-enrolled-event.schema.json");
         event.put("privacy", enrolledPrivacy(enrolment));
         event.put("data", Map.of("studentId", enrolment.studentId(), "institutionId", enrolment.institutionId(),
@@ -734,6 +742,10 @@ public final class AdmissionService {
                 "enrolmentId", true, "linkageId", true, "operatingInstitutionId", true,
                 "awardingInstitutionId", true).keySet())
                 || data.values().stream().anyMatch(value -> !(value instanceof UUID))) {
+            throw new AdmissionException(AdmissionError.UNEXPECTED);
+        }
+        if (event.containsKey("traceparent") && !(event.get("traceparent") instanceof String traceparent
+                && traceparent.matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"))) {
             throw new AdmissionException(AdmissionError.UNEXPECTED);
         }
     }
