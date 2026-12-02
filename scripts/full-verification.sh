@@ -35,6 +35,8 @@ while IFS= read -r service; do
     exit 1
   }
 done <<<"$migration_services"
+COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="${COMPOSE_FILE:-$repo_root/compose.yaml}" \
+  bash "$repo_root/scripts/verify-migration-boundaries.sh"
 make -C "$repo_root" package-smoke
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}" KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}" \
   bash "$repo_root/scripts/stack-e2e.sh"
