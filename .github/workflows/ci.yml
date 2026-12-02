@@ -18,6 +18,11 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install OpenSpec CLI
+        run: npm install --global --no-fund --no-audit @fission-ai/openspec@1.15.0
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
