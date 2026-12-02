@@ -1,0 +1,54 @@
+{
+  "fixture": "recovery-evidence-v1",
+  "synthetic": true,
+  "scenarios": [
+    {
+      "name": "kafka-and-consumer-restart",
+      "evidence": [
+        "services/platform-access-service/src/test/java/com/subhrodip/placementportal/access/PlatformAccessKafkaIntegrationTest.java#recoversFromUnavailableBrokerAndDeduplicatesEventIdentity",
+        "services/platform-access-service/src/test/java/com/subhrodip/placementportal/access/AuthorizationProjectionListenerDeepTest.java#dueAndOrphanedClaimsResumeButStaleProcessingConsumesAttempt"
+      ]
+    },
+    {
+      "name": "duplicate-commands-and-events",
+      "evidence": [
+        "services/admissions-student-service/src/test/java/com/subhrodip/placementportal/admissions/AdmissionServiceIntegrationTest.java#enrolsAcceptedApplicationExactlyOnceWithStableStudentAndEvent",
+        "services/finance-service/src/test/java/com/subhrodip/placementportal/finance/FinanceServiceIntegrationTest.java#providerRetriesCannotChangePaymentIntentOrReverseCollectedMoney"
+      ]
+    },
+    {
+      "name": "poisoned-messages-and-authorized-replay",
+      "evidence": [
+        "services/communication-service/src/test/java/com/subhrodip/placementportal/communication/NoticeServiceTest.java#adapterFailureReachesDlqAndAuthorizedReplayRecovers",
+        "services/finance-service/src/test/java/com/subhrodip/placementportal/finance/FinanceServiceIntegrationTest.java#outboxRetriesRecoverAndEventuallyQuarantine"
+      ]
+    },
+    {
+      "name": "database-and-object-storage-failure",
+      "evidence": [
+        "services/document-service/src/test/java/com/subhrodip/placementportal/document/DocumentServiceTest.java#storageFailureMarksDocumentFailedAndDoesNotIssueDownload",
+        "services/finance-service/src/test/java/com/subhrodip/placementportal/finance/FinanceFailureTest.java#connectionFailuresFailClosed"
+      ]
+    },
+    {
+      "name": "clamav-mailpit-and-local-payment",
+      "evidence": [
+        "services/document-service/src/test/java/com/subhrodip/placementportal/document/DocumentServiceTest.java#infectedUploadIsQuarantinedAndDownloadIsDenied",
+        "services/communication-service/src/test/java/com/subhrodip/placementportal/communication/MailpitAdapterTest.java#nonSuccessResponseAndUnavailableEndpointFailClosed",
+        "services/finance-service/src/test/java/com/subhrodip/placementportal/finance/FinanceServiceIntegrationTest.java#failedPendingPaymentDoesNotCollectMoneyAndNewCallbackCanCollect"
+      ]
+    },
+    {
+      "name": "stale-projection-recovery",
+      "evidence": [
+        "services/analytics-service/src/test/java/com/subhrodip/placementportal/analytics/AnalyticsProjectionServiceTest.java#rebuildsOnlyMatchingInstitutionAndMarksStale",
+        "services/analytics-service/src/test/java/com/subhrodip/placementportal/analytics/AnalyticsRecoveryIntegrationTest.java#preservesCanonicalHistoryAndRetryabilityAcrossRebuildAndReplayFailures"
+      ]
+    }
+  ],
+  "expected": {
+    "boundedRecovery": true,
+    "noDuplicateBusinessState": true,
+    "syntheticOnly": true
+  }
+}
