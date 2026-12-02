@@ -18,3 +18,18 @@ groups:
         annotations:
           summary: PostgreSQL exporter is unavailable
           description: PostgreSQL query metrics are not being scraped.
+  - name: placement-portal-analytics
+    interval: 30s
+    rules:
+      - alert: AnalyticsKpiStale
+        expr: >-
+          sum by (kpi) (
+            increase(analytics_kpi_queries_total{freshness=~"STALE|NEVER"}[5m])
+            or
+            (analytics_kpi_queries_total{freshness=~"STALE|NEVER"} unless analytics_kpi_queries_total{freshness=~"STALE|NEVER"} offset 5m)
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Analytics KPI query returned non-current data
+          description: A KPI query reported STALE or NEVER within the last five minutes. Unqueried projections are not monitored by this signal.

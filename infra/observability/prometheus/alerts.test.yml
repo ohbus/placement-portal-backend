@@ -1,0 +1,68 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+tests:
+  - name: stale traffic alerts and expires without retaining identifying labels
+    interval: 30s
+    input_series:
+      - series: 'analytics_kpi_queries_total{kpi="enrolment-total",freshness="STALE",institution_id="synthetic",actor_id="synthetic",instance="analytics-service:8089",job="services"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'analytics_kpi_queries_total{kpi="enrolment-total",freshness="FRESH"}'
+        values: '0+1x12'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: AnalyticsKpiStale
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: AnalyticsKpiStale
+        exp_alerts:
+          - exp_labels: {kpi: enrolment-total, severity: warning}
+            exp_annotations:
+              summary: Analytics KPI query returned non-current data
+              description: A KPI query reported STALE or NEVER within the last five minutes. Unqueried projections are not monitored by this signal.
+      - eval_time: 6m
+        alertname: AnalyticsKpiStale
+        exp_alerts: []
+  - name: first stale query creates a nonzero counter
+    interval: 30s
+    input_series:
+      - series: 'analytics_kpi_queries_total{kpi="marks-completion",freshness="STALE"}'
+        values: '_ _ 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AnalyticsKpiStale
+        exp_alerts:
+          - exp_labels: {kpi: marks-completion, severity: warning}
+            exp_annotations:
+              summary: Analytics KPI query returned non-current data
+              description: A KPI query reported STALE or NEVER within the last five minutes. Unqueried projections are not monitored by this signal.
+      - eval_time: 6m
+        alertname: AnalyticsKpiStale
+        exp_alerts: []
+  - name: never projected KPI query alerts
+    interval: 30s
+    input_series:
+      - series: 'analytics_kpi_queries_total{kpi="results-published",freshness="NEVER"}'
+        values: '0 1'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: AnalyticsKpiStale
+        exp_alerts:
+          - exp_labels: {kpi: results-published, severity: warning}
+            exp_annotations:
+              summary: Analytics KPI query returned non-current data
+              description: A KPI query reported STALE or NEVER within the last five minutes. Unqueried projections are not monitored by this signal.
+  - name: fresh queries and unused stale counter never alert
+    interval: 30s
+    input_series:
+      - series: 'analytics_kpi_queries_total{kpi="registration-completion",freshness="FRESH"}'
+        values: '0+1x12'
+      - series: 'analytics_kpi_queries_total{kpi="registration-completion",freshness="STALE"}'
+        values: '0x12'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AnalyticsKpiStale
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: AnalyticsKpiStale
+        exp_alerts: []

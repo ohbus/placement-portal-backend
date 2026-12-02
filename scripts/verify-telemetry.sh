@@ -42,6 +42,7 @@ rg -q '^  localDays: 7$' "$repo_root/infra/observability/slo-rules.yml"
 rg -q 'block_retention: 168h' "$repo_root/infra/observability/tempo/tempo.yml"
 rg -q 'retention_period: 168h' "$repo_root/infra/observability/loki/loki.yml"
 rg -q 'ServiceDown' "$repo_root/infra/observability/prometheus/alerts.yml"
+node "$repo_root/scripts/check-kpi-freshness-alert.js"
 node - "$repo_root/infra/observability/grafana/dashboards/foundation.json" <<'NODE'
 const fs = require('fs');
 const dashboard = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -53,6 +54,7 @@ if [[ "${TELEMETRY_RUNTIME:-false}" == true ]]; then
   curl --fail --silent --show-error --max-time 10 "$tempo_url/ready" >/dev/null
   curl --fail --silent --show-error --max-time 10 "$alertmanager_url/-/ready" >/dev/null
   curl --fail --silent --show-error --max-time 10 "$grafana_url/api/health" >/dev/null
+  node "$repo_root/scripts/check-kpi-freshness-alert.js" "$prometheus_url"
   node - "$prometheus_url/api/v1/rules" "$grafana_url/api/search" <<'NODE'
 const http = require('http');
 const [rulesEndpoint, dashboardsEndpoint] = process.argv.slice(2);

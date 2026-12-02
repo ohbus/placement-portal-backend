@@ -54,3 +54,9 @@ views and links, freshness alerts, and schema compatibility results.
 #### Scenario: Stale KPI
 - **WHEN** an upstream outage makes a KPI older than its freshness target
 - **THEN** the response marks it stale, monitoring receives an alert signal, and no stale value is presented as current
+
+#### Scenario: Observed stale KPI alert
+- **WHEN** an authorized KPI query reports `STALE` or `NEVER`
+- **THEN** Prometheus raises `AnalyticsKpiStale` for observed non-current queries in a five-minute window, including a newly created nonzero query counter
+- **AND** the alert retains only the bounded KPI identifier and severity, without institution, actor, resource, or correlation identifiers
+- **AND** fresh-only queries and expired stale-query observations do not keep the alert firing; this query-driven signal does not monitor unqueried projections
