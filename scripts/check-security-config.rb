@@ -93,6 +93,15 @@ require_text(compose, "MFA_ASSURANCE_SOURCE: synthetic-test-only", "infra/compos
 require_text(compose, "OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317", "infra/compose/docker-compose.yml")
 require_text(compose, "MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api",
              "infra/compose/docker-compose.yml")
+academics_service = compose[/^  academics-attendance-service:.*?(?=^  [a-z0-9-]+:\s*$|\z)/m]
+abort "academics-attendance-service Compose definition is missing" unless academics_service
+[
+  "MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER:",
+  "MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE:",
+  "MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL:"
+].each do |setting|
+  require_text(academics_service, setting, "academics-attendance-service Compose JWT configuration")
+end
 
 require_value(realm.dig("attributes", "mfa_assurance_mode"), "synthetic-test-only",
               "local Keycloak realm MFA mode")
