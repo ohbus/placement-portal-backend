@@ -80,9 +80,15 @@ public final class AdmissionController {
                                       @Header("Idempotency-Key") String idempotencyKey,
                                       @Header("X-Access-Reason") @Nullable String reason,
                                       @Header("X-Correlation-Id") @Nullable String correlation,
+                                      @Header("traceparent") @Nullable String traceparent,
                                       @Body ApplicationTransitionCommand command) {
         return execute(correlation, () -> HttpResponse.ok(service.transition(authentication, applicationId, command,
-                idempotencyKey, reason, correlationId(correlation))));
+                idempotencyKey, reason, correlationId(correlation), traceparent)));
+    }
+
+    HttpResponse<?> transition(Authentication authentication, UUID applicationId, String idempotencyKey,
+                               String reason, String correlation, ApplicationTransitionCommand command) {
+        return transition(authentication, applicationId, idempotencyKey, reason, correlation, null, command);
     }
 
     private static UUID institutionFrom(Authentication authentication) {

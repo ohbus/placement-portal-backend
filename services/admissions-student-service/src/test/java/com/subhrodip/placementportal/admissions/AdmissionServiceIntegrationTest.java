@@ -522,15 +522,15 @@ class AdmissionServiceIntegrationTest {
         AdmissionCycle cycle = service.createCycle(operator, cycleCommand(INSTITUTION, "cycle-enrol"),
                 "cycle-enrol", "setup", UUID.randomUUID());
         AdmissionApplication application = submit(operator, cycle, "enrol-applicant", "submit-enrol");
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
         service.transition(operator, application.applicationId(), transition(INSTITUTION, "START_REVIEW", null, "verified"),
-                "review-enrol", "verified", UUID.randomUUID());
+                "review-enrol", "verified", UUID.randomUUID(), traceparent);
         service.transition(operator, application.applicationId(), transition(INSTITUTION, "OFFER", null, "offer"),
                 "offer-enrol", "offer", UUID.randomUUID());
         service.transition(operator, application.applicationId(), transition(INSTITUTION, "ACCEPT", null, "accept"),
                 "accept-enrol", "accept", UUID.randomUUID());
 
         EnrolmentCommand command = new EnrolmentCommand(application.applicationId(), INSTITUTION, INSTITUTION, INSTITUTION);
-        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
         Enrolment first = service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID(), traceparent);
         assertEquals("ENROLLED", first.status());
         assertEquals(first, service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID()));
@@ -543,11 +543,13 @@ class AdmissionServiceIntegrationTest {
              var students = connection.prepareStatement("select count(*) from students where source_application_id = ?");
              var links = connection.prepareStatement("select count(*) from application_student_links where application_id = ?");
              var enrolments = connection.prepareStatement("select count(*) from enrolments where application_id = ?");
-             var events = connection.prepareStatement("select count(*), min(payload::text) from outbox_events where topic = 'student.enrolled.v1' and event_key = ?")) {
+             var events = connection.prepareStatement("select count(*), min(payload::text) from outbox_events where topic = 'student.enrolled.v1' and event_key = ?");
+             var audit = connection.prepareStatement("select traceparent from audit_records where action = 'admissions.transition-application' and target_id = ? order by created_at limit 1")) {
             students.setObject(1, application.applicationId());
             links.setObject(1, application.applicationId());
             enrolments.setObject(1, application.applicationId());
             events.setString(1, first.studentId().toString());
+            audit.setObject(1, application.applicationId());
             try (ResultSet result = students.executeQuery()) {
                 assertTrue(result.next());
                 assertEquals(1, result.getInt(1));
@@ -567,6 +569,10 @@ class AdmissionServiceIntegrationTest {
                 assertTrue(result.getString(2).contains(first.studentId().toString()));
                 assertTrue(result.getString(2).contains(traceparent));
                 assertFalse(result.getString(2).contains("enrol-applicant"));
+            }
+            try (ResultSet result = audit.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(traceparent, result.getString(1));
             }
         }
     }

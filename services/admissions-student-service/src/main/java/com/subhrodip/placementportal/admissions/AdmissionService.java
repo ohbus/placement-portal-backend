@@ -194,10 +194,17 @@ public final class AdmissionService {
     public AdmissionApplication transition(Authentication authentication, UUID applicationId,
                                            ApplicationTransitionCommand command, String idempotencyKey,
                                            String reason, UUID correlationId) {
+        return transition(authentication, applicationId, command, idempotencyKey, reason, correlationId, null);
+    }
+
+    public AdmissionApplication transition(Authentication authentication, UUID applicationId,
+                                           ApplicationTransitionCommand command, String idempotencyKey,
+                                           String reason, UUID correlationId, String traceparent) {
         if (applicationId == null || command == null || command.institutionId() == null
                 || command.action() == null || command.action().isBlank()) {
             throw new AdmissionException(AdmissionError.INVALID_REQUEST);
         }
+        validateTraceparent(traceparent);
         String decisionReason = reason == null ? command.reason() : reason;
         boolean selfService = isSelfService(authentication);
         if (selfService) {
@@ -267,7 +274,7 @@ public final class AdmissionService {
                         decisionReason, now);
             }
             audit(connection, authentication, "admissions.transition-application", applicationId,
-                    command.institutionId(), "SUCCESS", decisionReason, correlationId);
+                    command.institutionId(), "SUCCESS", decisionReason, correlationId, traceparent);
             saveResult(connection, "admissions.transition-application", command.institutionId(), idempotencyKey,
                     intent, json(updated));
             return updated;
@@ -761,8 +768,14 @@ public final class AdmissionService {
 
     private void audit(Connection connection, Authentication authentication, String action, UUID target,
                        UUID institutionId, String outcome, String reason, UUID correlationId) throws SQLException {
+        audit(connection, authentication, action, target, institutionId, outcome, reason, correlationId, null);
+    }
+
+    private void audit(Connection connection, Authentication authentication, String action, UUID target,
+                       UUID institutionId, String outcome, String reason, UUID correlationId,
+                       String traceparent) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into audit_records(audit_id, actor_subject, action, target_id, institution_id, outcome, reason, correlation_id, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "insert into audit_records(audit_id, actor_subject, action, target_id, institution_id, outcome, reason, correlation_id, traceparent, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             statement.setObject(1, UUID.randomUUID());
             statement.setString(2, authentication == null ? "unknown" : authentication.getName());
             statement.setString(3, action);
@@ -771,8 +784,16 @@ public final class AdmissionService {
             statement.setString(6, outcome);
             statement.setString(7, reason);
             statement.setObject(8, correlationId == null ? UUID.randomUUID() : correlationId);
-            statement.setTimestamp(9, Timestamp.from(Instant.now()));
+            statement.setString(9, traceparent);
+            statement.setTimestamp(10, Timestamp.from(Instant.now()));
             statement.executeUpdate();
+        }
+    }
+
+    private static void validateTraceparent(String traceparent) {
+        if (traceparent != null && !traceparent.isBlank()
+                && !traceparent.matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")) {
+            throw new AdmissionException(AdmissionError.INVALID_REQUEST);
         }
     }
 
