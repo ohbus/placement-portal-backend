@@ -36,6 +36,13 @@ tests:
             exp_annotations:
               summary: Analytics KPI query returned non-current data
               description: A KPI query reported STALE or NEVER within the last five minutes. Unqueried projections are not monitored by this signal.
+      - eval_time: 2m
+        alertname: AnalyticsKpiStale
+        exp_alerts:
+          - exp_labels: {kpi: marks-completion, severity: warning}
+            exp_annotations:
+              summary: Analytics KPI query returned non-current data
+              description: A KPI query reported STALE or NEVER within the last five minutes. Unqueried projections are not monitored by this signal.
       - eval_time: 6m
         alertname: AnalyticsKpiStale
         exp_alerts: []

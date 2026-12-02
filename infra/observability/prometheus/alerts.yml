@@ -24,7 +24,7 @@ groups:
       - alert: AnalyticsKpiStale
         expr: >-
           sum by (kpi) (
-            increase(analytics_kpi_queries_total{freshness=~"STALE|NEVER"}[5m])
+            (increase(analytics_kpi_queries_total{freshness=~"STALE|NEVER"}[5m]) > 0)
             or
             (analytics_kpi_queries_total{freshness=~"STALE|NEVER"} unless analytics_kpi_queries_total{freshness=~"STALE|NEVER"} offset 5m)
           ) > 0

@@ -9,7 +9,7 @@ assert.ok(block, 'AnalyticsKpiStale rule is missing');
 const expression = block.match(/        expr: >-\n([\s\S]*?)        labels:/)?.[1].trim();
 const normalize = (value) => value.replace(/\s+/g, '');
 const counter = 'analytics_kpi_queries_total{freshness=~"STALE|NEVER"}';
-const expected = `sum by (kpi) (increase(${counter}[5m]) or (${counter} unless ${counter} offset 5m)) > 0`;
+const expected = `sum by (kpi) ((increase(${counter}[5m]) > 0) or (${counter} unless ${counter} offset 5m)) > 0`;
 assert.equal(normalize(expression || ''), normalize(expected), 'KPI freshness rule expression changed; update its evidence');
 assert.equal(block.match(/        labels:\n([\s\S]*?)        annotations:/)?.[1], '          severity: warning\n', 'KPI alert labels must stay bounded');
 assert.match(block, /summary: Analytics KPI query returned non-current data/);
