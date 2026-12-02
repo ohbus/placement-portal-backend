@@ -1,6 +1,9 @@
 package com.subhrodip.placementportal.assessment;
 
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.token.jwt.generator.JwtTokenGenerator;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,6 +17,9 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import javax.sql.DataSource;
 import java.io.PrintWriter;
 import java.math.BigDecimal;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -108,6 +114,52 @@ class AssessmentServicePostgresTest {
                 statement.executeUpdate();
             }
         });
+    }
+
+    @Test
+    void acceptsSignedRealmRoleForSchemeCreationAndDeniesUnauthorizedRequests() throws Exception {
+        String issuer = "https://synthetic.example.test";
+        String audience = "assessment-result-service";
+        try (EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, Map.of(
+                "micronaut.server.port", -1,
+                "datasources.default.url", POSTGRES.getJdbcUrl(),
+                "datasources.default.username", POSTGRES.getUsername(),
+                "datasources.default.password", POSTGRES.getPassword(),
+                "flyway.datasources.default.enabled", false,
+                "micronaut.security.token.jwt.claims-validators.issuer", issuer,
+                "micronaut.security.token.jwt.claims-validators.audience", audience,
+                "micronaut.security.token.jwt.signatures.secret.generator.secret",
+                "synthetic-assessment-signing-key-with-at-least-thirty-two-bytes"));
+             HttpClient client = HttpClient.newHttpClient()) {
+            assertEquals(401, createSchemeStatus(server, client, null));
+            JwtTokenGenerator generator = server.getApplicationContext().getBean(JwtTokenGenerator.class);
+            assertEquals(200, createSchemeStatus(server, client,
+                    schemeToken(generator, issuer, audience, INSTITUTION, "institution-operator")));
+            assertEquals(403, createSchemeStatus(server, client,
+                    schemeToken(generator, issuer, audience, INSTITUTION, "student")));
+            assertEquals(403, createSchemeStatus(server, client,
+                    schemeToken(generator, issuer, audience, OTHER_INSTITUTION, "institution-operator")));
+        }
+    }
+
+    private static String schemeToken(JwtTokenGenerator generator, String issuer, String audience, UUID institution,
+                                      String role) {
+        return generator.generateToken(Map.of("iss", issuer, "aud", audience, "sub", "synthetic-assessment-user",
+                "exp", Instant.now().plusSeconds(120).getEpochSecond(), "institution_id", institution.toString(),
+                "realm_access", Map.of("roles", List.of(role)))).orElseThrow();
+    }
+
+    private static int createSchemeStatus(EmbeddedServer server, HttpClient client, String token) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(server.getURI().resolve("/api/v1/assessment/schemes"))
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", "synthetic-http-scheme")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"institutionId":"%s","name":"Final","passMark":40,"maxMark":100,"reason":"setup"}
+                        """.formatted(INSTITUTION)));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     private void assertEnvelope(String eventType, UUID aggregateId) {

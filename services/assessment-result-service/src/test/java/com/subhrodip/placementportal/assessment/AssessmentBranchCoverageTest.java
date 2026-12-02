@@ -42,6 +42,24 @@ final class AssessmentBranchCoverageTest {
     }
 
     @Test
+    void acceptsSupportedRoleClaimsAndRejectsMalformedRealmRoles() {
+        String scope = INSTITUTION.toString();
+        AssessmentAuthorization.requireOperator(Authentication.build("operator", List.of("ROLE_INSTITUTION_OPERATOR"),
+                Map.of("institution_id", scope)), INSTITUTION, "setup");
+        AssessmentAuthorization.requireWorkflowRole(Authentication.build("faculty", List.of(),
+                Map.of("institution_id", scope, "realm_access", Map.of("roles", List.of("faculty")))),
+                INSTITUTION, "review", "REVIEWED");
+        AssessmentAuthorization.requireAuthority(Authentication.build("authority", List.of(),
+                Map.of("institution_id", scope, "realm_access", Map.of("roles", List.of("ROLE_ASSESSMENT_AUTHORITY")))),
+                INSTITUTION, "correct");
+
+        assertEquals(AssessmentError.FORBIDDEN, assertThrows(AssessmentException.class,
+                () -> AssessmentAuthorization.requireOperator(Authentication.build("operator", List.of(),
+                        Map.of("institution_id", scope, "realm_access", Map.of("roles", "institution-operator"))),
+                        INSTITUTION, "setup")).error());
+    }
+
+    @Test
     void pureWorkflowAndValidationHelpersCoverAllBranches() throws Exception {
         for (String state : List.of("REVIEWED", "MODERATED", "APPROVED", "UNKNOWN", "")) {
             assertEquals(state.equals("REVIEWED") || state.equals("MODERATED") || state.equals("APPROVED"),

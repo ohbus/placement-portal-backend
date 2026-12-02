@@ -3,6 +3,9 @@ package com.subhrodip.placementportal.assessment;
 import io.micronaut.security.authentication.Authentication;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 final class AssessmentAuthorization {
@@ -35,8 +38,7 @@ final class AssessmentAuthorization {
     private static void requireRole(Authentication authentication, UUID institutionId, String reason,
                                     String... allowedRoles) {
         if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()
-                || institutionId == null || !authentication.getRoles().stream().anyMatch(
-                role -> Arrays.asList(allowedRoles).contains(role))) {
+                || institutionId == null || Arrays.stream(allowedRoles).noneMatch(role -> hasRole(authentication, role))) {
             throw new AssessmentException(AssessmentError.FORBIDDEN);
         }
         if (reason == null || reason.isBlank()) {
@@ -46,6 +48,17 @@ final class AssessmentAuthorization {
         if (claim == null || !institutionId.toString().equalsIgnoreCase(claim.toString())) {
             throw new AssessmentException(AssessmentError.FORBIDDEN);
         }
+    }
+
+    private static boolean hasRole(Authentication authentication, String role) {
+        String prefixed = "ROLE_" + role.toUpperCase(Locale.ROOT).replace('-', '_');
+        Collection<String> roles = authentication.getRoles();
+        if (roles.contains(role) || roles.contains(prefixed)) {
+            return true;
+        }
+        return authentication.getAttributes().get("realm_access") instanceof Map<?, ?> realm
+                && realm.get("roles") instanceof Collection<?> realmRoles
+                && (realmRoles.contains(role) || realmRoles.contains(prefixed));
     }
 
     static void requireMfa(Authentication authentication) {

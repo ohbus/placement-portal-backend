@@ -9,12 +9,13 @@ import io.micronaut.http.annotation.PathVariable;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecurityRule;
 
 import java.util.Map;
 import java.util.UUID;
 
 @Controller("/api/v1/assessment")
-@Secured({"institution-operator", "assessment-authority", "platform-super-admin"})
+@Secured(SecurityRule.IS_AUTHENTICATED)
 public final class AssessmentController {
     private final AssessmentService service;
 
