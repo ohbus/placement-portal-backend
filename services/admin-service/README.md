@@ -28,3 +28,7 @@ To package the generated bundle into the service resources, run:
 Without `-PincludeAdminUi=true`, the small checked-in static fallback remains in the
 fat JAR. The build always uses `npm ci --ignore-scripts --legacy-peer-deps` when the
 UI flag is enabled; no credentials or API tokens are bundled.
+
+`make contracts` verifies the checked-in provider client against the versioned
+OpenAPI operation IDs and routes. Refresh the typed client from that contract
+before changing BFF paths, and keep business mutation routes out of the UI.

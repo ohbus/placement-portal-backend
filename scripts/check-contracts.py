@@ -537,6 +537,39 @@ def run_negative_self_checks(root: Path, openapi: dict, ownership: dict, fixture
         raise SystemExit("contract verifier did not enforce conditional replay scope")
 
 
+def check_admin_client_contract(root: Path, openapi: dict) -> None:
+    """Keep the provider UI client aligned with the executable BFF contract."""
+    client_path = root.parent / "services/admin-service/frontend/src/control-plane-client.ts"
+    source = client_path.read_text()
+    routes = {
+        "getProviderServiceHealth": "this.read('health')",
+        "getProviderKafkaStatus": "this.read('kafka')",
+        "getProviderKpiStatus": "this.read('kpis')",
+        "getProviderDashboards": "this.read('dashboards')",
+        "getProviderVisibleScope": "this.read(`scope?",
+        "searchProviderAudit": "/api/v1/admin/audit?",
+        "replayDeadLetter": "'/api/v1/admin/reliability/replay'",
+    }
+    operations = {
+        operation.get("operationId"): (path, method)
+        for path, path_item in openapi.get("paths", {}).items()
+        for method, operation in path_item.items()
+        if method in {"get", "post"} and isinstance(operation, dict) and operation.get("operationId")
+    }
+    for operation_id, path in routes.items():
+        if operation_id not in operations:
+            raise SystemExit(f"admin client operation is missing from OpenAPI: {operation_id}")
+        if path not in source:
+            raise SystemExit(f"admin client route is not represented: {operation_id}")
+    if "credentials: 'include'" not in source or "X-Access-Reason" not in source:
+        raise SystemExit("admin client must preserve authenticated provider headers")
+    if "Idempotency-Key" not in source or "method: 'POST'" not in source:
+        raise SystemExit("admin replay client must use POST and idempotency")
+    forbidden = ("/students", "/applications", "/faculty", "/academic")
+    if any(fragment in source for fragment in forbidden):
+        raise SystemExit("admin client contains a business mutation route")
+
+
 def main(root: Path) -> None:
     check_refs(root)
     for path in (root / "json-schema").rglob("*.json"):
@@ -552,6 +585,7 @@ def main(root: Path) -> None:
     if asyncapi.get("asyncapi") != "3.0.0" or "deadLetter" not in asyncapi.get("channels", {}):
         raise SystemExit("AsyncAPI 3 contract or DLQ channel is missing")
     require_executable_contracts(root, openapi, asyncapi, ownership, authorization)
+    check_admin_client_contract(root, openapi)
     fixture = json.loads((root / "fixtures/executable-operations.json").read_text())
     validate_executable_fixture(root, openapi, fixture)
     examples = json.loads((root / "fixtures/admissions-document-examples.json").read_text())
