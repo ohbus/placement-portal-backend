@@ -7,6 +7,7 @@ import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.core.annotation.Nullable;
 import java.util.UUID;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
@@ -40,8 +41,15 @@ public final class FinanceController {
     }
 
     @Post("/payments")
-    public HttpResponse<?> payment(Authentication a, @Header("Idempotency-Key") String key, @Body PaymentCommand c) {
-        return execute(() -> service.pay(a, key, c), HttpStatus.OK);
+    public HttpResponse<?> payment(Authentication a, @Header("Idempotency-Key") String key,
+                                   @Header("X-Correlation-Id") @Nullable String correlation,
+                                   @Header("traceparent") @Nullable String traceparent,
+                                   @Body PaymentCommand c) {
+        return execute(() -> service.pay(a, key, c, correlationId(correlation), traceparent), HttpStatus.OK);
+    }
+
+    HttpResponse<?> payment(Authentication a, String key, PaymentCommand c) {
+        return payment(a, key, null, null, c);
     }
 
     @Post("/payments/callbacks")
@@ -81,5 +89,11 @@ public final class FinanceController {
                     .body(Map.of("type", "https://errors.placementportal.local/finance/" + e.error().name().toLowerCase(),
                             "title", e.error().name(), "status", status.getCode()));
         }
+    }
+
+    private static UUID correlationId(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return UUID.fromString(value); }
+        catch (IllegalArgumentException invalid) { throw new FinanceException(FinanceError.INVALID_REQUEST); }
     }
 }

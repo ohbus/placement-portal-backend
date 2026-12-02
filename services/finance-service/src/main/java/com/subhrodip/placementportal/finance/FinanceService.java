@@ -175,32 +175,39 @@ public final class FinanceService {
     }
 
     public PaymentView pay(Authentication authentication, String key, PaymentCommand command) {
+        return pay(authentication, key, command, null, null);
+    }
+
+    public PaymentView pay(Authentication authentication, String key, PaymentCommand command,
+                            UUID correlationId, String traceparent) {
         validatePayment(command, key);
+        validateTraceContext(correlationId, traceparent);
         authorization.requireInstitution(authentication, command.institutionId());
         if (!validOutcome(command.outcome())) {
             throw new FinanceException(FinanceError.INVALID_REQUEST);
         }
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                command.providerReference(), command.outcome(), command.reason(), false, false);
+                command.providerReference(), command.outcome(), command.reason(), false, false,
+                correlationId, traceparent);
     }
 
     public PaymentView callback(Authentication authentication, String key, CallbackCommand command) {
         validateCallback(command, key);
         authorization.requireCallback(authentication, command.institutionId());
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                command.providerReference(), command.outcome(), command.reason(), true, false);
+                command.providerReference(), command.outcome(), command.reason(), true, false, null, null);
     }
 
     public PaymentView recordManualReceipt(Authentication authentication, String key, ReceiptCommand command) {
         validateReceipt(command, key);
         authorization.requireOperator(authentication, command.institutionId(), command.reason());
         return payment(authentication, key, command.institutionId(), command.demandId(), command.amount(),
-                "manual:" + key, "RECONCILED", command.reason(), false, true);
+                "manual:" + key, "RECONCILED", command.reason(), false, true, null, null);
     }
 
     private PaymentView payment(Authentication authentication, String key, UUID institutionId, UUID demandId,
                                 BigDecimal amount, String providerReference, String outcome, String reason,
-                                boolean callback, boolean operatorPayment) {
+                                boolean callback, boolean operatorPayment, UUID correlationId, String traceparent) {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -224,13 +231,13 @@ public final class FinanceService {
                     String desiredStatus = paymentStatus(outcome);
                     if (byProvider.amount().compareTo(amount) != 0 || !byProvider.demandId().equals(demandId)) {
                         quarantine(connection, institutionId, demandId, providerReference, amount);
-                        audit(connection, demandId, institutionId, "CALLBACK_QUARANTINED", "CONFLICT", authentication.getName(), reason);
+                        audit(connection, demandId, institutionId, "CALLBACK_QUARANTINED", "CONFLICT", authentication.getName(), reason, correlationId, traceparent);
                         connection.commit();
                         throw new FinanceException(FinanceError.QUARANTINED);
                     }
                     if ("RECONCILED".equals(desiredStatus) && "SUCCEEDED".equals(byProvider.status())) {
                         updatePaymentStatus(connection, byProvider.paymentId(), desiredStatus);
-                        audit(connection, demandId, institutionId, "PAYMENT_RECONCILED", "SUCCESS", authentication.getName(), reason);
+                        audit(connection, demandId, institutionId, "PAYMENT_RECONCILED", "SUCCESS", authentication.getName(), reason, correlationId, traceparent);
                         recordRequest(connection, institutionId, key, intent, byProvider.paymentId(), callback);
                         connection.commit();
                         return new PaymentView(byProvider.paymentId(), demandId, institutionId, amount,
@@ -255,14 +262,14 @@ public final class FinanceService {
                             updateDemand(connection, demandId, remaining, remaining.signum() == 0 ? "PAID" : "OUTSTANDING");
                             insertReceipt(connection, byProvider.paymentId(), institutionId, demandId, amount);
                         }
-                        audit(connection, demandId, institutionId, "PAYMENT_RECONCILED", "SUCCESS", authentication.getName(), reason);
+                        audit(connection, demandId, institutionId, "PAYMENT_RECONCILED", "SUCCESS", authentication.getName(), reason, correlationId, traceparent);
                         recordRequest(connection, institutionId, key, intent, byProvider.paymentId(), callback);
                         connection.commit();
                         return new PaymentView(byProvider.paymentId(), demandId, institutionId, amount,
                                 providerReference, desiredStatus, false);
                     }
                     quarantine(connection, institutionId, demandId, providerReference, amount);
-                        audit(connection, demandId, institutionId, "CALLBACK_QUARANTINED", "CONFLICT", authentication.getName(), reason);
+                        audit(connection, demandId, institutionId, "CALLBACK_QUARANTINED", "CONFLICT", authentication.getName(), reason, correlationId, traceparent);
                     connection.commit();
                     throw new FinanceException(FinanceError.QUARANTINED);
                 }
@@ -278,7 +285,7 @@ public final class FinanceService {
                     updateDemand(connection, demandId, remaining, remaining.signum() == 0 ? "PAID" : "OUTSTANDING");
                     insertReceipt(connection, paymentId, institutionId, demandId, amount);
                 }
-                audit(connection, demandId, institutionId, "PAYMENT_" + status, "SUCCESS", authentication.getName(), reason);
+                audit(connection, demandId, institutionId, "PAYMENT_" + status, "SUCCESS", authentication.getName(), reason, correlationId, traceparent);
                 recordRequest(connection, institutionId, key, intent, paymentId, callback);
                 connection.commit();
                 metrics.counter("finance.payments", "status", status).increment();
@@ -412,11 +419,25 @@ public final class FinanceService {
     }
 
     private static void audit(Connection c, UUID demand, UUID institution, String action, String outcome, String actor, String reason) throws SQLException {
-        try (PreparedStatement s = c.prepareStatement("insert into finance_audit(audit_id,institution_id,demand_id,action,outcome,actor_id,reason,created_at) values (?,?,?,?,?,?,?,now())")) {
-            s.setObject(1,UUID.randomUUID()); s.setObject(2,institution); s.setObject(3,demand); s.setString(4,action); s.setString(5,outcome); s.setString(6,actor); s.setString(7,reason); s.executeUpdate();
+        audit(c, demand, institution, action, outcome, actor, reason, null, null);
+    }
+
+    private static void audit(Connection c, UUID demand, UUID institution, String action, String outcome, String actor,
+                              String reason, UUID correlationId, String traceparent) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement("insert into finance_audit(audit_id,institution_id,demand_id,action,outcome,actor_id,reason,correlation_id,traceparent,created_at) values (?,?,?,?,?,?,?,?,?,now())")) {
+            s.setObject(1,UUID.randomUUID()); s.setObject(2,institution); s.setObject(3,demand); s.setString(4,action); s.setString(5,outcome); s.setString(6,actor); s.setString(7,reason);
+            s.setObject(8, correlationId); s.setString(9, traceparent); s.executeUpdate();
         }
-        try (PreparedStatement s = c.prepareStatement("insert into finance_outbox(event_id,institution_id,demand_id,action) values (?,?,?,?)")) {
-            s.setObject(1,UUID.randomUUID()); s.setObject(2,institution); s.setObject(3,demand); s.setString(4,action); s.executeUpdate();
+        try (PreparedStatement s = c.prepareStatement("insert into finance_outbox(event_id,institution_id,demand_id,action,correlation_id,traceparent) values (?,?,?,?,?,?)")) {
+            s.setObject(1,UUID.randomUUID()); s.setObject(2,institution); s.setObject(3,demand); s.setString(4,action);
+            s.setObject(5, correlationId); s.setString(6, traceparent); s.executeUpdate();
+        }
+    }
+
+    private static void validateTraceContext(UUID correlationId, String traceparent) {
+        if (correlationId == null && (traceparent == null || traceparent.isBlank())) return;
+        if (correlationId == null || traceparent == null || !traceparent.matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")) {
+            throw new FinanceException(FinanceError.INVALID_REQUEST);
         }
     }
 

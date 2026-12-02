@@ -109,6 +109,33 @@ final class FinanceServiceIntegrationTest {
     }
 
     @Test
+    void paymentPersistsTraceContextWithoutSensitiveLabels() throws SQLException {
+        DemandView demand = service.createDemand(operator(), "trace-payment-demand", demand("2026-09-11", BigDecimal.ZERO));
+        UUID correlation = UUID.randomUUID();
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        service.pay(student(), "trace-payment-key", new PaymentCommand(INSTITUTION, demand.demandId(),
+                new BigDecimal("10.00"), "SUCCESS", "trace-provider", "collect"), correlation, traceparent);
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select correlation_id, traceparent from finance_audit where demand_id=? and action='PAYMENT_SUCCEEDED'")) {
+            statement.setObject(1, demand.demandId());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(correlation, rows.getObject("correlation_id", UUID.class));
+                assertEquals(traceparent, rows.getString("traceparent"));
+            }
+        }
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select correlation_id, traceparent from finance_outbox where demand_id=? and action='PAYMENT_SUCCEEDED'")) {
+            statement.setObject(1, demand.demandId());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(correlation, rows.getObject("correlation_id", UUID.class));
+                assertEquals(traceparent, rows.getString("traceparent"));
+            }
+        }
+    }
+
+    @Test
     void feeStructureAndInstalmentAreScopedAndIdempotent() {
         FeeStructureView fee = service.createFeeStructure(operator(), "default-fee-key",
                 new FeeStructureCommand(INSTITUTION, TERM, "Tuition", new BigDecimal("100.00"), "fixture setup"));
