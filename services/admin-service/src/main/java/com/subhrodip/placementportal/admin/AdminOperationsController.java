@@ -1,5 +1,10 @@
 package com.subhrodip.placementportal.admin;
 
+import com.subhrodip.placementportal.errors.ErrorCatalog;
+import com.subhrodip.placementportal.errors.ErrorDefinition;
+import com.subhrodip.placementportal.errors.ProblemDetails;
+import com.subhrodip.placementportal.errors.ProblemDetailsFactory;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -8,12 +13,14 @@ import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
-import io.micronaut.core.annotation.Nullable;
-import jakarta.inject.Inject;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
+import jakarta.inject.Inject;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -23,12 +30,9 @@ import java.util.UUID;
 @Controller("/api/v1/admin")
 @Secured(SecurityRule.IS_AUTHENTICATED)
 public final class AdminOperationsController {
+    private static final ProblemDetailsFactory PROBLEMS = new ProblemDetailsFactory();
     private final AdminAuthorization authorization;
     private final ReplayIdempotencyStore replayStore;
-
-    public AdminOperationsController(AdminAuthorization authorization) {
-        this(authorization, new ReplayIdempotencyStore());
-    }
 
     @Inject
     AdminOperationsController(AdminAuthorization authorization, ReplayIdempotencyStore replayStore) {
@@ -64,13 +68,14 @@ public final class AdminOperationsController {
     }
 
     @Post("/reliability/replay")
-    public HttpResponse<Map<String, String>> replay(HttpRequest<?> request, Authentication authentication,
-                                                     @Body Map<String, String> command) {
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<?> replay(HttpRequest<?> request, Authentication authentication,
+                                  @Body Map<String, String> command) {
         String reason = request.getHeaders().get("X-Access-Reason");
         String idempotencyKey = request.getHeaders().get("Idempotency-Key");
         String scope = command == null ? null : command.get("scope");
         UUID institutionId = parseUuid(command == null ? null : command.get("institutionId"));
-        if (command == null || !validScope(scope, institutionId)
+        if (command == null || ("GLOBAL_PROVIDER".equals(scope) && command.containsKey("institutionId"))
                 || !authorization.canReplay(authentication, reason, idempotencyKey, scope, institutionId)) {
             return HttpResponse.status(HttpStatus.FORBIDDEN);
         }
@@ -78,23 +83,31 @@ public final class AdminOperationsController {
         if (dlqRecordId == null) {
             return HttpResponse.badRequest();
         }
-        UUID correlationId = parseUuid(request.getHeaders().get("X-Correlation-Id"));
-        if (request.getHeaders().get("X-Correlation-Id") != null && correlationId == null) {
+        String header = request.getHeaders().get("X-Correlation-Id");
+        UUID correlationId = header == null ? UUID.randomUUID() : parseUuid(header);
+        if (correlationId == null) {
             return HttpResponse.badRequest();
         }
-        ReplayIdempotencyStore.ReplayResult result = replayStore.claim(
-                authentication.getName(), scope, institutionId, idempotencyKey, dlqRecordId, correlationId);
-        if ("CONFLICT".equals(result.status())) {
-            return HttpResponse.status(HttpStatus.CONFLICT);
+        try {
+            ReplayIdempotencyStore.ReplayResult result = replayStore.claim(
+                    (String) authentication.getAttributes().get("iss"), authentication.getName(),
+                    scope, institutionId, idempotencyKey, dlqRecordId, correlationId);
+            if ("CONFLICT".equals(result.status())) {
+                return problem(ErrorCatalog.IDEMPOTENCY_CONFLICT, correlationId);
+            }
+            return HttpResponse.status(HttpStatus.ACCEPTED)
+                    .body(Map.of("status", result.status(), "commandId", result.commandId().toString(),
+                            "correlationId", result.correlationId().toString()));
+        } catch (SQLException unavailable) {
+            return problem(ErrorCatalog.DEPENDENCY_UNAVAILABLE, correlationId);
         }
-        return HttpResponse.status(HttpStatus.ACCEPTED)
-                .body(Map.of("status", result.status(), "commandId", result.commandId().toString(),
-                        "correlationId", result.correlationId().toString()));
     }
 
-    private static boolean validScope(String scope, UUID institutionId) {
-        return ("GLOBAL_PROVIDER".equals(scope) && institutionId == null)
-                || ("INSTITUTION".equals(scope) && institutionId != null);
+    private static HttpResponse<ProblemDetails> problem(ErrorDefinition definition, UUID correlationId) {
+        return HttpResponse.status(HttpStatus.valueOf(definition.httpStatus()))
+                .contentType("application/problem+json")
+                .header("X-Correlation-Id", correlationId.toString())
+                .body(PROBLEMS.create(definition, correlationId));
     }
 
     private static UUID parseUuid(String value) {
@@ -102,7 +115,8 @@ public final class AdminOperationsController {
             return null;
         }
         try {
-            return UUID.fromString(value);
+            UUID uuid = UUID.fromString(value);
+            return uuid.toString().equalsIgnoreCase(value) ? uuid : null;
         } catch (IllegalArgumentException exception) {
             return null;
         }

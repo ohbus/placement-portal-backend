@@ -31,6 +31,7 @@ services=(
   "document|document|document_migration"
   "audit|audit|audit_migration"
   "analytics|analytics|analytics_migration"
+  "admin|admin|admin_migration"
 )
 
 for entry in "${services[@]}"; do

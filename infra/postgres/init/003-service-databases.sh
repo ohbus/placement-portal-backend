@@ -37,6 +37,13 @@ grant usage on schema public to $runtime_role;
 SQL
 }
 
+if [[ "${1:-}" == admin ]]; then
+  create_service_database admin admin admin_migration ADMIN_DB_PASSWORD ADMIN_RUNTIME_DB_PASSWORD
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname admin \
+    -c "revoke connect on database admin from public"
+  exit 0
+fi
+
 create_service_database admissions_student admissions_student admissions_student_migration ADMISSIONS_DB_PASSWORD ADMISSIONS_RUNTIME_DB_PASSWORD
 create_service_database academics_attendance academics_attendance academics_attendance_migration ACADEMICS_DB_PASSWORD ACADEMICS_RUNTIME_DB_PASSWORD
 create_service_database finance finance finance_migration FINANCE_DB_PASSWORD FINANCE_RUNTIME_DB_PASSWORD

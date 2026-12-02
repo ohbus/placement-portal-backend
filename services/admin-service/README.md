@@ -10,6 +10,16 @@ must match the institution claim. Business mutation screens are intentionally ab
 The durable privacy routes are owned by audit-service; this service only presents
 provider control-plane status and links, never privacy data or document bytes.
 
+Replay command acknowledgements are stored in the private `admin` PostgreSQL
+database. Compose provisions the database and applies Flyway migrations through
+dedicated one-shot services. Provide separate `ADMIN_DB_PASSWORD` and
+`ADMIN_RUNTIME_DB_PASSWORD` values to override the local example credentials.
+Outside Compose, provision the `admin` database and migrate it before starting
+the service with `DATASOURCES_DEFAULT_URL`, `DATASOURCES_DEFAULT_USERNAME`, and
+`DATASOURCES_DEFAULT_PASSWORD` for the runtime login. Configure the trusted JWT
+issuer, audience, and JWKS URL, and set `MFA_ASSURANCE_SOURCE=authenticator-backed`
+for non-local deployments.
+
 ## Local UI
 
 The Angular workspace lives in `frontend/`. Run `npm ci` followed by `npm run build`

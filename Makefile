@@ -21,7 +21,7 @@ GRADLE_OUTPUT_LOCK ?= $(CURDIR)/.gradle-output.lock
 CORE_SERVICES := postgres kafka keycloak minio mailpit clamav
 APP_SERVICES := gateway-service platform-access-service admissions-student-service academics-attendance-service finance-service assessment-result-service communication-service document-service audit-service analytics-service admin-service
 INIT_SERVICES := kafka-init minio-init
-MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration
+MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration admin-db-init admin-migration
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
 .PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test recovery-evidence build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke

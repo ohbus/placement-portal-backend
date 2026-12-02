@@ -1,3 +1,16 @@
+micronaut:
+  security:
+    token:
+      jwt:
+        claims-validators:
+          issuer: http://localhost:8180/realms/placement-portal-local
+          audience: placement-portal-api
+        signatures:
+          jwks:
+            keycloak:
+              url: http://localhost:8180/realms/placement-portal-local/protocol/openid-connect/certs
 placementportal:
+  security:
+    mfa-assurance-source: synthetic-test-only
   telemetry:
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}

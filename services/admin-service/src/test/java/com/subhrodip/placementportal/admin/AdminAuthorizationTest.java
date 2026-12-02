@@ -12,7 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AdminAuthorizationTest {
-    private final AdminAuthorization authorization = new AdminAuthorization();
+    private static final String MFA_SOURCE = "authenticator-backed";
+    private static final Map<String, Object> REPLAY_CLAIMS = Map.of(
+            "iss", "https://synthetic.example.test", "mfa_assurance", "MFA_RECENT", "mfa_assurance_source", MFA_SOURCE);
+    private final AdminAuthorization authorization = new AdminAuthorization(MFA_SOURCE);
     private final UUID institutionId = UUID.randomUUID();
 
     @Test
@@ -86,29 +89,59 @@ class AdminAuthorizationTest {
     @Test
     void replayRequiresProviderMfaReasonAndBoundedIdempotency() {
         Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
-                Map.of("mfa_assurance", "recent"));
+                REPLAY_CLAIMS);
         assertTrue(authorization.canReplay(provider, "support", "replay-0001"));
         assertFalse(authorization.canReplay(provider, null, "replay-0001"));
         assertFalse(authorization.canReplay(provider, " ", "replay-0001"));
         assertFalse(authorization.canReplay(provider, "support", null));
         assertFalse(authorization.canReplay(provider, "support", "short"));
+        assertFalse(authorization.canReplay(provider, "support", " ".repeat(8)));
         assertFalse(authorization.canReplay(provider, "support", "x".repeat(129)));
+        assertFalse(authorization.canReplay(provider, "x".repeat(501), "replay-0001"));
         assertFalse(authorization.canReplay(null, "support", "replay-0001"));
-        assertFalse(authorization.canReplay(Authentication.build("operator", List.of("institution-operator"),
-                Map.of("mfa_assurance", "recent")), "support", "replay-0001"));
+        assertFalse(new AdminAuthorization().canReplay(provider, "support", "replay-0001"));
         assertFalse(authorization.canReplay(Authentication.build("provider", List.of("platform-super-admin"),
-                Map.of()), "support", "replay-0001"));
+                Map.of("iss", "https://synthetic.example.test", "mfa_assurance", "MFA_RECENT")),
+                "support", "replay-0001"));
+        assertFalse(authorization.canReplay(Authentication.build("operator", List.of("institution-operator"),
+                REPLAY_CLAIMS), "support", "replay-0001"));
+        assertFalse(authorization.canReplay(Authentication.build("provider", List.of("platform-super-admin"),
+                Map.of("iss", "https://synthetic.example.test")), "support", "replay-0001"));
+        assertFalse(authorization.canReplay(provider, "support", "replay-0001", "GLOBAL_PROVIDER", institutionId));
 
         UUID institution = UUID.randomUUID();
         Authentication operator = Authentication.build("operator", List.of("institution-operator"),
-                Map.of("institution_id", institution.toString(), "mfa_assurance", "recent"));
+                Map.of("institution_id", institution.toString(), "iss", "https://synthetic.example.test",
+                        "mfa_assurance", "MFA_RECENT", "mfa_assurance_source", MFA_SOURCE));
         assertTrue(authorization.canReplay(operator, "support", "replay-0001", "INSTITUTION", institution));
         assertFalse(authorization.canReplay(operator, "support", "replay-0001", "INSTITUTION", null));
         assertFalse(authorization.canReplay(operator, "support", "replay-0001", "INSTITUTION", UUID.randomUUID()));
         assertFalse(authorization.canReplay(operator, "support", "replay-0001", "GLOBAL_PROVIDER", null));
         assertFalse(authorization.canReplay(operator, "support", "replay-0001", "UNKNOWN", institution));
         assertFalse(authorization.canReplay(Authentication.build("student", List.of("student"),
-                Map.of("mfa_assurance", "recent")), "support", "replay-0001", "INSTITUTION", institution));
+                REPLAY_CLAIMS), "support", "replay-0001", "INSTITUTION", institution));
     }
 
+    @Test
+    void replayAcceptsSyntheticMfaOnlyInLocalProfile() {
+        Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
+                Map.of("iss", "https://synthetic.example.test", "mfa_assurance", "MFA_RECENT",
+                        "mfa_assurance_source", "synthetic-test-only"));
+        assertFalse(new AdminAuthorization("synthetic-test-only", false).canReplay(provider, "support", "replay-0001"));
+        assertFalse(new AdminAuthorization("wrong-source", true).canReplay(provider, "support", "replay-0001"));
+        assertTrue(new AdminAuthorization("synthetic-test-only", true).canReplay(provider, "support", "replay-0001"));
+    }
+
+    @Test
+    void replayRejectsMissingOrInvalidIdentityClaims() {
+        for (Map<String, Object> attributes : List.of(Map.<String, Object>of(), Map.<String, Object>of("iss", 1),
+                Map.<String, Object>of("iss", " "), Map.<String, Object>of("iss", "x".repeat(501)))) {
+            assertFalse(authorization.canReplay(Authentication.build("provider", List.of("platform-super-admin"),
+                    attributes), "support", "replay-0001"));
+        }
+        for (String subject : List.of(" ", "x".repeat(501))) {
+            assertFalse(authorization.canReplay(Authentication.build(subject, List.of("platform-super-admin"),
+                    REPLAY_CLAIMS), "support", "replay-0001"));
+        }
+    }
 }

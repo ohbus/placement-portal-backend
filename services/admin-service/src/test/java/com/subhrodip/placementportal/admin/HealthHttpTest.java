@@ -18,6 +18,12 @@ class HealthHttpTest {
     void healthIsAnonymousWhileControlPlaneRemainsProtected() throws Exception {
         try (EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, Map.of(
                 "micronaut.server.port", -1, "micronaut.security.enabled", true,
+                "datasources.default.url", "jdbc:postgresql://127.0.0.1:65535/unavailable",
+                "datasources.default.username", "synthetic-health-test",
+                "datasources.default.password", "synthetic-health-test",
+                "micronaut.security.token.jwt.claims-validators.issuer", "https://synthetic.example.test",
+                "micronaut.security.token.jwt.claims-validators.audience", "admin-service",
+                "micronaut.security.token.jwt.signatures.jwks.keycloak.url", "http://127.0.0.1:65535/disabled",
                 "placementportal.telemetry.otlp-endpoint", "http://localhost:4317"));
              HttpClient client = HttpClient.newHttpClient()) {
             HttpResponse<String> health = client.send(

@@ -477,15 +477,56 @@ services:
     environment:
       MICRONAUT_ENVIRONMENTS: local
       PORT: 8090
+      DATASOURCES_DEFAULT_URL: jdbc:postgresql://postgres:5432/admin
+      DATASOURCES_DEFAULT_USERNAME: admin
+      DATASOURCES_DEFAULT_PASSWORD: ${ADMIN_RUNTIME_DB_PASSWORD:-example-only-change-me}
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
+      MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
+      MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
     depends_on:
       gateway-service: { condition: service_healthy }
+      admin-migration: { condition: service_completed_successfully }
     ports: ["8090:8090"]
     healthcheck:
       test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
       interval: 10s
       timeout: 5s
       retries: 20
+
+  admin-migration:
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: infra/docker/migration.Dockerfile
+      args: { SERVICE: admin-service }
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/admin
+      FLYWAY_USER: admin_migration
+      FLYWAY_PASSWORD: ${ADMIN_DB_PASSWORD:-example-only-change-me}
+      RUNTIME_DB_ROLE: admin
+    depends_on: { admin-db-init: { condition: service_completed_successfully } }
+    restart: "no"
+
+  admin-db-init:
+    profiles: [app]
+    image: postgres:18.1
+    user: postgres
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [bash, /provision-database.sh, admin]
+    environment:
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-example-only-change-me}
+      POSTGRES_USER: ${POSTGRES_USER:-placement}
+      POSTGRES_DB: placement
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:-example-only-change-me}
+      ADMIN_RUNTIME_DB_PASSWORD: ${ADMIN_RUNTIME_DB_PASSWORD:-example-only-change-me}
+    volumes:
+      - ../postgres/init/003-service-databases.sh:/provision-database.sh:ro
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
 
   postgres:
     image: postgres:18.1
@@ -516,7 +557,7 @@ services:
       - postgres-data:/var/lib/postgresql
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20

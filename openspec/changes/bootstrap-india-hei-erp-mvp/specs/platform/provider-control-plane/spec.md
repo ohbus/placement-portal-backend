@@ -74,6 +74,22 @@ controls, and pass automated accessibility checks.
 - **WHEN** current MFA assurance is absent or stale for a privileged action
 - **THEN** the control is unavailable and the BFF independently denies any direct request without changing state
 
+### Requirement: Replay command acknowledgements survive instance changes
+The BFF SHALL persist replay command acknowledgements in a private database,
+keyed by replay operation, explicit global or institution scope, and idempotency
+key. It SHALL bind the acknowledgement to the authenticated issuer and subject
+and the DLQ record identifier. Every retry SHALL recheck authorization.
+
+#### Scenario: Retry on another instance
+- **WHEN** an authorized caller retries a replay command with the same scope, key, and DLQ record after restart or on another BFF instance
+- **THEN** it receives the stored command and correlation identifiers with the duplicate status
+- **AND** a different actor or DLQ record using that key within the same scope receives a conflict without those identifiers
+- **AND** the same key can be used independently in another institution or global scope
+
+#### Scenario: Replay acknowledgement storage is unavailable
+- **WHEN** the BFF cannot read or write the replay acknowledgement store
+- **THEN** it returns a dependency problem and exposes no successful acknowledgement
+
 ### Requirement: Admin operations are observable and contract-checked
 The system SHALL generate the admin client from the checked-in REST contract and
 SHALL emit audit events, metrics, and traces for searches, exports, mutations,

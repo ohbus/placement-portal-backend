@@ -3,6 +3,19 @@ micronaut:
     name: admin-service
   server:
     port: ${PORT:8090}
+  security:
+    enabled: true
+    authentication: bearer
+    token:
+      jwt:
+        claims-validators:
+          issuer: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER}
+          audience: ${MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE}
+          not-before: true
+        signatures:
+          jwks:
+            keycloak:
+              url: ${MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL}
   router:
     static-resources:
       default:
@@ -10,9 +23,18 @@ micronaut:
         mapping: /**
         paths:
           - classpath:static
+datasources:
+  default:
+    url: ${DATASOURCES_DEFAULT_URL}
+    username: ${DATASOURCES_DEFAULT_USERNAME}
+    password: ${DATASOURCES_DEFAULT_PASSWORD}
+    driverClassName: org.postgresql.Driver
+    connection-timeout: 2000
+    initialization-fail-timeout: -1
 placementportal:
   installation-region: ${INSTALLATION_REGION:IN}
-  database: none
+  security:
+    mfa-assurance-source: ${MFA_ASSURANCE_SOURCE:}
   telemetry:
     metrics-enabled: ${METRICS_ENABLED:true}
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}

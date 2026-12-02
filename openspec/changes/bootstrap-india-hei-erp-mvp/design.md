@@ -56,7 +56,7 @@ the repository `make imports` check.
 | `document-service` | Object metadata, scan status, download authorization, generation coordination | Private document APIs |
 | `audit-service` | Append-only audit ingestion, integrity metadata, retention, search, durable privacy workflows | Audit and privacy APIs |
 | `analytics-service` | Kafka-fed non-PII KPI projections | Institution/provider analytics |
-| `admin-service` | Provider BFF and bundled Angular SPA | Provider-only control plane; no academic truth |
+| `admin-service` | Provider BFF, replay command acknowledgements, and bundled Angular SPA | Provider-only control plane; no academic truth |
 
 The future source tree keeps service code and tests disjoint, with only versioned contract modules shared:
 
@@ -74,6 +74,8 @@ build-logic/ infra/{compose,keycloak,kafka,observability}/
 Micronaut Data JDBC is used inside owning services. A service may consume another service's event or REST contract, but never its tables, entities, repositories, or credentials. A shared contract module contains schemas and generated types only; it does not become a shared persistence abstraction. The planned `libs/errors` module is the sole cross-cutting exception: it contains catalog-backed error definitions, problem mapping, bounded diagnostics, and telemetry helpers only, uses the `com.subhrodip.placementportal.errors` namespace, and contains no persistence, service entities, or repositories.
 
 Replay authorization is service-owned because it carries platform-access policy and audit provenance. `ReplayAuthorization` therefore lives in `platform-access-service`; `platform-runtime` contains only generic reliability primitives and must not become a service dependency.
+
+The provider BFF keeps replay command acknowledgements in its private PostgreSQL database. The unique key combines the replay operation, explicit global or institution scope, and caller-supplied key. An equivalent retry by the same issuer and subject returns the stored command and correlation IDs after fresh authorization. A different actor or DLQ record conflicts within the same namespace. The acknowledgement records the BFF command identity. Governed DLQ transitions, effects, and audit remain with the service that owns the replay target.
 
 ### Tenancy and identity
 

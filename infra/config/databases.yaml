@@ -10,5 +10,6 @@ services:
   document-service: { database: document, username: document, migrationPath: db/migration }
   audit-service: { database: audit, username: audit, migrationPath: db/migration }
   analytics-service: { database: analytics, username: analytics, migrationPath: db/migration }
-nonStateful: [gateway-service, admin-service]
+  admin-service: { database: admin, username: admin, migrationPath: db/migration }
+nonStateful: [gateway-service]
 credentials: environment-only
