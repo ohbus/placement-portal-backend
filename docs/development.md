@@ -55,6 +55,11 @@ before compiling service code; the internal wrapper resolves Gradle 9.9.1.
 the complete CI-equivalent gate and includes the build, self-checks, and
 Docker-backed integration proof.
 
+Native-image delivery is capability-gated with `make native-image-capability`.
+The repository currently has no service-specific native Gradle target, so JVM
+artifacts are never labeled as native builds; task 10.5 remains open until a
+real native target and artifact/readiness evidence are added.
+
 ## Contracts and requirements
 
 Change public behavior in this order: capability spec, machine-readable contract, implementation, tests, documentation, and task verification. Run:

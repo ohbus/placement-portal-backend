@@ -91,6 +91,9 @@ format: ## Check repository formatting invariants.
 openspec: ## Run strict OpenSpec validation.
 	"$(OPENSPEC)" validate --all --strict --no-interactive
 
+native-image-capability: ## Report whether a real native-image toolchain is available.
+	bash scripts/check-native-image-capability.sh
+
 # `test` is read-only apart from ignored Gradle cache/build output, needs Java 25+, is safe for CI, and proves all configured service tests pass.
 test: ## Run all Gradle service tests.
 	$(call run-gradle-locked,"$(GRADLE)" test)
