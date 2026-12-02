@@ -36,7 +36,9 @@ the isolated core Compose gate: it rebuilds application images without
 telemetry, applies and verifies one-shot migrations, waits for every
 application health gate, runs authenticated E2E, and removes only its project
 and volumes. `make full-verification` performs the same flow with telemetry
-enabled and a live telemetry assertion.
+enabled and a live telemetry assertion. It also checks every built application
+and migration image contains its packaged runtime entrypoint inside Docker;
+`make package-smoke` remains a separate host-built checksum/SBOM artifact gate.
 
 New Java code must use the `com.subhrodip.placementportal` base package and
 the Gradle group `com.subhrodip`; this applies to service code, tests, and

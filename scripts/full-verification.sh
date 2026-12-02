@@ -27,6 +27,8 @@ make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" infra-health
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" stack-health
 # Application startup and readiness are exercised only inside the Compose project.
 make -C "$repo_root" COMPOSE_PROJECT_NAME="$project" docker-runtime-evidence
+COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="${COMPOSE_FILE:-$repo_root/compose.yaml}" \
+  bash "$repo_root/scripts/verify-docker-package.sh"
 migration_services="$("${compose[@]}" "${profile_args[@]}" config --format json |
   python3 -c 'import json, sys; print("\n".join(name for name in json.load(sys.stdin)["services"] if name.endswith("-migration")))')"
 while IFS= read -r service; do
