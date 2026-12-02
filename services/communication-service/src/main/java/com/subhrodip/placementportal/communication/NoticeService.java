@@ -1,5 +1,7 @@
 package com.subhrodip.placementportal.communication;
 
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
@@ -21,14 +23,23 @@ public final class NoticeService {
     private final AudienceResolver audienceResolver;
     private final DeliveryAdapter mailpitAdapter;
     private final DeliveryAdapter smsAdapter;
+    private final DeliveryMetrics metrics;
 
     public NoticeService(NoticeRepository repository, AudienceResolver audienceResolver,
                          @Named("mailpit") DeliveryAdapter mailpitAdapter,
-                         @Named("local-sms") DeliveryAdapter smsAdapter) {
+                         @Named("local-sms") DeliveryAdapter smsAdapter,
+                         DeliveryMetrics metrics) {
         this.repository = repository;
         this.audienceResolver = audienceResolver;
         this.mailpitAdapter = mailpitAdapter;
         this.smsAdapter = smsAdapter;
+        this.metrics = metrics;
+    }
+
+    NoticeService(NoticeRepository repository, AudienceResolver audienceResolver,
+                  DeliveryAdapter mailpitAdapter, DeliveryAdapter smsAdapter) {
+        this(repository, audienceResolver, mailpitAdapter, smsAdapter,
+                new DeliveryMetrics(new PrometheusMeterRegistry(PrometheusConfig.DEFAULT)));
     }
 
     public NoticeView publish(Authentication authentication, String idempotencyKey, String correlationId,
@@ -69,6 +80,7 @@ public final class NoticeService {
             return view(concurrent);
         }
         appendAudit(notice, authentication.getName(), "NOTICE_PUBLISHED", "SUCCESS", reason);
+        metrics.record("published");
         for (StoredRecipient recipient : notice.recipients()) {
             deliver(notice, recipient, false, authentication.getName(), reason);
         }
@@ -114,6 +126,7 @@ public final class NoticeService {
                         notice.subject(), notice.body());
                 repository.recordAttempt(notice.noticeId(), recipient.recipientId(), DeliveryState.SENT, attempts,
                         externalReference);
+                metrics.record("sent");
                 appendAudit(notice, actor, "DELIVERY_SENT", "SUCCESS", reason);
                 return;
             } catch (NoticeException exception) {
@@ -122,6 +135,7 @@ public final class NoticeService {
                 }
                 DeliveryState state = attempts == MAX_ATTEMPTS ? DeliveryState.DLQ : DeliveryState.FAILED;
                 repository.recordAttempt(notice.noticeId(), recipient.recipientId(), state, attempts, null);
+                metrics.record(state == DeliveryState.DLQ ? "dlq" : "failed");
                 if (state == DeliveryState.DLQ) {
                     appendAudit(notice, actor, "DELIVERY_DLQ", "FAILED", reason);
                     return;

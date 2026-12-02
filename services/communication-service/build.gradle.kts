@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.micronaut.validation)
     implementation(libs.micronaut.data.jdbc)
     implementation(libs.micronaut.flyway)
+    implementation(libs.micrometer.prometheus)
     annotationProcessor(libs.micronaut.inject.java)
     annotationProcessor(libs.micronaut.data.processor)
     runtimeOnly(libs.micronaut.jdbc.hikari)
