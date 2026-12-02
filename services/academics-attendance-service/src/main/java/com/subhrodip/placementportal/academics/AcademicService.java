@@ -187,7 +187,7 @@ public final class AcademicService {
             String intent = hash(command);
             String prior = claim(connection, "academic.offering.create", command.institutionId(), key, intent);
             if (prior != null) return readResult(prior);
-            if (!exists(connection, "select 1 from terms where term_id=? and institution_id=?", command.termId(), command.institutionId())
+            if (!exists(connection, "select 1 from terms where term_id=? and institution_id=? and state='ACTIVE'", command.termId(), command.institutionId())
                     || !exists(connection, "select 1 from courses where course_id=? and institution_id=? and state='ACTIVE'", command.courseId(), command.institutionId())) {
                 throw new AcademicException("ACADEMIC_REFERENCE_INVALID", "term or course is outside institution scope");
             }
