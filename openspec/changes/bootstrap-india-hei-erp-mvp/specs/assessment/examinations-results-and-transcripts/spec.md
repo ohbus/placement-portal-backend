@@ -28,6 +28,10 @@ The system SHALL preserve published results and SHALL require an audited correct
 - **WHEN** a user edits a published result without correction authority or reason
 - **THEN** the operation is denied and the published result is unchanged
 
+#### Scenario: Reject direct publication mutation
+- **WHEN** a persistence client attempts to update or delete a published result version outside the correction workflow
+- **THEN** the append-only guard rejects the mutation and the prior publication remains retrievable
+
 ### Requirement: Results and transcripts are institution-scoped
 The system SHALL calculate grades, SGPA, and CGPA using the published curriculum and grading rules and SHALL prevent access to another institution's assessment or transcript.
 

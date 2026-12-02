@@ -62,6 +62,10 @@ The system SHALL make audit ingestion idempotent, retry failed writes without lo
 - **WHEN** audit storage is temporarily unavailable
 - **THEN** durable retry or quarantine preserves the event, alerts on lag, and does not silently drop the audit record
 
+#### Scenario: Recover durable privacy HTTP state
+- **WHEN** an authenticated privacy request is committed and the HTTP service restarts before the next status or approval call
+- **THEN** the request remains durable, duplicate idempotency returns the original identifier, and cross-institution access remains denied after restart
+
 ### Requirement: Personal-data processing is policy-gated
 The system SHALL require an active privacy policy for every personal-data workflow. The policy SHALL identify purpose, jurisdiction, lawful basis, notice version, retention class, institution, installation region, and whether consent is required; missing policy SHALL fail closed.
 

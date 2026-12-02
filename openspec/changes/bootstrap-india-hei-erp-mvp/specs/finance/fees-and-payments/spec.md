@@ -50,6 +50,10 @@ The system SHALL prevent cross-institution finance access, audit demands, conces
 - **WHEN** the accounting projection is unavailable during payment success and later recovers
 - **THEN** reconciliation retries from durable state without duplicate balance changes, and the delay is visible in metrics and audit history
 
+#### Scenario: Persist payment trace context
+- **WHEN** a payment request carries a valid correlation UUID and W3C `traceparent`
+- **THEN** the bounded context is persisted with the finance audit and outbox records, while malformed or partial context fails before payment mutation
+
 ### Requirement: Finance delivery is verified from contract through Compose
 The finance workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
 

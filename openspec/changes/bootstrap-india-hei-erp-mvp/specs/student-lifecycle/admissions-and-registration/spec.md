@@ -72,3 +72,7 @@ The system SHALL persist admission state and outbox records atomically, retry de
 #### Scenario: Trace an enrolment
 - **WHEN** enrolment completes
 - **THEN** the audit record contains the governed application, student, institution, and actor identifiers; the event contains only its contract-required safe identifiers and schema version; traces and logs contain permitted correlation context; and metrics use only bounded non-PII labels
+
+#### Scenario: Preserve enrolment trace context
+- **WHEN** an enrolment request carries a valid correlation UUID and W3C `traceparent`
+- **THEN** the validated context is persisted with the enrolment audit/outbox records and malformed context is rejected before mutation
