@@ -1,0 +1,54 @@
+{
+  "fixture": "admissions-document-examples-v1",
+  "synthetic": true,
+  "restExamples": [
+    {
+      "operationId": "createAdmissionCycle",
+      "requiredHeaders": ["Idempotency-Key", "X-Correlation-Id"],
+      "body": {
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "name": "Synthetic 2026 intake",
+        "opensAt": "2026-01-01T00:00:00Z",
+        "closesAt": "2026-06-30T23:59:59Z"
+      }
+    },
+    {
+      "operationId": "submitApplication",
+      "requiredHeaders": ["Idempotency-Key", "X-Correlation-Id"],
+      "body": {
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "cycleId": "00000000-0000-0000-0000-000000000112",
+        "programmeId": "00000000-0000-0000-0000-000000000113",
+        "applicantReference": "synthetic-applicant-1",
+        "documentIds": ["00000000-0000-0000-0000-000000000114"]
+      }
+    },
+    {
+      "operationId": "transitionApplication",
+      "requiredHeaders": ["Idempotency-Key", "X-Correlation-Id"],
+      "body": {
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "action": "VERIFY",
+        "requestedItems": [],
+        "reason": "synthetic verification"
+      }
+    },
+    {
+      "operationId": "enrolAcceptedApplication",
+      "requiredHeaders": ["Idempotency-Key", "X-Correlation-Id"],
+      "body": {
+        "applicationId": "00000000-0000-0000-0000-000000000111",
+        "institutionId": "00000000-0000-0000-0000-000000000001",
+        "operatingInstitutionId": "00000000-0000-0000-0000-000000000001",
+        "awardingInstitutionId": "00000000-0000-0000-0000-000000000001"
+      }
+    }
+  ],
+  "stateTransitions": ["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFORMATION", "OFFERED", "ACCEPTED", "WITHDRAWN"],
+  "documentLifecycle": ["PENDING_SCAN", "AVAILABLE", "QUARANTINED"],
+  "expected": {
+    "restExamplesValidate": true,
+    "eventsValidate": true,
+    "idempotencyDocumented": true
+  }
+}

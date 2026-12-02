@@ -198,6 +198,8 @@ def check_fixture(path: Path) -> None:
         check_admissions_events(document, path)
     if path.name == "executable-operations.json":
         check_executable_operations(document, path)
+    if path.name == "admissions-document-examples.json":
+        check_admissions_document_examples(document, path)
 
 
 def check_topology_events(document: dict, path: Path) -> None:
@@ -308,6 +310,23 @@ def check_executable_operations(document: dict, path: Path) -> None:
     required = {"admissionsExecutable", "privacyExecutable", "replayExecutable", "institutionScoped", "idempotencyRequired", "auditRequired"}
     if set(expected) != required or not all(expected.values()):
         raise SystemExit(f"executable operation assertions are incomplete: {path}")
+
+
+def check_admissions_document_examples(document: dict, path: Path) -> None:
+    if set(document) != {"fixture", "synthetic", "restExamples", "stateTransitions", "documentLifecycle", "expected"}:
+        raise SystemExit(f"admissions/document examples fixture shape is incomplete: {path}")
+    expected_operations = {
+        "createAdmissionCycle", "submitApplication", "transitionApplication", "enrolAcceptedApplication",
+    }
+    examples = document["restExamples"]
+    if {example.get("operationId") for example in examples} != expected_operations:
+        raise SystemExit(f"admissions REST examples are incomplete: {path}")
+    if document["stateTransitions"] != ["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFORMATION", "OFFERED", "ACCEPTED", "WITHDRAWN"]:
+        raise SystemExit(f"admissions state transition documentation is incomplete: {path}")
+    if document["documentLifecycle"] != ["PENDING_SCAN", "AVAILABLE", "QUARANTINED"]:
+        raise SystemExit(f"document lifecycle documentation is incomplete: {path}")
+    if set(document["expected"]) != {"restExamplesValidate", "eventsValidate", "idempotencyDocumented"} or not all(document["expected"].values()):
+        raise SystemExit(f"admissions/document example assertions are incomplete: {path}")
 
 
 def require_executable_contracts(root: Path, openapi: dict, asyncapi: dict, ownership: dict, authorization: dict) -> None:
@@ -502,6 +521,26 @@ def main(root: Path) -> None:
     require_executable_contracts(root, openapi, asyncapi, ownership, authorization)
     fixture = json.loads((root / "fixtures/executable-operations.json").read_text())
     validate_executable_fixture(root, openapi, fixture)
+    examples = json.loads((root / "fixtures/admissions-document-examples.json").read_text())
+    operation_entries = {
+        operation.get("operationId"): operation
+        for path_item in openapi.get("paths", {}).values()
+        for operation in path_item.values()
+        if isinstance(operation, dict) and operation.get("operationId")
+    }
+    for example in examples["restExamples"]:
+        operation = operation_entries.get(example["operationId"])
+        if operation is None:
+            raise SystemExit(f"admissions REST example operation is missing: {example['operationId']}")
+        required_headers = set(example.get("requiredHeaders", []))
+        parameter_names = {parameter.get("$ref", "").rsplit("/", 1)[-1] for parameter in operation.get("parameters", [])}
+        expected_headers = {"IdempotencyKey", "CorrelationId"}
+        if not expected_headers.issubset(parameter_names) or required_headers != {"Idempotency-Key", "X-Correlation-Id"}:
+            raise SystemExit(f"admissions REST example headers are incomplete: {example['operationId']}")
+        request_schema = operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
+        if request_schema is None:
+            raise SystemExit(f"admissions REST example has no request schema: {example['operationId']}")
+        validate_instance(example["body"], request_schema, root / "openapi/v1/openapi.yaml", openapi, f"$.restExamples.{example['operationId']}")
     for name, schema_name in (("student.application.submitted", "application-submitted-event"), ("student.enrolled", "student-enrolled-event")):
         event = next(event for event in json.loads((root / "fixtures/admissions-events.json").read_text())["events"] if event["type"] == name)
         path = root / f"json-schema/v1/{schema_name}.schema.json"

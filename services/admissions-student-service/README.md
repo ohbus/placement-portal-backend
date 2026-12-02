@@ -29,3 +29,9 @@ one application-to-student link, one enrolment outcome, and one
 
 Application events contain identifiers and institution scope only. Applicant
 names, contact details, and document bytes remain outside event payloads.
+
+The executable REST examples and lifecycle fixture are checked by `make contracts`
+in `contracts/fixtures/admissions-document-examples.json`; the corresponding
+event examples are validated against the versioned schemas in
+`contracts/fixtures/admissions-events.json`. Idempotency uses the command's
+`Idempotency-Key` together with institution scope and command intent.

@@ -46,7 +46,7 @@ checkbox. A checkbox is not complete until its stated evidence exists.
 - [ ] 4.2 Implement enrolment, exactly-once student creation, stable application-to-student linkage, the `student.enrolled` event, and idempotency; verify duplicate commands/events create one student, one linkage, one event, and one business effect.
 - [ ] 4.3 Implement document metadata, upload validation, checksum handling, ClamAV quarantine, private MinIO storage, generated-document coordination, and expiring authorized download; verify clean upload, malware quarantine, cross-tenant denial, and storage failure recovery.
 - [ ] 4.4 Add admissions and document unit, contract, authorization, outbox/inbox, and end-to-end tests with synthetic fixtures; verify application-to-enrolment and transcript-document references are auditable and contain no PII in events or telemetry.
-- [ ] 4.5 Document admissions state transitions, document lifecycle, idempotency keys, and REST/event examples; verify the examples validate against the checked-in contracts.
+- [x] 4.5 Document admissions state transitions, document lifecycle, idempotency keys, and REST/event examples; verify the examples validate against the checked-in contracts. `make contracts` validates the synthetic REST examples against OpenAPI request schemas and the event examples against versioned JSON schemas.
 
 ## 5. Parallel domain wave: academics and attendance
 

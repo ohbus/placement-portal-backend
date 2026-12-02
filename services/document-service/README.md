@@ -23,3 +23,8 @@ capability expires after five minutes. Repeating an upload with the same key
 and intent returns the original document; changing the intent with that key
 returns a conflict. Document content is never placed in Kafka events or
 structured logs.
+
+The documented lifecycle and admissions REST examples are kept executable in
+`contracts/fixtures/admissions-document-examples.json` and validated by
+`make contracts`, keeping `PENDING_SCAN → AVAILABLE` and
+`PENDING_SCAN → QUARANTINED` behavior aligned with checked-in contracts.
