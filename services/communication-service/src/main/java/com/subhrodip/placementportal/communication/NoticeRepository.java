@@ -8,6 +8,10 @@ public interface NoticeRepository {
 
     Optional<StoredNotice> findById(UUID institutionId, UUID noticeId);
 
+    boolean replayRecorded(UUID institutionId, UUID noticeId, String idempotencyKey);
+
+    void recordReplay(UUID institutionId, UUID noticeId, String idempotencyKey);
+
     void insert(StoredNotice notice);
 
     void recordAttempt(UUID noticeId, UUID recipientId, DeliveryState state, int attempts,

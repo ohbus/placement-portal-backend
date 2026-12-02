@@ -10,6 +10,11 @@ import java.util.UUID;
 final class InMemoryNoticeRepository implements NoticeRepository {
     final Map<UUID, StoredNotice> notices = new HashMap<>();
     final List<AuditEntry> audits = new ArrayList<>();
+    final Map<String, Boolean> replays = new HashMap<>();
+    boolean replayConflict;
+    NoticeException.Code replayFailure;
+    boolean removeOnReplayConflict;
+    boolean removeAfterAttempt;
 
     @Override
     public Optional<StoredNotice> findByIdempotency(UUID institutionId, String idempotencyKey) {
@@ -20,6 +25,27 @@ final class InMemoryNoticeRepository implements NoticeRepository {
     @Override
     public Optional<StoredNotice> findById(UUID institutionId, UUID noticeId) {
         return Optional.ofNullable(notices.get(noticeId)).filter(notice -> notice.institutionId().equals(institutionId));
+    }
+
+    @Override
+    public boolean replayRecorded(UUID institutionId, UUID noticeId, String idempotencyKey) {
+        return replays.containsKey(replayKey(institutionId, noticeId, idempotencyKey));
+    }
+
+    @Override
+    public void recordReplay(UUID institutionId, UUID noticeId, String idempotencyKey) {
+        if (replayFailure != null) {
+            throw new NoticeException(replayFailure);
+        }
+        if (replayConflict) {
+            if (removeOnReplayConflict) {
+                notices.remove(noticeId);
+            }
+            throw new NoticeException(NoticeException.Code.IDEMPOTENCY_CONFLICT);
+        }
+        if (replays.putIfAbsent(replayKey(institutionId, noticeId, idempotencyKey), Boolean.TRUE) != null) {
+            throw new NoticeException(NoticeException.Code.IDEMPOTENCY_CONFLICT);
+        }
     }
 
     @Override
@@ -42,6 +68,9 @@ final class InMemoryNoticeRepository implements NoticeRepository {
                 notice.fingerprint(), notice.templateName(), notice.templateVersion(), notice.audience(), notice.subject(),
                 notice.body(), notice.state(), notice.correlationId(), notice.traceparent(), notice.actorReference(),
                 notice.createdAt(), recipients));
+        if (removeAfterAttempt) {
+            notices.remove(noticeId);
+        }
     }
 
     @Override
@@ -53,5 +82,9 @@ final class InMemoryNoticeRepository implements NoticeRepository {
     public String latestIntegrityHash(UUID institutionId) {
         return audits.stream().filter(entry -> entry.institutionId().equals(institutionId))
                 .reduce((first, second) -> second).map(AuditEntry::integrityHash).orElse("");
+    }
+
+    private static String replayKey(UUID institutionId, UUID noticeId, String idempotencyKey) {
+        return institutionId + "|" + noticeId + "|" + idempotencyKey;
     }
 }

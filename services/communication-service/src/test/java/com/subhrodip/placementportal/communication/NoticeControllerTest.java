@@ -30,6 +30,8 @@ final class NoticeControllerTest {
         assertEquals(HttpStatus.CREATED, created.getStatus());
         assertEquals(HttpStatus.OK, controller.find(OPERATOR, noticeId, INSTITUTION, "read", "MFA_RECENT").getStatus());
         assertEquals(HttpStatus.OK, controller.replay(OPERATOR, noticeId, INSTITUTION, "replay", "MFA_RECENT").getStatus());
+        assertEquals(HttpStatus.OK, controller.replay(OPERATOR, noticeId, INSTITUTION, "controller-replay-key",
+                "replay", "MFA_RECENT").getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.find(OPERATOR, noticeId, UUID.randomUUID(), "read", "MFA_RECENT").getStatus());
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, controller.publish(OPERATOR, "bad", correlation.toString(), "test",

@@ -103,9 +103,30 @@ public final class NoticeService {
     }
 
     public NoticeView replay(Authentication authentication, UUID institutionId, UUID noticeId, String reason, String mfa) {
+        return replay(authentication, institutionId, noticeId, null, reason, mfa);
+    }
+
+    public NoticeView replay(Authentication authentication, UUID institutionId, UUID noticeId,
+                             String idempotencyKey, String reason, String mfa) {
         NoticeAuthorization.requireOperator(authentication, institutionId, reason, mfa);
+        if (idempotencyKey != null && (idempotencyKey.isBlank() || idempotencyKey.length() > 128)) {
+            throw new NoticeException(NoticeException.Code.INVALID_REQUEST);
+        }
         StoredNotice notice = repository.findById(institutionId, noticeId)
                 .orElseThrow(() -> new NoticeException(NoticeException.Code.NOT_FOUND));
+        if (idempotencyKey != null) {
+            if (repository.replayRecorded(institutionId, noticeId, idempotencyKey)) {
+                return view(notice);
+            }
+            try {
+                repository.recordReplay(institutionId, noticeId, idempotencyKey);
+            } catch (NoticeException exception) {
+                if (exception.code() != NoticeException.Code.IDEMPOTENCY_CONFLICT) {
+                    throw exception;
+                }
+                return view(notice);
+            }
+        }
         appendAudit(notice, authentication.getName(), "NOTICE_REPLAY_REQUESTED", "SUCCESS", reason);
         for (StoredRecipient recipient : notice.recipients()) {
             if (recipient.state() == DeliveryState.SENT) {

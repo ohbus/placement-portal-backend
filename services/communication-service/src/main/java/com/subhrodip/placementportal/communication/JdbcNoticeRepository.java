@@ -32,6 +32,37 @@ public final class JdbcNoticeRepository implements NoticeRepository {
         return find("select * from notices where institution_id = ? and notice_id = ?", institutionId, noticeId);
     }
 
+    @Override
+    public boolean replayRecorded(UUID institutionId, UUID noticeId, String idempotencyKey) {
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select 1 from notice_replays where institution_id = ? and notice_id = ? and idempotency_key = ?")) {
+            statement.setObject(1, institutionId);
+            statement.setObject(2, noticeId);
+            statement.setString(3, idempotencyKey);
+            try (ResultSet results = statement.executeQuery()) {
+                return results.next();
+            }
+        } catch (SQLException exception) {
+            throw new NoticeException(NoticeException.Code.STORAGE_UNAVAILABLE, exception);
+        }
+    }
+
+    @Override
+    public void recordReplay(UUID institutionId, UUID noticeId, String idempotencyKey) {
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "insert into notice_replays(institution_id, notice_id, idempotency_key) values (?, ?, ?)")) {
+            statement.setObject(1, institutionId);
+            statement.setObject(2, noticeId);
+            statement.setString(3, idempotencyKey);
+            statement.executeUpdate();
+        } catch (SQLException exception) {
+            if ("23505".equals(exception.getSQLState())) {
+                throw new NoticeException(NoticeException.Code.IDEMPOTENCY_CONFLICT, exception);
+            }
+            throw new NoticeException(NoticeException.Code.STORAGE_UNAVAILABLE, exception);
+        }
+    }
+
     private Optional<StoredNotice> find(String sql, UUID institutionId, Object value) {
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, institutionId);

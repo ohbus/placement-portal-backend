@@ -63,8 +63,19 @@ public final class NoticeController {
     public HttpResponse<?> replay(Authentication authentication,
                                   @PathVariable UUID noticeId,
                                   @Header("X-Institution-Id") UUID institutionId,
+                                  @Header("Idempotency-Key") String idempotencyKey,
                                   @Header("X-Access-Reason") String reason,
                                   @Header("X-MFA-Assurance") String mfa) {
+        try {
+            return HttpResponse.ok(noticeService.replay(authentication, institutionId, noticeId, idempotencyKey,
+                    reason, mfa));
+        } catch (NoticeException exception) {
+            return problem(exception.code());
+        }
+    }
+
+    HttpResponse<?> replay(Authentication authentication, UUID noticeId, UUID institutionId,
+                           String reason, String mfa) {
         try {
             return HttpResponse.ok(noticeService.replay(authentication, institutionId, noticeId, reason, mfa));
         } catch (NoticeException exception) {

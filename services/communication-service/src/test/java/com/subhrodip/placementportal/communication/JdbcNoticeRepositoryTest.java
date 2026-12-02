@@ -36,6 +36,11 @@ final class JdbcNoticeRepositoryTest {
         assertEquals(notice.noticeId(), repository.findByIdempotency(INSTITUTION, "key").orElseThrow().noticeId());
         assertEquals(notice.noticeId(), repository.findById(INSTITUTION, notice.noticeId()).orElseThrow().noticeId());
         assertFalse(repository.findById(INSTITUTION, UUID.randomUUID()).isPresent());
+        assertFalse(repository.replayRecorded(INSTITUTION, notice.noticeId(), "replay-key"));
+        repository.recordReplay(INSTITUTION, notice.noticeId(), "replay-key");
+        assertEquals(true, repository.replayRecorded(INSTITUTION, notice.noticeId(), "replay-key"));
+        assertEquals(NoticeException.Code.IDEMPOTENCY_CONFLICT, assertThrows(NoticeException.class,
+                () -> repository.recordReplay(INSTITUTION, notice.noticeId(), "replay-key")).code());
         StoredRecipient recipient = notice.recipients().getFirst();
         repository.recordAttempt(notice.noticeId(), recipient.recipientId(), DeliveryState.SENT, 1, "mailpit:1");
         assertEquals(DeliveryState.SENT, repository.findById(INSTITUTION, notice.noticeId()).orElseThrow()
@@ -55,6 +60,10 @@ final class JdbcNoticeRepositoryTest {
         assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
                 () -> repository.findById(INSTITUTION, UUID.randomUUID())).code());
         assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
+                () -> repository.replayRecorded(INSTITUTION, UUID.randomUUID(), "replay-key")).code());
+        assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
+                () -> repository.recordReplay(INSTITUTION, UUID.randomUUID(), "replay-key")).code());
+        assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
                 () -> repository.insert(notice())).code());
         assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
                 () -> repository.recordAttempt(UUID.randomUUID(), UUID.randomUUID(), DeliveryState.FAILED, 1, null)).code());
@@ -63,6 +72,15 @@ final class JdbcNoticeRepositoryTest {
                         "VIEW", "SUCCESS", "synthetic", UUID.randomUUID(), Instant.now(), "", "hash"))).code());
         assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
                 () -> repository.latestIntegrityHash(INSTITUTION)).code());
+    }
+
+    @Test
+    void duplicateNoticeInsertIsAnIdempotencyConflict() {
+        JdbcStub database = new JdbcStub();
+        database.duplicateNotice = true;
+        JdbcNoticeRepository repository = new JdbcNoticeRepository(database.dataSource());
+        assertEquals(NoticeException.Code.IDEMPOTENCY_CONFLICT, assertThrows(NoticeException.class,
+                () -> repository.insert(notice())).code());
     }
 
     private static StoredNotice notice() {
@@ -77,7 +95,9 @@ final class JdbcNoticeRepositoryTest {
         final Map<UUID, Map<String, Object>> notices = new HashMap<>();
         final List<Map<String, Object>> recipients = new ArrayList<>();
         final List<String> hashes = new ArrayList<>();
+        final List<Map<String, Object>> replays = new ArrayList<>();
         boolean fail;
+        boolean duplicateNotice;
 
         DataSource dataSource() {
             return proxy(DataSource.class, (proxy, method, args) -> method.getName().equals("getConnection")
@@ -125,6 +145,13 @@ final class JdbcNoticeRepositoryTest {
             if (sql.contains("integrity_hash")) {
                 return hashes.isEmpty() ? List.of() : List.of(Map.of("integrity_hash", hashes.getLast()));
             }
+            if (sql.contains("notice_replays")) {
+                UUID institution = (UUID) parameters.get(1);
+                UUID noticeId = (UUID) parameters.get(2);
+                String key = (String) parameters.get(3);
+                return replays.stream().filter(row -> row.get("institution_id").equals(institution)
+                        && row.get("notice_id").equals(noticeId) && row.get("idempotency_key").equals(key)).toList();
+            }
             if (sql.contains("notice_recipients")) {
                 UUID noticeId = (UUID) parameters.get(1);
                 return recipients.stream().filter(row -> row.get("notice_id").equals(noticeId)).toList();
@@ -136,8 +163,11 @@ final class JdbcNoticeRepositoryTest {
                     : row.get("notice_id").equals(value))).toList();
         }
 
-        private int update(String sql, Map<Integer, Object> parameters) {
+        private int update(String sql, Map<Integer, Object> parameters) throws SQLException {
             if (sql.startsWith("insert into notices")) {
+                if (duplicateNotice) {
+                    throw new SQLException("duplicate", "23505");
+                }
                 Map<String, Object> row = new HashMap<>();
                 row.put("notice_id", parameters.get(1));
                 row.put("institution_id", parameters.get(2));
@@ -178,6 +208,15 @@ final class JdbcNoticeRepositoryTest {
                 });
             } else if (sql.startsWith("insert into notice_audit")) {
                 hashes.add((String) parameters.get(12));
+            } else if (sql.startsWith("insert into notice_replays")) {
+                Map<String, Object> row = new HashMap<>();
+                row.put("institution_id", parameters.get(1));
+                row.put("notice_id", parameters.get(2));
+                row.put("idempotency_key", parameters.get(3));
+                if (replays.stream().anyMatch(existing -> existing.equals(row))) {
+                    throw new SQLException("duplicate", "23505");
+                }
+                replays.add(row);
             }
             return 1;
         }

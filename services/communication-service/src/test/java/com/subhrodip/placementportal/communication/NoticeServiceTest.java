@@ -40,6 +40,60 @@ final class NoticeServiceTest {
     }
 
     @Test
+    void concurrentReplayConflictReturnsDurableNotice() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        NoticeService service = service(repository, new RecordingAdapter(0), new RecordingAdapter(0));
+        NoticeView notice = service.publish(OPERATOR, "notice-replay-race", CORRELATION.toString(), "publish", "MFA_RECENT",
+                command(new RecipientCommand("student", NoticeChannel.EMAIL, "student@example.edu")));
+        repository.replayConflict = true;
+
+        assertEquals(notice, service.replay(OPERATOR, INSTITUTION, notice.noticeId(), "race-key", "replay", "MFA_RECENT"));
+    }
+
+    @Test
+    void replayRejectsInvalidOrUnavailableIdempotency() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        NoticeService service = service(repository, new RecordingAdapter(0), new RecordingAdapter(0));
+        NoticeView notice = service.publish(OPERATOR, "notice-replay-invalid", CORRELATION.toString(), "publish", "MFA_RECENT",
+                command(new RecipientCommand("student", NoticeChannel.EMAIL, "student@example.edu")));
+        assertEquals(NoticeException.Code.INVALID_REQUEST, assertThrows(NoticeException.class,
+                () -> service.replay(OPERATOR, INSTITUTION, notice.noticeId(), " ", "replay", "MFA_RECENT")).code());
+        repository.replayFailure = NoticeException.Code.STORAGE_UNAVAILABLE;
+        assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
+                () -> service.replay(OPERATOR, INSTITUTION, notice.noticeId(), "storage-key", "replay", "MFA_RECENT")).code());
+    }
+
+    @Test
+    void replayConflictReturnsOriginalDurableNotice() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        NoticeService service = service(repository, new RecordingAdapter(0), new RecordingAdapter(0));
+        NoticeView notice = service.publish(OPERATOR, "notice-replay-missing", CORRELATION.toString(), "publish", "MFA_RECENT",
+                command(new RecipientCommand("student", NoticeChannel.EMAIL, "student@example.edu")));
+        repository.replayConflict = true;
+        repository.removeOnReplayConflict = true;
+        assertEquals(notice, service.replay(OPERATOR, INSTITUTION, notice.noticeId(), "missing-key", "replay", "MFA_RECENT"));
+    }
+
+    @Test
+    void replayFailsClosedWhenFinalNoticeReadIsUnavailable() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        NoticeService service = service(repository, new RecordingAdapter(3), new RecordingAdapter(0));
+        NoticeView notice = service.publish(OPERATOR, "notice-replay-final-read", CORRELATION.toString(), "publish", "MFA_RECENT",
+                command(new RecipientCommand("student", NoticeChannel.EMAIL, "student@example.edu")));
+        repository.removeAfterAttempt = true;
+        assertEquals(NoticeException.Code.STORAGE_UNAVAILABLE, assertThrows(NoticeException.class,
+                () -> service.replay(OPERATOR, INSTITUTION, notice.noticeId(), "replay", "MFA_RECENT")).code());
+    }
+
+    @Test
+    void replayRejectsMalformedIdempotencyKey() {
+        NoticeService service = service(new InMemoryNoticeRepository(), new RecordingAdapter(0), new RecordingAdapter(0));
+        UUID noticeId = UUID.randomUUID();
+        assertThrows(NoticeException.class,
+                () -> service.replay(OPERATOR, INSTITUTION, noticeId, " ", "replay", "MFA_RECENT"));
+    }
+
+    @Test
     void persistsTraceparentAcrossNoticeAndAuditEntries() {
         InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
         String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
@@ -84,6 +138,20 @@ final class NoticeServiceTest {
         assertEquals(NoticeState.SENT, replayed.state());
         assertEquals(1, email.sent.size());
         assertEquals(1, service.replay(OPERATOR, INSTITUTION, failed.noticeId(), "replay-again", "MFA_RECENT").sentCount());
+    }
+
+    @Test
+    void replayIdempotencyKeyPreventsDuplicateReplayWork() {
+        InMemoryNoticeRepository repository = new InMemoryNoticeRepository();
+        NoticeService service = service(repository, new RecordingAdapter(0), new RecordingAdapter(0));
+        NoticeView notice = service.publish(OPERATOR, "notice-replay-key", CORRELATION.toString(), "publish", "MFA_RECENT",
+                command(new RecipientCommand("student", NoticeChannel.EMAIL, "student@example.edu")));
+
+        NoticeView first = service.replay(OPERATOR, INSTITUTION, notice.noticeId(), "replay-key", "replay", "MFA_RECENT");
+        NoticeView duplicate = service.replay(OPERATOR, INSTITUTION, notice.noticeId(), "replay-key", "replay-again", "MFA_RECENT");
+
+        assertEquals(first, duplicate);
+        assertEquals(3, repository.audits.size());
     }
 
     @Test
@@ -149,6 +217,16 @@ final class NoticeServiceTest {
                 @Override
                 public Optional<StoredNotice> findById(UUID institutionId, UUID noticeId) {
                     return committed.findById(institutionId, noticeId);
+                }
+
+                @Override
+                public boolean replayRecorded(UUID institutionId, UUID noticeId, String idempotencyKey) {
+                    return committed.replayRecorded(institutionId, noticeId, idempotencyKey);
+                }
+
+                @Override
+                public void recordReplay(UUID institutionId, UUID noticeId, String idempotencyKey) {
+                    committed.recordReplay(institutionId, noticeId, idempotencyKey);
                 }
 
                 @Override
