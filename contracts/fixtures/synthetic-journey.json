@@ -1,0 +1,101 @@
+{
+  "fixture": "synthetic-student-journey-v1",
+  "synthetic": true,
+  "institutionId": "00000000-0000-0000-0000-000000000001",
+  "studentId": "00000000-0000-0000-0000-000000000121",
+  "stages": [
+    {
+      "name": "application",
+      "service": "admissions-student-service",
+      "endpoint": "POST /api/v1/applications",
+      "state": "SUBMITTED",
+      "id": "00000000-0000-0000-0000-000000000111",
+      "evidence": "services/admissions-student-service/src/test/java/com/subhrodip/placementportal/admissions/AdmissionServiceIntegrationTest.java#enrolsAcceptedApplicationExactlyOnceWithStableStudentAndEvent"
+    },
+    {
+      "name": "enrolment",
+      "service": "admissions-student-service",
+      "endpoint": "POST /api/v1/enrolments",
+      "state": "ENROLLED",
+      "id": "00000000-0000-0000-0000-000000000122",
+      "evidence": "services/admissions-student-service/src/test/java/com/subhrodip/placementportal/admissions/AdmissionServiceIntegrationTest.java#enrolsAcceptedApplicationExactlyOnceWithStableStudentAndEvent"
+    },
+    {
+      "name": "registration",
+      "service": "academics-attendance-service",
+      "endpoint": "POST /api/v1/academics/registrations",
+      "state": "ACTIVE",
+      "id": "00000000-0000-0000-0000-000000000131",
+      "evidence": "services/academics-attendance-service/src/test/java/com/subhrodip/placementportal/academics/AcademicServiceIntegrationTest.java#academicAndAttendanceJourneyIsScopedIdempotentAndLockable"
+    },
+    {
+      "name": "attendance",
+      "service": "academics-attendance-service",
+      "endpoint": "POST /api/v1/academics/attendance/marks",
+      "state": "PRESENT",
+      "id": "00000000-0000-0000-0000-000000000141",
+      "evidence": "services/academics-attendance-service/src/test/java/com/subhrodip/placementportal/academics/AcademicServiceIntegrationTest.java#academicAndAttendanceJourneyIsScopedIdempotentAndLockable"
+    },
+    {
+      "name": "fee",
+      "service": "finance-service",
+      "endpoint": "POST /api/v1/finance/demands",
+      "state": "OUTSTANDING",
+      "id": "00000000-0000-0000-0000-000000000151",
+      "evidence": "services/finance-service/src/test/java/com/subhrodip/placementportal/finance/FinanceServiceIntegrationTest.java#feeStructureAndInstalmentAreScopedAndIdempotent"
+    },
+    {
+      "name": "assessment",
+      "service": "assessment-result-service",
+      "endpoint": "POST /api/v1/assessment/marks",
+      "state": "RECORDED",
+      "id": "00000000-0000-0000-0000-000000000161",
+      "evidence": "services/assessment-result-service/src/test/java/com/subhrodip/placementportal/assessment/AssessmentServicePostgresTest.java#gatesPublicationAndPreservesCorrectionHistory"
+    },
+    {
+      "name": "result",
+      "service": "assessment-result-service",
+      "endpoint": "POST /api/v1/assessment/results/{institutionId}/{examinationId}/{studentId}/publish",
+      "state": "PUBLISHED",
+      "id": "00000000-0000-0000-0000-000000000171",
+      "evidence": "services/assessment-result-service/src/test/java/com/subhrodip/placementportal/assessment/AssessmentServicePostgresTest.java#gatesPublicationAndPreservesCorrectionHistory"
+    },
+    {
+      "name": "transcript",
+      "service": "assessment-result-service",
+      "endpoint": "POST /api/v1/assessment/transcripts/{institutionId}/{studentId}",
+      "state": "AVAILABLE",
+      "id": "00000000-0000-0000-0000-000000000181",
+      "evidence": "services/assessment-result-service/src/test/java/com/subhrodip/placementportal/assessment/AssessmentServicePostgresTest.java#transcriptIsPrivateExpiringAndTenantScoped"
+    }
+  ],
+  "securityAssertions": [
+    {
+      "name": "missing-reason",
+      "expected": "ACCESS_REASON_REQUIRED",
+      "evidence": "scripts/stack-e2e.sh"
+    },
+    {
+      "name": "invalid-bearer",
+      "expected": "HTTP_401",
+      "evidence": "scripts/stack-e2e.sh"
+    },
+    {
+      "name": "cross-tenant-transcript",
+      "expected": "DENIED",
+      "evidence": "services/assessment-result-service/src/test/java/com/subhrodip/placementportal/assessment/AssessmentServicePostgresTest.java#transcriptIsPrivateExpiringAndTenantScoped"
+    }
+  ],
+  "runtimeBoundary": {
+    "gatewayExposed": ["/api/v1/health", "/api/v1/topology"],
+    "domainStages": "direct-service-integration-evidence",
+    "gatewayDomainJourney": "not-claimed"
+  },
+  "expected": {
+    "oneInstitution": true,
+    "oneStudent": true,
+    "orderedStages": true,
+    "syntheticOnly": true,
+    "noGatewayDomainClaim": true
+  }
+}
