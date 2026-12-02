@@ -352,7 +352,19 @@ public final class AcademicService {
     }
 
     public long shortage(Authentication authentication, UUID institutionId, UUID studentId, String reason) {
-        return shortageReport(authentication, institutionId, studentId, reason, AttendancePolicy.defaults()).absentSessions();
+        AcademicAuthorization.requireInstitution(authentication, institutionId, reason);
+        if (studentId == null) throw invalid();
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select count(*) from attendance_marks m where m.institution_id=? and m.student_id=? and m.status='ABSENT'")) {
+            statement.setObject(1, institutionId);
+            statement.setObject(2, studentId);
+            try (ResultSet rs = statement.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE", "database is unavailable");
+        }
     }
 
     public AttendanceReport shortageReport(Authentication authentication, UUID institutionId, UUID studentId,
