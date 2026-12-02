@@ -21,6 +21,7 @@ groups:
   - name: placement-portal-analytics
     interval: 30s
     rules:
+      # shortcut: a newly observed nonzero counter may predate monitoring; add an event-time gauge if startup false positives matter.
       - alert: AnalyticsKpiStale
         expr: >-
           sum by (kpi) (

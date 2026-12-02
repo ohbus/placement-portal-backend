@@ -14,6 +14,8 @@ handles the first query creating a nonzero counter. Aggregation retains only
 the bounded KPI name and warning severity. A fresh query does not cancel other
 recent stale queries; the alert clears after the stale observations expire.
 This signal is query-driven: it cannot detect an unqueried stale projection.
+When monitoring first observes an existing nonzero counter, it conservatively
+alerts for up to five minutes even if that query predates monitoring.
 
 `make telemetry` checks the rule contract. Run the synthetic Prometheus rule
 fixtures with the same image as Compose:
