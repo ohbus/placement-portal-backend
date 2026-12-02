@@ -573,14 +573,15 @@ public final class AdmissionService {
                 "awardingInstitutionId", enrolment.awardingInstitutionId()));
         validateStudentEnrolledEvent(event);
         try (PreparedStatement statement = connection.prepareStatement(
-                "insert into outbox_events(event_id, topic, event_key, payload, attempts, available_at, correlation_id) "
-                        + "values (?, ?, ?, cast(? as jsonb), 0, ?, ?)")) {
+                "insert into outbox_events(event_id, topic, event_key, payload, attempts, available_at, correlation_id, traceparent) "
+                        + "values (?, ?, ?, cast(? as jsonb), 0, ?, ?, ?)")) {
             statement.setObject(1, eventId);
             statement.setString(2, "student.enrolled.v1");
             statement.setString(3, enrolment.studentId().toString());
             statement.setString(4, json(event));
             statement.setTimestamp(5, Timestamp.from(enrolment.enrolledAt()));
             statement.setObject(6, correlationId);
+            statement.setString(7, traceparent);
             statement.executeUpdate();
         }
     }

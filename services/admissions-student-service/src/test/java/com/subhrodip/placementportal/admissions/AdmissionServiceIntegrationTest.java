@@ -543,7 +543,7 @@ class AdmissionServiceIntegrationTest {
              var students = connection.prepareStatement("select count(*) from students where source_application_id = ?");
              var links = connection.prepareStatement("select count(*) from application_student_links where application_id = ?");
              var enrolments = connection.prepareStatement("select count(*) from enrolments where application_id = ?");
-             var events = connection.prepareStatement("select count(*), min(payload::text) from outbox_events where topic = 'student.enrolled.v1' and event_key = ?");
+             var events = connection.prepareStatement("select count(*), min(payload::text), min(traceparent) from outbox_events where topic = 'student.enrolled.v1' and event_key = ?");
              var audit = connection.prepareStatement("select traceparent from audit_records where action = 'admissions.transition-application' and target_id = ? order by created_at limit 1")) {
             students.setObject(1, application.applicationId());
             links.setObject(1, application.applicationId());
@@ -568,6 +568,7 @@ class AdmissionServiceIntegrationTest {
                 assertTrue(result.getString(2).contains("student.enrolled"));
                 assertTrue(result.getString(2).contains(first.studentId().toString()));
                 assertTrue(result.getString(2).contains(traceparent));
+                assertEquals(traceparent, result.getString(3));
                 assertFalse(result.getString(2).contains("enrol-applicant"));
             }
             try (ResultSet result = audit.executeQuery()) {
