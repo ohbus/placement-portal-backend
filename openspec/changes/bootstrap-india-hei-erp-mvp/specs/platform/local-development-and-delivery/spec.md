@@ -254,7 +254,9 @@ The system SHALL build every non-admin service as a fat JAR, GraalVM native exec
 - **THEN** it produces separately named amd64 and arm64/aarch64 executables and
   OCI images for every application service on matching architecture runners,
   with serialized low-resource execution, a bounded job timeout, and
-  architecture metadata verified
+  architecture metadata verified; each verified executable is staged into the
+  non-ignored Docker build context for packaging and that temporary staging is
+  removed after the matrix job, including failure paths
 
 ### Requirement: Application OCI builds are Docker-first and hardened
 Every application OCI image SHALL use a multi-stage Dockerfile, a pinned

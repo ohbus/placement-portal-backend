@@ -48,6 +48,14 @@ if "HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD kill -0 1" not in nat
     raise SystemExit("native OCI Dockerfile must use a portable bounded liveness healthcheck")
 if 'verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" "${{ matrix.arch }}"' not in workflow_text:
     raise SystemExit("native CI matrix is missing architecture-specific executable verification")
+if 'mkdir -p "native-staging/${{ matrix.service }}"' not in workflow_text or '"native-staging/${{ matrix.service }}/${{ matrix.service }}"' not in workflow_text:
+    raise SystemExit("native CI matrix must stage verified executables outside ignored build paths")
+if '--build-arg NATIVE_BINARY="native-staging/${{ matrix.service }}/${{ matrix.service }}"' not in workflow_text:
+    raise SystemExit("native OCI build must receive the staged executable path")
+if 'run: rm -rf "native-staging/${{ matrix.service }}"' not in workflow_text:
+    raise SystemExit("native CI matrix must always remove temporary executable staging")
+if "ARG NATIVE_BINARY" not in native_dockerfile_text or 'COPY "${NATIVE_BINARY}" "/app/bin/${SERVICE}"' not in native_dockerfile_text:
+    raise SystemExit("native OCI Dockerfile must copy the CI-provided staged executable")
 
 matrix = re.search(r"artifact:\n(?P<body>(?:\s+- .+\n)+)", workflow_text)
 if not matrix:

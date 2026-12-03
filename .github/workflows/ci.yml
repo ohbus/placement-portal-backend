@@ -137,12 +137,18 @@ jobs:
         run: ./gradlew ":services:${{ matrix.service }}:nativeCompile" --no-daemon
       - name: Verify native executable artifact
         run: bash scripts/verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" "${{ matrix.arch }}"
+      - name: Stage native executable for Docker context
+        run: |
+          mkdir -p "native-staging/${{ matrix.service }}"
+          cp "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" \
+            "native-staging/${{ matrix.service }}/${{ matrix.service }}"
       - name: Build native OCI image
         run: >-
           docker build --platform "${{ matrix.platform }}"
           --file infra/docker/native-service.Dockerfile
           --build-arg SERVICE="${{ matrix.service }}"
           --build-arg PORT=8080
+          --build-arg NATIVE_BINARY="native-staging/${{ matrix.service }}/${{ matrix.service }}"
           --tag "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
           .
       - name: Verify native OCI architecture
@@ -170,6 +176,9 @@ jobs:
       - name: Remove native image
         if: always()
         run: docker image rm --force "ci-native-${{ matrix.service }}:${{ matrix.arch }}" || true
+      - name: Remove native staging
+        if: always()
+        run: rm -rf "native-staging/${{ matrix.service }}"
 
   full-verification:
     runs-on: ubuntu-latest
