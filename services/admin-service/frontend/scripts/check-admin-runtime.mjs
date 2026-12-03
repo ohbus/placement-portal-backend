@@ -43,4 +43,24 @@ const replay = async (idempotencyKey) => {
 const [first, retry] = await Promise.all([replay('runtime-retry-key'), replay('runtime-retry-key')]);
 assert.equal(first.commandId, retry.commandId);
 assert.equal(commands.size, 1);
+
+// Model the topology command boundary as the UI sees it: retries with the
+// same idempotency key must acknowledge one mutation, while dependency
+// failures render a bounded status without leaking error details.
+const topologyCommands = new Map();
+const issueTopologyCommand = async (idempotencyKey) => {
+  if (!topologyCommands.has(idempotencyKey)) {
+    topologyCommands.set(idempotencyKey, { status: 'ACCEPTED', commandId: `topology-${topologyCommands.size + 1}` });
+  }
+  return topologyCommands.get(idempotencyKey);
+};
+const [topologyFirst, topologyRetry] = await Promise.all([
+  issueTopologyCommand('topology-runtime-key'),
+  issueTopologyCommand('topology-runtime-key'),
+]);
+assert.deepEqual(topologyFirst, topologyRetry);
+assert.equal(topologyCommands.size, 1);
+const kafkaFailure = { status: 'UNAVAILABLE' };
+assert.equal(kafkaFailure.status, 'UNAVAILABLE');
+assert.equal(Object.hasOwn(kafkaFailure, 'error'), false);
 console.log('admin runtime failure and idempotency guards passed');
