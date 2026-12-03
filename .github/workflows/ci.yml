@@ -120,7 +120,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           cache: gradle
       - name: Build native executable
-        run: ./gradlew ":services/${{ matrix.service }}:nativeCompile" --no-daemon
+        run: ./gradlew ":services:${{ matrix.service }}:nativeCompile" --no-daemon
       - name: Verify native executable artifact
         run: bash scripts/verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}"
 
