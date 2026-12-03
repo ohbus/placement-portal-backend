@@ -290,7 +290,7 @@ public final class FinanceService {
                     throw new FinanceException(FinanceError.NOT_FOUND);
                 }
                 if (!callback && !operatorPayment) {
-                    authorization.requireStudentOwner(authentication, institutionId, demand.studentId());
+                    authorization.requirePaymentActor(authentication, institutionId, demand.studentId(), reason);
                 }
                 PaymentView prior = findRequestByKey(connection, institutionId, key, callback);
                 String intent = intent(amount, providerReference, demandId, outcome);

@@ -5,6 +5,7 @@ import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Singleton;
 
 import java.util.Collection;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -43,7 +44,7 @@ final class FinanceAuthorization {
 
     void requireOperator(Authentication authentication, UUID institutionId, String reason) {
         requireInstitution(authentication, institutionId);
-        if (reason == null || reason.isBlank() || !authentication.getRoles().contains("finance.operator")
+        if (reason == null || reason.isBlank() || !hasRole(authentication, "finance.operator")
                 || !"MFA_RECENT".equals(authentication.getAttributes().get("mfa_assurance"))
                 || !mfaSource.equals(authentication.getAttributes().get("mfa_assurance_source"))) {
             throw new FinanceException(FinanceError.FORBIDDEN);
@@ -52,7 +53,7 @@ final class FinanceAuthorization {
 
     void requireCallback(Authentication authentication, UUID institutionId) {
         requireInstitution(authentication, institutionId);
-        if (!authentication.getRoles().contains("finance.callback")
+        if (!hasRole(authentication, "finance.callback")
                 || !"local".equals(authentication.getAttributes().get("payment_adapter"))) {
             throw new FinanceException(FinanceError.FORBIDDEN);
         }
@@ -60,9 +61,38 @@ final class FinanceAuthorization {
 
     void requireStudentOwner(Authentication authentication, UUID institutionId, UUID studentId) {
         requireInstitution(authentication, institutionId);
-        if (studentId == null || !authentication.getRoles().contains("student")
+        if (studentId == null || !hasRole(authentication, "student")
                 || !studentId.toString().equals(authentication.getAttributes().get("student_id"))) {
             throw new FinanceException(FinanceError.FORBIDDEN);
         }
+    }
+
+    void requirePaymentActor(Authentication authentication, UUID institutionId, UUID studentId, String reason) {
+        requireInstitution(authentication, institutionId);
+        if (hasRole(authentication, "student")) {
+            requireStudentOwner(authentication, institutionId, studentId);
+            return;
+        }
+        if (reason == null || reason.isBlank() || !hasRole(authentication, "finance.operator")
+                || !"MFA_RECENT".equals(authentication.getAttributes().get("mfa_assurance"))
+                || !mfaSource.equals(authentication.getAttributes().get("mfa_assurance_source"))) {
+            throw new FinanceException(FinanceError.FORBIDDEN);
+        }
+    }
+
+    private static boolean hasRole(Authentication authentication, String role) {
+        String normalized = "ROLE_" + role.toUpperCase(Locale.ROOT).replace('-', '_').replace('.', '_');
+        if (authentication.getRoles().contains(role) || authentication.getRoles().contains(normalized)) return true;
+        Object direct = authentication.getAttributes().get("roles");
+        if (containsRole(direct, role, normalized)) return true;
+        Object realmAccess = authentication.getAttributes().get("realm_access");
+        return realmAccess instanceof Map<?, ?> claims && containsRole(claims.get("roles"), role, normalized);
+    }
+
+    private static boolean containsRole(Object value, String role, String normalized) {
+        if (value instanceof Collection<?> values) {
+            return values.stream().map(String::valueOf).anyMatch(item -> item.equals(role) || item.equals(normalized));
+        }
+        return value != null && (value.toString().equals(role) || value.toString().equals(normalized));
     }
 }

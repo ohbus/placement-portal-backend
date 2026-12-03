@@ -50,6 +50,14 @@ final class FinanceAuthorizationTest {
             assertThrows(FinanceException.class, () -> authorization.requireOperator(
                     Authentication.build("subject", List.of("finance.operator"), claims), INSTITUTION, "approval"));
         }
+        Map<String, Object> directRoles = claims();
+        directRoles.put("roles", List.of("finance.operator"));
+        assertDoesNotThrow(() -> authorization.requireOperator(
+                Authentication.build("subject", List.of(), directRoles), INSTITUTION, "approval"));
+        Map<String, Object> realmRoles = claims();
+        realmRoles.put("realm_access", Map.of("roles", List.of("finance.operator")));
+        assertDoesNotThrow(() -> authorization.requireOperator(
+                Authentication.build("subject", List.of(), realmRoles), INSTITUTION, "approval"));
     }
 
     @Test
@@ -70,6 +78,63 @@ final class FinanceAuthorizationTest {
         assertDoesNotThrow(() -> authorization.requireStudentOwner(actor(List.of("student")), INSTITUTION, STUDENT));
         assertThrows(FinanceException.class, () -> authorization.requireStudentOwner(actor(List.of("student")), INSTITUTION, UUID.randomUUID()));
         assertThrows(FinanceException.class, () -> authorization.requireStudentOwner(actor(List.of("finance.operator")), INSTITUTION, STUDENT));
+    }
+
+    @Test
+    void paymentRolesAreReadFromKeycloakClaims() {
+        Map<String, Object> claims = claims();
+        claims.put("roles", List.of("student"));
+        assertDoesNotThrow(() -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), claims), INSTITUTION, STUDENT, "payment"));
+        Map<String, Object> realmRoles = claims();
+        realmRoles.put("realm_access", Map.of("roles", List.of("student")));
+        assertDoesNotThrow(() -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), realmRoles), INSTITUTION, STUDENT, "payment"));
+        assertDoesNotThrow(() -> authorization.requirePaymentActor(
+                actor(List.of("finance.operator")), INSTITUTION, STUDENT, "operator payment"));
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                actor(List.of()), INSTITUTION, STUDENT, "operator payment"));
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                actor(List.of("finance.operator")), INSTITUTION, STUDENT, null));
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                actor(List.of("finance.operator")), INSTITUTION, STUDENT, " "));
+        Map<String, Object> staleMfa = claims();
+        staleMfa.put("mfa_assurance", "MFA_STALE");
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of("finance.operator"), staleMfa), INSTITUTION, STUDENT,
+                "operator payment"));
+        Map<String, Object> wrongSource = claims();
+        wrongSource.put("mfa_assurance_source", "untrusted");
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of("finance.operator"), wrongSource), INSTITUTION, STUDENT,
+                "operator payment"));
+        Map<String, Object> prefixed = claims();
+        prefixed.put("roles", List.of("ROLE_FINANCE_OPERATOR"));
+        assertDoesNotThrow(() -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), prefixed), INSTITUTION, STUDENT, "operator payment"));
+        assertDoesNotThrow(() -> authorization.requireOperator(
+                actor(List.of("ROLE_FINANCE_OPERATOR")), INSTITUTION, "approval"));
+        Map<String, Object> noRoles = claims();
+        noRoles.put("roles", List.of("other"));
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), noRoles), INSTITUTION, STUDENT, "operator payment"));
+        Map<String, Object> scalarOther = claims();
+        scalarOther.put("roles", "other");
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), scalarOther), INSTITUTION, STUDENT, "operator payment"));
+        Map<String, Object> scalarMatch = claims();
+        scalarMatch.put("roles", "finance.operator");
+        assertDoesNotThrow(() -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), scalarMatch), INSTITUTION, STUDENT, "operator payment"));
+        Map<String, Object> scalarPrefixed = claims();
+        scalarPrefixed.put("roles", "ROLE_FINANCE_OPERATOR");
+        assertDoesNotThrow(() -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), scalarPrefixed), INSTITUTION, STUDENT,
+                "operator payment"));
+        Map<String, Object> realmOther = claims();
+        realmOther.put("realm_access", Map.of("roles", List.of("other")));
+        assertThrows(FinanceException.class, () -> authorization.requirePaymentActor(
+                Authentication.build("subject", List.of(), realmOther), INSTITUTION, STUDENT, "operator payment"));
     }
 
     @Test
