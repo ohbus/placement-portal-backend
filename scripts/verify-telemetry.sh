@@ -121,7 +121,7 @@ NODE
       now_ns="$(date +%s%N)"
       start_ns="$((now_ns - 120000000000))"
       if loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
-        --data-urlencode "query={} |= \"$correlation\"" \
+        --data-urlencode "query={container=~\".+\"} |= \"$correlation\"" \
         --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" \
         && node -e 'const x=JSON.parse(process.argv[1]); const payload=JSON.stringify(x.data?.result || []); if (!x.data?.result?.length || !payload.includes("gateway-service")) process.exit(1)' "$loki_response"; then
         loki_found=true
