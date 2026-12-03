@@ -294,8 +294,9 @@ OpenSpec, documentation, or infrastructure checks.
 
 #### Scenario: Hosted Gradle checks are resource bounded
 - **WHEN** GitHub Actions runs the contract or full-verification Gradle checks
-- **THEN** Gradle parallel execution is disabled and the worker limit is bounded
-  to two so Testcontainers jobs do not compete for unbounded local resources
+- **THEN** Gradle parallel execution and JUnit parallel execution are disabled,
+  and the worker limit is one so Testcontainers jobs do not compete for local
+  resources
 
 ### Requirement: Quality gates are authoritative
 The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schema contract checks, unit and architecture tests, end-to-end contract tests, and the PostgreSQL/Kafka Testcontainers reliability integration tests in CI even when local hooks are bypassed. The ordinary `make check` target MAY remain Docker-free for local validation, but it SHALL NOT be treated as the complete CI-equivalent gate.
