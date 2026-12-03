@@ -156,13 +156,13 @@ public final class AdmissionService {
         requireKey(idempotencyKey);
         String intent = fingerprint(command);
         return inTransaction(connection -> {
-            AdmissionApplication application = load(connection, command.applicationId(), command.institutionId());
-            if (!"ACCEPTED".equals(application.state())) {
-                throw new AdmissionException(AdmissionError.INVALID_REQUEST);
-            }
             Idempotent prior = claim(connection, "admissions.enrol", command.institutionId(), idempotencyKey, intent);
             if (prior != null) {
                 return read(prior.resultJson(), Enrolment.class);
+            }
+            AdmissionApplication application = load(connection, command.applicationId(), command.institutionId());
+            if (!"ACCEPTED".equals(application.state())) {
+                throw new AdmissionException(AdmissionError.INVALID_REQUEST);
             }
             Enrolment existing = existingEnrolment(connection, command.applicationId(), command.institutionId());
             if (existing != null) {
@@ -839,6 +839,7 @@ public final class AdmissionService {
             }
         }
     }
+
 
     private static void saveResult(Connection connection, String operation, UUID institutionId, String key,
                                    String intent, String result) throws SQLException {

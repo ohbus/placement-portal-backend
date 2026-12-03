@@ -32,6 +32,10 @@ Task 4.2 SHALL own enrolment, student creation, the stable application-to-studen
 - **WHEN** the enrolment command or event is delivered repeatedly
 - **THEN** the original student identifier and result are returned and no second student is created
 
+#### Scenario: Retry enrolment after application state changes
+- **WHEN** an accepted application is enrolled successfully, then its lifecycle state changes before the same idempotency key is retried
+- **THEN** the persisted enrolment result is returned before re-evaluating the current application state and no duplicate student, linkage, outcome, or event is created
+
 ### Requirement: Admissions HTTP and event contracts are executable and typed
 The checked-in OpenAPI SHALL advertise the admissions application and enrolment commands as executable operations owned by `admissions-student-service`. Requests and successful responses SHALL use named, typed schemas rather than free-form objects. AsyncAPI SHALL bind `student.application.submitted` and `student.enrolled` to versioned typed payload schemas containing only required non-PII data.
 

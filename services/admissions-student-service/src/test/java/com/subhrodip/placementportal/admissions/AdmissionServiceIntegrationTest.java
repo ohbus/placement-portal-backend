@@ -592,7 +592,12 @@ class AdmissionServiceIntegrationTest {
         assertEquals("ENROLLED", first.status());
         assertEquals(first, service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID()));
         assertEquals(first, service.enrol(operator, command, "enrol-key-second", "enrol applicant", UUID.randomUUID()));
-        HttpResponse<?> controllerResult = new AdmissionController(service).enrol(operator, "enrol-controller",
+        AdmissionApplication withdrawn = service.transition(operator, application.applicationId(),
+                transition(INSTITUTION, "WITHDRAW", null, "withdraw after enrolment"),
+                "withdraw-after-enrolment", "withdraw after enrolment", UUID.randomUUID());
+        assertEquals("WITHDRAWN", withdrawn.state());
+        assertEquals(first, service.enrol(operator, command, "enrol-key", "enrol applicant", UUID.randomUUID()));
+        HttpResponse<?> controllerResult = new AdmissionController(service).enrol(operator, "enrol-key",
                 "enrol applicant", UUID.randomUUID().toString(), command);
         assertEquals(HttpStatus.CREATED, controllerResult.getStatus());
 
@@ -635,6 +640,19 @@ class AdmissionServiceIntegrationTest {
                 assertEquals(traceparent, result.getString(1));
             }
         }
+        assertThrows(AdmissionException.class, () -> service.enrol(operator,
+                new EnrolmentCommand(UUID.randomUUID(), INSTITUTION, INSTITUTION, INSTITUTION),
+                "enrol-key", "enrol applicant", UUID.randomUUID()));
+        try (Connection connection = dataSource.getConnection();
+             var update = connection.prepareStatement(
+                     "update idempotency_records set result_json = '{}'::jsonb where operation = ? and institution_id = ? and idempotency_key = ?")) {
+            update.setString(1, "admissions.enrol");
+            update.setObject(2, INSTITUTION);
+            update.setString(3, "enrol-key-second");
+            update.executeUpdate();
+        }
+        assertThrows(AdmissionException.class, () -> service.enrol(operator, command, "enrol-key-second",
+                "enrol applicant", UUID.randomUUID()));
     }
 
     @Test
