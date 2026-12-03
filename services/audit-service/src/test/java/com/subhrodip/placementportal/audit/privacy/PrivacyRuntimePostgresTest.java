@@ -137,6 +137,11 @@ final class PrivacyRuntimePostgresTest {
                     new PrivacyDtos.GovernanceCommand(institution,
                             Map.of("subjectRef", "subject-hold", "reason", "litigation")),
                     admin, "legal review", "hold-key-1", UUID.randomUUID());
+            service.governance("privacy-holds",
+                    new PrivacyDtos.GovernanceCommand(institution,
+                            Map.of("institutionId", institution.toString(), "subjectRef", "subject-hold-match",
+                                    "reason", "litigation")),
+                    admin, "legal review", "hold-key-match", UUID.randomUUID());
             PrivacyRuntimeException hold = assertThrows(PrivacyRuntimeException.class, () -> service.submit(
                     PrivacyOperations.RequestType.ERASURE,
                     new PrivacyDtos.RequestCommand(institution, verification), "erase-key-1", subject,
