@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+stage='bootstrap'
+stack_e2e_error() {
+  local status=$?
+  trap - ERR
+  printf 'stack e2e failed: stage=%s line=%s status=%s command=%s\n' \
+    "$stage" "$1" "$status" "$2" >&2
+  exit "$status"
+}
+trap 'stack_e2e_error "$LINENO" "$BASH_COMMAND"' ERR
 
 gateway_url="${GATEWAY_URL:-http://localhost:8080}"
 keycloak_url="${KEYCLOAK_URL:-http://localhost:8180}"
@@ -44,6 +54,7 @@ assert_compose_managed_apps() {
 db_query() {
   local sql="$1"
   local database="${2:-platform_access}"
+  stage="database query ($database)"
   printf "set statement_timeout = '5s';\nset default_transaction_read_only = on;\n%s\n" "$sql" |
     "${compose[@]}" exec -T postgres sh -c \
     'PGCONNECT_TIMEOUT=5 PGPASSWORD="${POSTGRES_PASSWORD:-example-only-change-me}" psql -XqAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "${POSTGRES_USER:-placement}" -d "$1"' sh "$database"
@@ -330,6 +341,7 @@ common_headers=(
 assert_mailpit_notice_delivery
 assert_admin_control_plane
 assert_privacy_http_flow
+stage='full-domain-journey'
 
 domain_request() {
   local output="$1"
@@ -347,6 +359,7 @@ domain_request() {
   if [[ -n "$body" ]]; then
     request+=(-H 'Content-Type: application/json' --data "$body")
   fi
+  stage="HTTP $method $path"
   status="$(request_status "$output" "${request[@]}" "http://127.0.0.1:${port}${path}")"
   require_status "$expected" "$status" "$output"
 }
