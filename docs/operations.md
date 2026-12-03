@@ -48,11 +48,13 @@ student and institution, with the expected states. The checks also verify
 enrolment, registration, and attendance audit correlation and the recorded
 correlation and trace context of enrolment, result, and transcript events.
 
-The lifecycle smoke submits the application, enrolment, and published result
-events from those service outboxes to authenticated analytics HTTP ingress. It
-verifies that each institution KPI increases by one, reports `FRESH`, and refers
-to the source event persisted with the journey correlation ID. This is an
-explicit HTTP delivery path. Automatic Kafka-to-analytics projection remains open.
+The lifecycle smoke verifies application, enrolment, and published-result events
+through the authenticated analytics projection path. The analytics service now
+consumes the versioned Kafka topics directly and the smoke also performs a
+duplicate-safe authenticated HTTP ingress check; it verifies each institution
+KPI increases at most once, reports `FRESH`, and refers to the source event
+persisted with the journey correlation ID. HTTP ingress remains the deterministic
+operator/recovery path while Kafka is the normal projection path.
 
 The topology journey creates records through the gateway, retries one command
 with the same idempotency key, checks the corresponding idempotency, outbox, and
