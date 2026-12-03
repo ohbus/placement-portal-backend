@@ -60,7 +60,8 @@ The shared service convention provides GraalVM native executable targets for
 all 11 application services and includes each service's project-owned
 `META-INF/native-image` metadata in the native build. The CI native matrix
 builds and type-checks those executables. Gateway, audit-service, admissions,
-finance, and platform-access native compilation and startup have been verified
+finance, platform-access, and communication-service native compilation and
+startup have been verified
 locally. Analytics reaches `ServerStartupEvent` without reflection failure under
 the dependency-free probe. Task 10.5 remains open until every native artifact
 also has packaged OCI and startup/readiness evidence.
