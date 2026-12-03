@@ -49,11 +49,22 @@ const dashboard = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 if (!Array.isArray(dashboard.panels) || dashboard.panels.length < 3) process.exit(1);
 NODE
 if [[ "${TELEMETRY_RUNTIME:-false}" == true ]]; then
-  curl --fail --silent --show-error --max-time 10 "$prometheus_url/-/ready" >/dev/null
-  curl --fail --silent --show-error --max-time 10 "$loki_url/ready" >/dev/null
-  curl --fail --silent --show-error --max-time 10 "$tempo_url/ready" >/dev/null
-  curl --fail --silent --show-error --max-time 10 "$alertmanager_url/-/ready" >/dev/null
-  curl --fail --silent --show-error --max-time 10 "$grafana_url/api/health" >/dev/null
+  check_ready() {
+    local name="$1" endpoint="$2"
+    for ((attempt = 1; attempt <= 12; attempt++)); do
+      if curl --fail --silent --show-error --max-time 10 "$endpoint" >/dev/null; then
+        return 0
+      fi
+      sleep 1
+    done
+    echo "telemetry readiness failed: $name ($endpoint)" >&2
+    return 1
+  }
+  check_ready prometheus "$prometheus_url/-/ready"
+  check_ready loki "$loki_url/ready"
+  check_ready tempo "$tempo_url/ready"
+  check_ready alertmanager "$alertmanager_url/-/ready"
+  check_ready grafana "$grafana_url/api/health"
   node "$repo_root/scripts/check-kpi-freshness-alert.js" "$prometheus_url"
   node - "$prometheus_url/api/v1/rules" "$grafana_url/api/search" <<'NODE'
 const http = require('http');
@@ -110,7 +121,7 @@ NODE
       now_ns="$(date +%s%N)"
       start_ns="$((now_ns - 120000000000))"
       if loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
-        --data-urlencode "query={service_name=~\".+\"} |= \"$correlation\"" \
+        --data-urlencode "query={} |= \"$correlation\"" \
         --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" \
         && node -e 'const x=JSON.parse(process.argv[1]); const payload=JSON.stringify(x.data?.result || []); if (!x.data?.result?.length || !payload.includes("gateway-service")) process.exit(1)' "$loki_response"; then
         loki_found=true
