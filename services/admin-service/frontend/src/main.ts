@@ -1,5 +1,5 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -18,6 +18,7 @@ type Card = { title: string; value: string; detail: string };
       <mat-toolbar class="app-toolbar">
         <div><h1>Provider control plane</h1><p class="subtitle">Operational visibility for authorized provider operators.</p></div>
         <span class="badge" [class.warn]="!loaded()">{{ loaded() ? 'Live scope' : 'Checking access' }}</span>
+        <span class="badge" [class.warn]="!mfaReady()" role="status">{{ mfaReady() ? 'MFA recent' : 'MFA required' }}</span>
       </mat-toolbar>
       <section class="scope" aria-labelledby="scope-heading">
         <h2 id="scope-heading">Visible institution scope</h2>
@@ -26,7 +27,7 @@ type Card = { title: string; value: string; detail: string };
       </section>
       <section class="scope" aria-labelledby="replay-heading">
         <h2 id="replay-heading">Authorized DLQ replay</h2>
-        <div class="scope-row"><mat-form-field appearance="outline"><mat-label>DLQ record UUID</mat-label><input matInput id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" autocomplete="off" /></mat-form-field><button mat-flat-button color="primary" type="button" (click)="replay()">Replay event</button></div>
+        <div class="scope-row"><mat-form-field appearance="outline"><mat-label>DLQ record UUID</mat-label><input matInput id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" autocomplete="off" /></mat-form-field><button mat-flat-button color="primary" type="button" [disabled]="!mfaReady()" (click)="replay()">Replay event</button></div>
         @if (replayStatus()) { <p class="detail" role="status">{{ replayStatus() }}</p> }
       </section>
       <section class="grid" aria-label="Provider controls">
@@ -50,6 +51,8 @@ class AppComponent {
   ]);
   readonly error = signal('');
   readonly loaded = signal(false);
+  readonly mfaAssurance = signal('UNKNOWN');
+  readonly mfaReady = computed(() => this.mfaAssurance() === 'MFA_RECENT');
 
   constructor() { void this.load(); }
 
@@ -61,6 +64,7 @@ class AppComponent {
   }
 
   async replay(): Promise<void> {
+    if (!this.mfaReady()) { this.replayStatus.set('Replay unavailable; recent MFA is required.'); return; }
     const id = this.eventId().trim();
     if (!id) { this.replayStatus.set('Enter an event UUID to replay.'); return; }
     try {
@@ -84,6 +88,7 @@ class AppComponent {
     const kpis = value<ControlPlaneResponse>(2);
     const dashboards = value<ControlPlaneResponse>(3);
     const audit = value<AuditResponse>(4);
+    this.mfaAssurance.set(health?.mfaAssurance ?? 'UNKNOWN');
     this.cards.set([
       { title: 'Service health', value: health?.status ?? 'UNAVAILABLE', detail: health?.source ?? 'dependency unavailable' },
       { title: 'Broker / DLQ', value: kafka?.status ?? 'UNAVAILABLE', detail: kafka?.dlq ?? 'dependency unavailable' },

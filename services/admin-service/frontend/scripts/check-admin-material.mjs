@@ -24,6 +24,9 @@ for (const selector of ['mat-toolbar', 'mat-form-field', 'mat-card', 'mat-flat-b
 for (const marker of ['aria-labelledby', 'role="status"', 'role="alert"', 'type="button"']) {
   if (!source.includes(marker)) throw new Error(`admin UI is missing accessibility marker ${marker}`);
 }
+for (const marker of ['MFA required', '[disabled]="!mfaReady()"']) {
+  if (!source.includes(marker)) throw new Error(`admin UI is missing MFA-sensitive control marker ${marker}`);
+}
 if (/(\/students|\/applications|\/faculty|\/academic)/.test(source + client + generated)) {
   throw new Error('admin UI contains a business mutation route');
 }

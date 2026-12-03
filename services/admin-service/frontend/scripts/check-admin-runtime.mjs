@@ -11,6 +11,9 @@ const generated = await readFile(resolve(root, 'src/generated/admin-api.ts'), 'u
 for (const marker of ['Promise.allSettled', "?? 'UNAVAILABLE'", 'failed checks remain fail-closed']) {
   if (!source.includes(marker)) throw new Error(`admin runtime guard is missing ${marker}`);
 }
+for (const marker of ['mfaAssurance', 'mfaReady', '[disabled]="!mfaReady()"', 'recent MFA is required']) {
+  if (!source.includes(marker)) throw new Error(`admin runtime guard is missing MFA fail-closed marker ${marker}`);
+}
 if (!source.includes('this.loaded.set(results.every')) {
   throw new Error('admin runtime guard must distinguish fully live scope from degraded dependencies');
 }
