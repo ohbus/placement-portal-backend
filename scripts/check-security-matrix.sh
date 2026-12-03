@@ -47,7 +47,7 @@ if telemetry["expected"] != {"sameCorrelation": True, "piiFree": True, "queryTex
 
 evidence = {
     "scripts/stack-e2e.sh": (
-        "ACCESS_REASON_REQUIRED",
+        "REASON_REQUIRED",
         "assert_domain_authentication_boundaries",
         "MFA_RECENT",
     ),
