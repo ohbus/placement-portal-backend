@@ -43,6 +43,10 @@ public final class AdminAuthorization {
         return global ? !blank(reason) && hasMfa(authentication) : institutionId.toString().equals(claim);
     }
 
+    String mfaAssurance(Authentication authentication) {
+        return hasMfa(authentication) ? "MFA_RECENT" : "MFA_REQUIRED";
+    }
+
     public String visibleScope(Authentication authentication, UUID institutionId) {
         if (authentication == null || !hasProviderRole(authentication)) {
             return "DENIED";

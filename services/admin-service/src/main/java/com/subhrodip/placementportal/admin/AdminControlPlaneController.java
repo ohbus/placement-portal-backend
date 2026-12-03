@@ -58,7 +58,8 @@ public final class AdminControlPlaneController {
 
     @Get("/health")
     public HttpResponse<Map<String, String>> health(HttpRequest<?> request, Authentication authentication) {
-        return read(authentication, request, Map.of("status", "UP", "source", "local-control-plane"));
+        return read(authentication, request, Map.of("status", "UP", "source", "local-control-plane",
+                "mfaAssurance", authorization.mfaAssurance(authentication)));
     }
 
     @Get("/kafka")

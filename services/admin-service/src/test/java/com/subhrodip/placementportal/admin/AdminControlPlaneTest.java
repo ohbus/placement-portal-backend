@@ -27,6 +27,10 @@ class AdminControlPlaneTest {
         assertEquals(HttpStatus.FORBIDDEN, controller.health(HttpRequest.GET("/"), authentication).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.health(HttpRequest.GET("/"),
                 Authentication.build("provider", List.of("student"), Map.of())).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, controller.health(HttpRequest.GET("/")
+                .header("X-Access-Reason", "synthetic health review"),
+                Authentication.build("provider", List.of("platform-super-admin"),
+                        Map.of("mfa_assurance", "MFA_STALE"))).getStatus());
     }
     @Test
     void authorizedProviderReceivesControlPlaneResponses() {
@@ -36,7 +40,7 @@ class AdminControlPlaneTest {
         HttpRequest<?> request = HttpRequest.GET("/").header("X-Access-Reason", "synthetic review");
         assertEquals(Map.of("issuer", "UNKNOWN", "status", "UNAVAILABLE"),
                 controller.idp(request, provider).body());
-        assertEquals(Map.of("status", "UP", "source", "local-control-plane"),
+        assertEquals(Map.of("status", "UP", "source", "local-control-plane", "mfaAssurance", "MFA_RECENT"),
                 controller.health(request, provider).body());
         assertEquals(Map.of("status", "UNKNOWN", "dlq", "operator-check-required"),
                 controller.kafka(request, provider).body());
