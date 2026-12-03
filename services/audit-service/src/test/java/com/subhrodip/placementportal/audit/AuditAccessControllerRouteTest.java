@@ -30,7 +30,7 @@ final class AuditAccessControllerRouteTest {
         assertEquals("/events/export", export.getAnnotation(Get.class).value());
         Method admin = AuditAccessController.class.getDeclaredMethod("adminSearch", String.class, UUID.class,
                 String.class, String.class, UUID.class, String.class, Instant.class, Instant.class, Integer.class,
-                String.class, Authentication.class);
+                UUID.class, String.class, String.class, Authentication.class);
         assertEquals("/admin/events", admin.getAnnotation(Get.class).value());
     }
 
@@ -46,17 +46,17 @@ final class AuditAccessControllerRouteTest {
                 UUID.randomUUID(), null, "standard");
         AuditAccessController controller = new AuditAccessController(new StubAuditService(List.of(event), null));
         assertEquals(HttpStatus.OK, controller.adminSearch("GLOBAL_PROVIDER", null, null, null, null, null,
-                null, null, 50, "provider review", provider).getStatus());
+                null, null, 50, null, null, "provider review", provider).getStatus());
         assertEquals(HttpStatus.OK, controller.adminSearch("INSTITUTION", institution, null, null, null, null,
-                null, null, 50, "institution review", operator).getStatus());
+                null, null, 50, null, null, "institution review", operator).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.adminSearch("GLOBAL_PROVIDER", null, null, null, null, null,
-                null, null, 50, "provider review", operator).getStatus());
+                null, null, 50, null, null, "provider review", operator).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.adminSearch("INSTITUTION", UUID.randomUUID(), null, null,
-                null, null, null, null, 50, "institution review", operator).getStatus());
+                null, null, null, null, 50, null, null, "institution review", operator).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, controller.adminSearch("INSTITUTION", institution, null, null, null,
-                null, null, null, 50, "", operator).getStatus());
+                null, null, null, 50, null, null, "", operator).getStatus());
         assertEquals(HttpStatus.BAD_REQUEST, controller.adminSearch("GLOBAL_PROVIDER", null, null, null, null,
-                null, null, null, 101, "provider review", provider).getStatus());
+                null, null, null, 101, null, null, "provider review", provider).getStatus());
         assertEquals(HttpStatus.OK, controller.adminSearchFiltered("GLOBAL_PROVIDER", null, "registration",
                 "actor-hash", event.targetId(), "SUCCESS", null, null, 1, event.correlationId(),
                 AuditIngestionService.cursor(event), "provider review", provider).getStatus());

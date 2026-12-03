@@ -70,10 +70,12 @@ public final class AuditAccessController {
                                        @QueryValue("from") @Nullable Instant from,
                                        @QueryValue("to") @Nullable Instant to,
                                        @QueryValue("limit") @Nullable Integer limit,
+                                       @QueryValue("correlation") @Nullable UUID correlationId,
+                                       @QueryValue("cursor") @Nullable String cursor,
                                        @Header("X-Access-Reason") @Nullable String reason,
                                        Authentication authentication) {
         return adminSearchFiltered(scope, institutionId, action, actorHash, targetId, outcome, from, to, limit,
-                null, null, reason, authentication);
+                correlationId, cursor, reason, authentication);
     }
 
     public HttpResponse<?> adminSearchFiltered(String scope, UUID institutionId, String action, String actorHash,
