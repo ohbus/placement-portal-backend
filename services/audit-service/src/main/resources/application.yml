@@ -37,4 +37,4 @@ placementportal:
     artifact-region: ${PRIVACY_ARTIFACT_STORAGE_REGION:us-east-1}
     artifact-access-key: ${PRIVACY_ARTIFACT_STORAGE_ACCESS_KEY:minioadmin}
     artifact-secret-key: ${PRIVACY_ARTIFACT_STORAGE_SECRET_KEY:example-only-change-me}
-    artifact-bucket: ${PRIVACY_ARTIFACT_STORAGE_BUCKET:private-privacy-exports}
+    artifact-bucket: ${PRIVACY_ARTIFACT_STORAGE_BUCKET:portal-exports}
