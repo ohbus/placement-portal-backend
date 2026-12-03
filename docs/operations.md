@@ -40,8 +40,8 @@ after an authenticator-backed MFA ceremony. Fresh PostgreSQL volumes create the
 separate `platform_access` database and apply its Flyway migrations.
 
 `make stack-e2e` requires healthy Compose-owned gateway, platform-access,
-admissions, academics, finance, assessment, document, and analytics containers. It verifies
-HTTP 401 on actual protected domain routes and uses the local realm's synthetic
+admissions, academics, finance, assessment, document, and analytics containers.
+It verifies HTTP 401 on protected domain routes and uses the local realm's synthetic
 identity to run the application-to-transcript lifecycle against the domain
 services. Read-only queries check one record for each stage, tied to the same
 student and institution, with the expected states. The checks also verify
