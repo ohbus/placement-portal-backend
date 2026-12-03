@@ -51,6 +51,10 @@ The system SHALL prevent cross-institution notice access, audit content metadata
 - **THEN** valid context reaches the notice operation, is persisted with the notice and its audit entries,
   and malformed context is rejected without scheduling delivery
 
+#### Scenario: Map provider role provenance
+- **WHEN** a provider token carries the deployment's Keycloak `platform-super-admin` role
+- **THEN** normalized provider authorization permits the institution-scoped notice operation only with recent MFA and an access reason
+
 ### Requirement: Communications delivery is verified from contract through Compose
 The communications workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
 

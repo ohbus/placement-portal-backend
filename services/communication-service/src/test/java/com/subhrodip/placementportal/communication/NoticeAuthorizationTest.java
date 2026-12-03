@@ -54,6 +54,12 @@ final class NoticeAuthorizationTest {
         assertDoesNotThrow(() -> NoticeAuthorization.requireOperator(
                 Authentication.build("admin", List.of("ROLE_PROVIDER_SUPER_ADMIN"), Map.of("institution_id", INSTITUTION.toString())),
                 INSTITUTION, "reason", "MFA_RECENT"));
+        assertDoesNotThrow(() -> NoticeAuthorization.requireOperator(
+                Authentication.build("provider", List.of("platform-super-admin"), Map.of("institution_id", INSTITUTION.toString())),
+                INSTITUTION, "reason", "MFA_RECENT"));
+        assertDoesNotThrow(() -> NoticeAuthorization.requireOperator(
+                Authentication.build("provider", List.of("ROLE_PLATFORM_SUPER_ADMIN"), Map.of("institution_id", INSTITUTION.toString())),
+                INSTITUTION, "reason", "MFA_RECENT"));
     }
 
     private static void assertDenied(Authentication authentication, UUID institution, String reason, String mfa) {

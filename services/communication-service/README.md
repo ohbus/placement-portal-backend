@@ -10,6 +10,9 @@ contact destinations in events, logs, metrics, or traces.
 `POST /api/v1/notices` requires an authenticated operator whose
 `institution_id` claim matches the command, recent MFA (`MFA_RECENT`), a
 non-empty `X-Access-Reason`, `Idempotency-Key`, and `X-Correlation-Id`.
+Provider access accepts the deployed Keycloak `platform-super-admin` role (or
+its normalized `ROLE_PLATFORM_SUPER_ADMIN` form) while retaining all of those
+institution, MFA, reason, and idempotency checks.
 
 The command carries a versioned `templateName`, `templateVersion`, audience,
 subject/body, and synthetic recipient identifiers. A duplicate idempotency key

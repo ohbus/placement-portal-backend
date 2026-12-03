@@ -19,9 +19,15 @@ final class NoticeAuthorization {
             throw new NoticeException(NoticeException.Code.FORBIDDEN);
         }
         boolean operator = authentication.getRoles().contains("ROLE_OPERATOR")
-                || authentication.getRoles().contains("ROLE_PROVIDER_SUPER_ADMIN");
+                || hasProviderRole(authentication);
         if (!operator) {
             throw new NoticeException(NoticeException.Code.FORBIDDEN);
         }
+    }
+
+    private static boolean hasProviderRole(Authentication authentication) {
+        return authentication.getRoles().contains("ROLE_PROVIDER_SUPER_ADMIN")
+                || authentication.getRoles().contains("platform-super-admin")
+                || authentication.getRoles().contains("ROLE_PLATFORM_SUPER_ADMIN");
     }
 }
