@@ -103,10 +103,11 @@ compilation with `ResultView` and `TranscriptView` metadata reached Micronaut
 startup on port 19613; academics native compilation reached Micronaut startup on
 port 22003 without reflection failure. CI serializes matching amd64/arm64 native runners,
 builds architecture-tagged native OCI images, verifies executable/image
-architecture, and health-checks each container with guaranteed cleanup. Admin-service
-also reached Micronaut startup on port 22103 without reflection failure. Native
-OCI packaging and readiness evidence for all services remains a separate CI
-requirement.
+architecture, and health-checks each container with guaranteed cleanup. The
+workflow passes `actionlint .github/workflows/ci.yml` for its serialized
+amd64/arm64 matrix. Admin-service also reached Micronaut startup on port 22103
+without reflection failure. Native OCI packaging and readiness evidence for all
+services remains a separate CI requirement, including hosted execution proof.
 
 `make recovery-evidence` runs every named synthetic failure/recovery test in
 `contracts/fixtures/recovery-evidence.json` with Testcontainers enabled. It
