@@ -39,6 +39,17 @@ class AssessmentRulesTest {
     }
 
     @Test
+    void duplicateComponentNamesAreRejectedBeforePersistence() {
+        assertThrows(AssessmentException.class, () -> new AssessmentService(null).createScheme(
+                Authentication.build("operator", List.of("institution-operator"),
+                        Map.of("institution_id", INSTITUTION.toString())),
+                new AssessmentSchemeCommand(INSTITUTION, "duplicate", BigDecimal.ONE, BigDecimal.TEN, "setup",
+                        List.of(new ComponentWeight("written", BigDecimal.valueOf(50)),
+                                new ComponentWeight(" written ", BigDecimal.valueOf(50)))),
+                "duplicate-component-key"));
+    }
+
+    @Test
     void operatorRequiresRoleInstitutionAndReason() {
         Authentication operator = Authentication.build("operator", List.of("institution-operator"),
                 Map.of("institution_id", INSTITUTION.toString()));

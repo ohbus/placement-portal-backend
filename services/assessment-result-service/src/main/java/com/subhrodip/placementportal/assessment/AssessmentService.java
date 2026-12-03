@@ -18,9 +18,11 @@ import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Singleton
@@ -784,10 +786,14 @@ public class AssessmentService {
             return List.of(new ComponentWeight("overall", BigDecimal.valueOf(100)));
         }
         BigDecimal total = BigDecimal.ZERO;
+        Set<String> names = new HashSet<>();
         for (ComponentWeight component : command.components()) {
             if (component == null || component.name() == null || component.name().isBlank()
                     || component.name().length() > 100 || component.weight() == null
                     || component.weight().signum() <= 0) {
+                throw new AssessmentException(AssessmentError.INVALID_REQUEST);
+            }
+            if (!names.add(component.name().trim())) {
                 throw new AssessmentException(AssessmentError.INVALID_REQUEST);
             }
             total = total.add(component.weight());
