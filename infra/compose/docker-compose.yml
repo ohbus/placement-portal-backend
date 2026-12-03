@@ -23,6 +23,7 @@ services:
       MICRONAUT_SERVER_PORT: 8080
       PLATFORM_ACCESS_URL: http://platform-access-service:8081
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: gateway-service
       MFA_ASSURANCE_SOURCE: synthetic-test-only
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
@@ -51,6 +52,7 @@ services:
       MICRONAUT_ENVIRONMENTS: local
       MICRONAUT_SERVER_PORT: 8081
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: platform-access-service
       MFA_ASSURANCE_SOURCE: synthetic-test-only
       DATASOURCES_DEFAULT_URL: jdbc:postgresql://postgres:5432/platform_access
       DATASOURCES_DEFAULT_USERNAME: platform_access
@@ -109,6 +111,7 @@ services:
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
       MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: admissions-student-service
     depends_on:
       admissions-student-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
@@ -156,6 +159,7 @@ services:
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
       MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: academics-attendance-service
     depends_on:
       academics-attendance-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
@@ -200,6 +204,7 @@ services:
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: finance-service
       MFA_ASSURANCE_SOURCE: synthetic-test-only
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
@@ -252,6 +257,7 @@ services:
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
       MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: assessment-result-service
     depends_on:
       assessment-result-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
@@ -299,6 +305,7 @@ services:
       MAILPIT_URL: http://mailpit:8025
       MAILPIT_ENDPOINT: http://mailpit:8025/api/v1/send
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: communication-service
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
       MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
@@ -350,6 +357,7 @@ services:
       DOCUMENT_STORAGE_ENDPOINT: http://minio:9000
       CLAMAV_HOST: clamav
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: document-service
     depends_on:
       document-migration: { condition: service_completed_successfully }
       kafka: { condition: service_healthy }
@@ -396,6 +404,7 @@ services:
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: audit-service
       MFA_ASSURANCE_SOURCE: synthetic-test-only
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
@@ -449,6 +458,7 @@ services:
       FLYWAY_ENABLED: "false"
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: analytics-service
       MFA_ASSURANCE_SOURCE: synthetic-test-only
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_ISSUER: http://localhost:8180/realms/placement-portal-local
       MICRONAUT_SECURITY_TOKEN_JWT_CLAIMS_VALIDATORS_AUDIENCE: placement-portal-api
@@ -500,6 +510,7 @@ services:
       MICRONAUT_SECURITY_TOKEN_JWT_SIGNATURES_JWKS_KEYCLOAK_URL: http://keycloak:8080/realms/placement-portal-local/protocol/openid-connect/certs
       AUDIT_SERVICE_URL: http://audit-service:8088
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_SERVICE_NAME: admin-service
     depends_on:
       gateway-service: { condition: service_healthy }
       audit-service: { condition: service_healthy }
