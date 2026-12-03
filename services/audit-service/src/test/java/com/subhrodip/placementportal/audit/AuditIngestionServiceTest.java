@@ -189,8 +189,15 @@ final class AuditIngestionServiceTest {
             }
             AuditRetentionService retention = new AuditRetentionService(dataSource,
                     Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+            assertThrows(IllegalArgumentException.class,
+                    () -> retention.evaluate(null, Instant.parse("2026-01-01T00:00:00Z"), 100));
+            assertThrows(IllegalArgumentException.class,
+                    () -> retention.evaluate(institution, null, 100));
+            assertThrows(IllegalArgumentException.class,
+                    () -> retention.evaluate(institution, Instant.parse("2026-01-01T00:00:00Z"), 0));
             assertEquals(1, retention.evaluate(institution, Instant.parse("2026-01-01T00:00:00Z"), 100));
             assertEquals(0, retention.evaluate(institution, Instant.parse("2026-01-01T00:00:00Z"), 100));
+            retention.scheduledSweep();
             try (Connection connection = dataSource.getConnection();
                  PreparedStatement statement = connection.prepareStatement("""
                          select d.decision, d.hold_id, count(e.event_id)
