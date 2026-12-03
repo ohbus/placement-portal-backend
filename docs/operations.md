@@ -66,7 +66,10 @@ CycloneDX SBOM under `build/package-evidence/`. The SBOM lists actual Gradle
 runtime artifacts with resolved versions, Maven package URLs, and artifact
 hashes; it does not infer versions from a printed dependency tree. CI builds
 each of the eleven application images and nine migration images separately,
-without publishing images or requiring registry credentials.
+without publishing images or requiring registry credentials. Each OCI matrix
+entry also verifies its non-root runtime metadata, service entrypoint, packaged
+executable, and application healthcheck (or migration runner) before the image
+is accepted.
 
 `make recovery-evidence` runs every named synthetic failure/recovery test in
 `contracts/fixtures/recovery-evidence.json` with Testcontainers enabled. It
