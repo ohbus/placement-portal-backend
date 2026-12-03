@@ -1,0 +1,12 @@
+[
+  {
+    "name": "com.subhrodip.placementportal.assessment.ResultView",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true
+  },
+  {
+    "name": "com.subhrodip.placementportal.assessment.TranscriptView",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true
+  }
+]

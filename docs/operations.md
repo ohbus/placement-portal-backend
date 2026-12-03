@@ -98,9 +98,13 @@ executable generation and `ServerStartupEvent` without a reflection failure,
 the extended admissions, finance, platform-access, and communication-service
 probes verified executable generation plus Micronaut startup without reflection
 failures; document-service also produced a native executable and reached
-Micronaut startup on port 19403 without reflection failure.
-Native OCI packaging and readiness evidence for all services remains a
-separate CI requirement.
+Micronaut startup on port 19403 without reflection failure. Assessment native
+compilation with `ResultView` and `TranscriptView` metadata reached Micronaut
+startup on port 19613. CI serializes matching amd64/arm64 native runners,
+builds architecture-tagged native OCI images, verifies executable/image
+architecture, and health-checks each container with guaranteed cleanup. Native
+OCI packaging and readiness evidence for all services remains a separate CI
+requirement.
 
 `make recovery-evidence` runs every named synthetic failure/recovery test in
 `contracts/fixtures/recovery-evidence.json` with Testcontainers enabled. It
