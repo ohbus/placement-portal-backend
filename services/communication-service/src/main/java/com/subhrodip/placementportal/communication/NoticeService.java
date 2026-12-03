@@ -2,6 +2,7 @@ package com.subhrodip.placementportal.communication;
 
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import io.micronaut.data.connection.annotation.Connectable;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
@@ -16,7 +17,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Singleton
-public final class NoticeService {
+@Connectable
+public class NoticeService {
     static final int MAX_ATTEMPTS = 3;
 
     private final NoticeRepository repository;
