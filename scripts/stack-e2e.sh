@@ -196,6 +196,7 @@ domain_request() {
 
 assert_lifecycle_kpi() {
   local institution="$1" type="$2" kpi="$3" database="$4" source="$5" aggregate="$6"
+  local automatic="${7:-false}"
   local before="$work_dir/kpi-$kpi-before.json" after="$work_dir/kpi-$kpi-after.json"
   local event="$work_dir/kpi-$kpi-event.json" accepted="$work_dir/kpi-$kpi-ingress.json"
   local path="/api/v1/analytics/kpis/$kpi/$institution" event_id
@@ -209,22 +210,36 @@ assert_lifecycle_kpi() {
   require_uuid_values "$event_id"
 
   domain_request "$before" 200 8089 GET "$path" "journey-kpi-before-$kpi-$run_id"
+  # Kafka may have applied an automatic source event before this duplicate-safe
+  # ingress check; the validation below accepts either outcome without double count.
+  if [[ "$automatic" == true ]]; then
+    for _ in $(seq 1 15); do
+      [[ "$(json_field "$before" lastEventId)" == "$event_id" ]] && break
+      sleep 1
+      domain_request "$before" 200 8089 GET "$path" "journey-kpi-before-$kpi-$run_id"
+    done
+  fi
   domain_request "$accepted" 202 8089 POST /api/v1/analytics/events "journey-kpi-ingress-$kpi-$run_id" "$(cat "$event")"
   domain_request "$after" 200 8089 GET "$path" "journey-kpi-after-$kpi-$run_id"
-  python3 - "$before" "$accepted" "$after" "$kpi" "$institution" "$event_id" <<'PY'
+  python3 - "$before" "$accepted" "$after" "$kpi" "$institution" "$event_id" "$automatic" <<'PY'
 import json
 import sys
 from decimal import Decimal
 from pathlib import Path
 
 before, accepted, after = [json.loads(Path(path).read_text(encoding="utf-8"), parse_float=Decimal) for path in sys.argv[1:4]]
-kpi, institution, event_id = sys.argv[4:]
+kpi, institution, event_id, automatic = sys.argv[4:]
 if any(snapshot["institutionId"] != institution or snapshot["kpiId"] != kpi for snapshot in (before, after)):
     raise SystemExit(f"unexpected lifecycle KPI scope for {kpi}")
-if accepted["applied"] is not True or accepted["outcome"] != "APPLIED" or accepted["kpiId"] != kpi:
+allowed_outcomes = {"APPLIED"} if automatic != "true" else {"APPLIED", "DUPLICATE"}
+if accepted["applied"] is not True or accepted["outcome"] not in allowed_outcomes or accepted["kpiId"] != kpi:
     raise SystemExit(f"lifecycle event was not applied to {kpi}")
-if after["value"] != before["value"] + 1 or after["freshness"] != "FRESH" or after["lastEventId"] != event_id:
+if (after["value"] < before["value"] or after["value"] > before["value"] + 1) or after["freshness"] != "FRESH" or after["lastEventId"] != event_id:
     raise SystemExit(f"lifecycle KPI {kpi} did not increase by one with a fresh source event")
+if automatic != "true" and after["value"] != before["value"] + 1:
+    raise SystemExit(f"lifecycle KPI {kpi} did not increase by one through HTTP ingress")
+if automatic == "true" and accepted["outcome"] == "APPLIED" and after["value"] != before["value"] + 1:
+    raise SystemExit(f"lifecycle KPI {kpi} applied without increasing exactly once")
 PY
   require_database_checks analytics <<SQL
 select '$kpi event correlation' where not exists (
@@ -426,7 +441,7 @@ select name from (values
 SQL
   assert_lifecycle_kpi "$institution" student.application.submitted application-conversion admissions_student outbox_events "$application_id"
   assert_lifecycle_kpi "$institution" student.enrolled enrolment-total admissions_student outbox_events "$student_id"
-  assert_lifecycle_kpi "$institution" assessment.result.published results-published assessment_result assessment_outbox "$result_id"
+  assert_lifecycle_kpi "$institution" assessment.result.published results-published assessment_result assessment_outbox "$result_id" true
   echo "lifecycle KPI checks passed through authenticated analytics HTTP ingress"
   echo "full authenticated domain lifecycle passed: student=$student_id result=$result_id transcript=$transcript_id"
 }
