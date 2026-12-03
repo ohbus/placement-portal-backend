@@ -1,5 +1,10 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatToolbarModule } from '@angular/material/toolbar';
 import { ControlPlaneClient } from './control-plane-client';
 
 type Card = { title: string; value: string; detail: string };
@@ -7,24 +12,25 @@ type Card = { title: string; value: string; detail: string };
 @Component({
   selector: 'app-root',
   standalone: true,
+  imports: [MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, MatToolbarModule],
   template: `
     <main>
-      <header>
+      <mat-toolbar class="app-toolbar">
         <div><h1>Provider control plane</h1><p class="subtitle">Operational visibility for authorized provider operators.</p></div>
         <span class="badge" [class.warn]="!loaded()">{{ loaded() ? 'Live scope' : 'Checking access' }}</span>
-      </header>
+      </mat-toolbar>
       <section class="scope" aria-labelledby="scope-heading">
-        <label id="scope-heading" for="institution">Visible institution scope</label>
-        <div class="scope-row"><input id="institution" [value]="institution()" (input)="institution.set($any($event.target).value)" placeholder="Institution UUID" autocomplete="off" /><button type="button" (click)="loadScope()">Check scope</button></div>
+        <h2 id="scope-heading">Visible institution scope</h2>
+        <div class="scope-row"><mat-form-field appearance="outline"><mat-label>Institution UUID</mat-label><input matInput id="institution" [value]="institution()" (input)="institution.set($any($event.target).value)" autocomplete="off" /></mat-form-field><button mat-flat-button color="primary" type="button" (click)="loadScope()">Check scope</button></div>
         @if (scope()) { <p class="detail" role="status">{{ scope() }}</p> }
       </section>
       <section class="scope" aria-labelledby="replay-heading">
-        <label id="replay-heading" for="event-id">Authorized DLQ replay</label>
-        <div class="scope-row"><input id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" placeholder="DLQ record UUID" autocomplete="off" /><button type="button" (click)="replay()">Replay event</button></div>
+        <h2 id="replay-heading">Authorized DLQ replay</h2>
+        <div class="scope-row"><mat-form-field appearance="outline"><mat-label>DLQ record UUID</mat-label><input matInput id="event-id" [value]="eventId()" (input)="eventId.set($any($event.target).value)" autocomplete="off" /></mat-form-field><button mat-flat-button color="primary" type="button" (click)="replay()">Replay event</button></div>
         @if (replayStatus()) { <p class="detail" role="status">{{ replayStatus() }}</p> }
       </section>
       <section class="grid" aria-label="Provider controls">
-        @for (card of cards(); track card.title) { <article class="card"><h2>{{ card.title }}</h2><p class="value">{{ card.value }}</p><p class="detail">{{ card.detail }}</p></article> }
+        @for (card of cards(); track card.title) { <mat-card class="card"><mat-card-header><mat-card-title>{{ card.title }}</mat-card-title></mat-card-header><mat-card-content><p class="value">{{ card.value }}</p><p class="detail">{{ card.detail }}</p></mat-card-content></mat-card> }
       </section>
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     </main>
