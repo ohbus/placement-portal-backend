@@ -394,6 +394,7 @@ final class FinanceServiceIntegrationTest {
     void outboxRetriesRecoverAndEventuallyQuarantine() throws SQLException {
         assertEquals(0, service.deliverOutbox((id, institution, demand, action, correlation, trace) -> { throw new IllegalStateException("synthetic outage"); }));
         assertEquals(1.0, metrics.get("finance.outbox.retry").counter().count());
+        assertEquals(1, auditCount("RETRY"));
         makeOutboxAvailable();
         new FinanceAccountingDelivery(service, dataSource).deliver();
         assertEquals(1.0, metrics.get("finance.outbox.delivered").counter().count());
@@ -406,6 +407,7 @@ final class FinanceServiceIntegrationTest {
             service.deliverOutbox((id, institution, demand, action, correlation, trace) -> { throw new IllegalStateException("synthetic outage"); });
         }
         assertEquals(1.0, metrics.get("finance.outbox.dlq").counter().count());
+        assertEquals(1, auditCount("DLQ"));
         try (Connection c = dataSource.getConnection(); var s = c.createStatement(); var r = s.executeQuery("select count(*) from finance_outbox where status='DLQ'")) {
             assertTrue(r.next()); assertEquals(1, r.getInt(1));
         }
@@ -449,6 +451,17 @@ final class FinanceServiceIntegrationTest {
              var rows = statement.executeQuery("select count(*) from finance_accounting_projection")) {
             assertTrue(rows.next());
             return rows.getInt(1);
+        }
+    }
+
+    private int auditCount(String outcome) throws SQLException {
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("select count(*) from finance_audit where action like 'ACCOUNTING_DELIVERY_%' and outcome=?")) {
+            statement.setString(1, outcome);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                return rows.getInt(1);
+            }
         }
     }
 

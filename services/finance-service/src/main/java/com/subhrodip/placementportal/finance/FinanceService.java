@@ -675,7 +675,12 @@ public final class FinanceService {
                             update.setInt(2,attempts); update.setObject(3,event); update.executeUpdate();
                         }
                         if (success) { delivered++; metrics.counter("finance.outbox.delivered").increment(); }
-                        else metrics.counter(attempts >= 3 ? "finance.outbox.dlq" : "finance.outbox.retry").increment();
+                        else {
+                            insertDeliveryAudit(c, r.getObject(2, UUID.class), r.getObject(3, UUID.class),
+                                    r.getString(4), attempts >= 3 ? "DLQ" : "RETRY",
+                                    r.getObject(5, UUID.class), r.getString(6));
+                            metrics.counter(attempts >= 3 ? "finance.outbox.dlq" : "finance.outbox.retry").increment();
+                        }
                     }
                 }
                 c.commit(); return delivered;
@@ -688,6 +693,25 @@ public final class FinanceService {
         // Receivers deduplicate this durable event ID because recovery may redeliver after a crash.
         void accept(UUID eventId, UUID institutionId, UUID demandId, String action,
                     UUID correlationId, String traceparent);
+    }
+
+    private static void insertDeliveryAudit(Connection connection, UUID institutionId, UUID demandId,
+                                            String action, String outcome, UUID correlationId,
+                                            String traceparent) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "insert into finance_audit(audit_id,institution_id,demand_id,action,outcome,actor_id,reason,"
+                        + "correlation_id,traceparent,created_at) values (?,?,?,?,?,?,?,?,?,now())")) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setObject(2, institutionId);
+            statement.setObject(3, demandId);
+            statement.setString(4, "ACCOUNTING_DELIVERY_" + action);
+            statement.setString(5, outcome);
+            statement.setString(6, "finance-outbox-worker");
+            statement.setString(7, "accounting projection unavailable");
+            statement.setObject(8, correlationId);
+            statement.setString(9, traceparent);
+            statement.executeUpdate();
+        }
     }
 
     private static void rollback(Connection c) { try { c.rollback(); } catch (SQLException ignored) { } }

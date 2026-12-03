@@ -56,6 +56,7 @@ The system SHALL prevent cross-institution finance access, audit demands, conces
 #### Scenario: Reconcile after dependency recovery
 - **WHEN** the accounting projection is unavailable during payment success and later recovers
 - **THEN** reconciliation retries from durable state without duplicate balance changes, and the delay is visible in metrics and audit history
+- **AND** each failed accounting delivery attempt records only its bounded retry or DLQ outcome and a system actor in finance audit history
 
 #### Scenario: Persist payment trace context
 - **WHEN** a payment request carries a valid correlation UUID and W3C `traceparent`
