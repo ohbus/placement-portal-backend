@@ -202,6 +202,94 @@ assert_admin_control_plane() {
   echo "admin control-plane E2E passed: replay=$replay_command_id"
 }
 
+assert_privacy_http_flow() {
+  local institution='00000000-0000-0000-0000-000000000001'
+  local challenge='00000000-0000-0000-0000-0000000000c1'
+  local base='http://127.0.0.1:8088/api/v1'
+  local response status subject_token verification_id request_id duplicate_request_id
+  local artifact_id duplicate_artifact_id capability downloaded_bytes
+  local policy_body='{"policyId":"compose-policy-'"$run_id"'","purpose":"privacy","noticeVersion":"v1","retentionClass":"short","legalBases":["consent"],"consentRequired":false,"active":true}'
+  local -a subject_headers
+
+  response="$work_dir/privacy-policy.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose privacy policy' -H "Idempotency-Key: compose-privacy-policy-$run_id" \
+    -H 'Content-Type: application/json' -X POST "$base/admin/privacy/policies" \
+    --data "{\"institutionId\":\"$institution\",\"record\":$policy_body}")"
+  require_status 201 "$status" "$response"
+
+  response="$work_dir/privacy-token.json"
+  status="$(request_status "$response" -X POST \
+    "$keycloak_url/realms/placement-portal-local/protocol/openid-connect/token" \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=password' --data-urlencode 'client_id=placement-portal-api' \
+    --data-urlencode 'username=privacy-subject' --data-urlencode 'password=example-only-change-me')"
+  require_status 200 "$status" "$response"
+  subject_token="$(json_field "$response" access_token)"
+  subject_headers=(-H "Authorization: Bearer $subject_token" -H "X-Correlation-Id: $correlation_id" -H "traceparent: $traceparent")
+
+  response="$work_dir/privacy-verification.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${subject_headers[@]}" \
+    -H "Idempotency-Key: compose-privacy-verification-$run_id" -H 'Content-Type: application/json' \
+    -X POST "$base/privacy/verifications" \
+    --data "{\"institutionId\":\"$institution\",\"challengeId\":\"$challenge\"}")"
+  require_status 201 "$status" "$response"
+  verification_id="$(json_field "$response" verificationId)"
+  require_uuid_values "$verification_id"
+
+  response="$work_dir/privacy-request.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${subject_headers[@]}" \
+    -H "Idempotency-Key: compose-privacy-request-$run_id" -H 'Content-Type: application/json' \
+    -X POST "$base/privacy/requests/access" \
+    --data "{\"institutionId\":\"$institution\",\"verificationId\":\"$verification_id\"}")"
+  require_status 201 "$status" "$response"
+  request_id="$(json_field "$response" requestId)"
+  require_uuid_values "$request_id"
+  duplicate_request="$work_dir/privacy-request-duplicate.json"
+  status="$(request_status "$duplicate_request" --noproxy 127.0.0.1 "${subject_headers[@]}" \
+    -H "Idempotency-Key: compose-privacy-request-$run_id" -H 'Content-Type: application/json' \
+    -X POST "$base/privacy/requests/access" \
+    --data "{\"institutionId\":\"$institution\",\"verificationId\":\"$verification_id\"}")"
+  require_status 201 "$status" "$duplicate_request"
+  duplicate_request_id="$(json_field "$duplicate_request" requestId)"
+  [[ "$duplicate_request_id" == "$request_id" ]] || { echo 'privacy request retry returned a different request' >&2; exit 1; }
+
+  response="$work_dir/privacy-approval.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose privacy approval' -H "Idempotency-Key: compose-privacy-approval-$run_id" \
+    -H 'Content-Type: application/json' -X POST "$base/admin/privacy/requests/$request_id/approve" \
+    --data "{\"institutionId\":\"$institution\"}")"
+  require_status 200 "$status" "$response"
+  [[ "$(json_field "$response" status)" == APPROVED ]] || { echo 'privacy approval did not complete' >&2; exit 1; }
+
+  response="$work_dir/privacy-export.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose privacy export' -H "Idempotency-Key: compose-privacy-export-$run_id" \
+    -H 'Content-Type: application/json' -X POST "$base/admin/privacy/requests/$request_id/export" \
+    --data "{\"institutionId\":\"$institution\",\"format\":\"JSON\"}")"
+  require_status 201 "$status" "$response"
+  artifact_id="$(json_field "$response" artifactId)"
+  capability="$(json_field "$response" downloadCapability)"
+  require_uuid_values "$artifact_id"
+  duplicate_artifact="$work_dir/privacy-export-duplicate.json"
+  status="$(request_status "$duplicate_artifact" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose privacy export' -H "Idempotency-Key: compose-privacy-export-$run_id" \
+    -H 'Content-Type: application/json' -X POST "$base/admin/privacy/requests/$request_id/export" \
+    --data "{\"institutionId\":\"$institution\",\"format\":\"JSON\"}")"
+  require_status 201 "$status" "$duplicate_artifact"
+  duplicate_artifact_id="$(json_field "$duplicate_artifact" artifactId)"
+  [[ "$duplicate_artifact_id" == "$artifact_id" ]] || { echo 'privacy export retry returned a different artifact' >&2; exit 1; }
+
+  response="$work_dir/privacy-download.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${subject_headers[@]}" \
+    -H "X-Download-Capability: $capability" \
+    "$base/privacy/requests/$request_id/artifacts/$artifact_id")"
+  require_status 200 "$status" "$response"
+  downloaded_bytes="$(wc -c <"$response" | tr -d ' ')"
+  [[ "$downloaded_bytes" -ge 100 ]] || { echo "privacy export download was unexpectedly small: $downloaded_bytes bytes" >&2; exit 1; }
+  echo "privacy HTTP E2E passed: request=$request_id artifact=$artifact_id bytes=$downloaded_bytes"
+}
+
 assert_compose_managed_apps
 assert_domain_authentication_boundaries
 
@@ -228,6 +316,7 @@ common_headers=(
 
 assert_mailpit_notice_delivery
 assert_admin_control_plane
+assert_privacy_http_flow
 
 domain_request() {
   local output="$1"

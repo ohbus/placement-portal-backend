@@ -63,6 +63,16 @@ the local duplicate-delivery and consumer-restart recovery evidence; the broader
 database, storage, ClamAV, Mailpit, and local-payment failure matrix remains
 covered by `make recovery-evidence`.
 
+The same `make stack-e2e` flow also exercises the durable privacy HTTP boundary:
+it creates an institution-scoped active policy through the provider control plane,
+obtains a verified synthetic `privacy-subject` token, verifies the subject,
+creates and retries an access request, approves it with recent MFA and a reason,
+creates and retries a JSON export, and downloads the private MinIO artifact with
+the subject's expiry-bound capability. The smoke asserts HTTP 201/200 responses,
+stable request and artifact IDs on retries, and a non-empty 292-byte download;
+the export and download remain correlated and audited without exposing payload
+bytes in telemetry.
+
 The topology journey creates records through the gateway, retries one command
 with the same idempotency key, checks the corresponding idempotency, outbox, and
 audit records, and verifies that Kafka receives `topology.campus.v1`. The rebuilt
