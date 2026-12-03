@@ -34,3 +34,13 @@ authorized replay resets only the selected institution-scoped event. The
 synthetic examples in `contracts/fixtures/finance-examples.json` are checked by
 `make contracts`; they contain UUIDs and local adapter values only, never
 credentials or external provider calls.
+
+## Verification evidence
+
+`FinanceControllerTest` proves that every command and replay path rejects a
+foreign institution before opening storage. `FinanceServiceIntegrationTest`
+covers collection counters, append-only audit/outbox rows, W3C correlation and
+trace context, duplicate/conflicting callbacks, accounting retry/DLQ/replay,
+and projection recovery without a second receipt. `FinanceStructuredLogTest`
+and `logback.xml` enforce bounded JSON-safe correlation logs with no amounts,
+provider references, reasons, credentials, SQL, or exception text.
