@@ -56,6 +56,13 @@ KPI increases at most once, reports `FRESH`, and refers to the source event
 persisted with the journey correlation ID. HTTP ingress remains the deterministic
 operator/recovery path while Kafka is the normal projection path.
 
+The same lifecycle smoke retries the enrolment and attendance commands with
+their original idempotency keys, then restarts the analytics consumer and checks
+that the KPI value and source event identity remain unchanged and fresh. This is
+the local duplicate-delivery and consumer-restart recovery evidence; the broader
+database, storage, ClamAV, Mailpit, and local-payment failure matrix remains
+covered by `make recovery-evidence`.
+
 The topology journey creates records through the gateway, retries one command
 with the same idempotency key, checks the corresponding idempotency, outbox, and
 audit records, and verifies that Kafka receives `topology.campus.v1`. The full

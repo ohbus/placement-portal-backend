@@ -447,6 +447,55 @@ SQL
   assert_lifecycle_kpi "$institution" student.enrolled enrolment-total admissions_student outbox_events "$student_id"
   assert_lifecycle_kpi "$institution" assessment.result.published results-published assessment_result assessment_outbox "$result_id" true
   echo "lifecycle KPI checks passed through authenticated analytics HTTP ingress"
+
+  local duplicate_enrolment_response duplicate_attendance_response restart_before restart_after
+  duplicate_enrolment_response="$work_dir/journey-enrolment-duplicate.json"
+  domain_request "$duplicate_enrolment_response" 201 8082 POST /api/v1/enrolments "journey-enrolment-$run_id" \
+    "{\"applicationId\":\"$application_id\",\"institutionId\":\"$institution\",\"operatingInstitutionId\":\"$institution\",\"awardingInstitutionId\":\"$institution\"}"
+  [[ "$(json_field "$duplicate_enrolment_response" studentId)" == "$student_id" ]] || {
+    echo "duplicate enrolment changed the student identity" >&2
+    exit 1
+  }
+  duplicate_attendance_response="$work_dir/journey-attendance-duplicate.json"
+  domain_request "$duplicate_attendance_response" 201 8083 POST /api/v1/academics/attendance/marks "journey-attendance-$run_id" \
+    "{\"institutionId\":\"$institution\",\"sessionId\":\"$session_id\",\"studentId\":\"$student_id\",\"status\":\"PRESENT\"}"
+  [[ "$(json_field "$duplicate_attendance_response" markId)" == "$attendance_id" ]] || {
+    echo "duplicate attendance changed the mark identity" >&2
+    exit 1
+  }
+
+  restart_before="$work_dir/journey-kpi-restart-before.json"
+  restart_after="$work_dir/journey-kpi-restart-after.json"
+  domain_request "$restart_before" 200 8089 GET \
+    "/api/v1/analytics/kpis/results-published/$institution" "journey-restart-before-$run_id"
+  "${compose[@]}" restart analytics-service >/dev/null
+  for _ in $(seq 1 30); do
+    restart_row="$("${compose[@]}" --profile app ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' analytics-service)"
+    if [[ "$restart_row" == "analytics-service|running|healthy|0" ]] && \
+      curl -fsS --noproxy 127.0.0.1 http://127.0.0.1:8089/api/v1/health >/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+  [[ "$restart_row" == "analytics-service|running|healthy|0" ]] || {
+    echo "analytics service did not recover after restart: $restart_row" >&2
+    exit 1
+  }
+  domain_request "$restart_after" 200 8089 GET \
+    "/api/v1/analytics/kpis/results-published/$institution" "journey-restart-after-$run_id"
+  python3 - "$restart_before" "$restart_after" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+before = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+after = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+if before["value"] != after["value"] or before["lastEventId"] != after["lastEventId"]:
+    raise SystemExit("analytics restart replay changed the KPI business state")
+if after["freshness"] != "FRESH":
+    raise SystemExit("analytics projection was not fresh after consumer restart")
+PY
+  echo "duplicate command and analytics consumer restart recovery passed"
   echo "full authenticated domain lifecycle passed: student=$student_id result=$result_id transcript=$transcript_id"
 }
 

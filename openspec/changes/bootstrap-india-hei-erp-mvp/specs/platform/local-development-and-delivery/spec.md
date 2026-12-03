@@ -363,6 +363,14 @@ and tear down only its own Compose project and named volumes.
 - **THEN** it proves packaged OCI startup, migrations, authenticated functional
   behavior, telemetry, and readiness before reporting success
 
+#### Scenario: Recover a duplicate lifecycle delivery
+- **WHEN** the authenticated lifecycle journey repeats an enrolment or attendance
+  command and restarts the analytics consumer after its source event is
+  published
+- **THEN** the original business identifiers remain stable, the projection
+  remains fresh without an additional count, and the journey records the shared
+  correlation and trace context for the recovery evidence
+
 #### Scenario: Tear down an isolated verification stack
 - **WHEN** full verification succeeds or fails
 - **THEN** cleanup targets only the invocation's explicit Compose project and
