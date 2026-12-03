@@ -13,6 +13,7 @@ domain_probes=(
   'finance-service|8084|POST|/api/v1/finance/demands'
   'assessment-result-service|8085|GET|/api/v1/assessment/results/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000161'
   'document-service|8087|GET|/api/v1/documents/00000000-0000-0000-0000-000000000181/download'
+  'analytics-service|8089|GET|/api/v1/analytics/kpis/enrolment-total/00000000-0000-0000-0000-000000000001'
 )
 
 assert_compose_managed_apps() {
@@ -163,6 +164,46 @@ domain_request() {
   fi
   status="$(request_status "$output" "${request[@]}" "http://127.0.0.1:${port}${path}")"
   require_status "$expected" "$status" "$output"
+}
+
+assert_lifecycle_kpi() {
+  local institution="$1" type="$2" kpi="$3" database="$4" source="$5" aggregate="$6"
+  local before="$work_dir/kpi-$kpi-before.json" after="$work_dir/kpi-$kpi-after.json"
+  local event="$work_dir/kpi-$kpi-event.json" accepted="$work_dir/kpi-$kpi-ingress.json"
+  local path="/api/v1/analytics/kpis/$kpi/$institution" event_id
+
+  db_query "select jsonb_build_object('eventId', event_id, 'type', payload->'type',
+      'institutionId', payload->'institutionId', 'occurredAt', payload->'time',
+      'correlationId', payload->'correlationId', 'data', '{}'::jsonb)
+    from $source where payload->>'aggregateId' = '$aggregate' and payload->>'type' = '$type'
+      and payload->>'institutionId' = '$institution' and payload->>'correlationId' = '$correlation_id'" "$database" >"$event"
+  event_id="$(json_field "$event" eventId)"
+  require_uuid_values "$event_id"
+
+  domain_request "$before" 200 8089 GET "$path" "journey-kpi-before-$kpi-$run_id"
+  domain_request "$accepted" 202 8089 POST /api/v1/analytics/events "journey-kpi-ingress-$kpi-$run_id" "$(cat "$event")"
+  domain_request "$after" 200 8089 GET "$path" "journey-kpi-after-$kpi-$run_id"
+  python3 - "$before" "$accepted" "$after" "$kpi" "$institution" "$event_id" <<'PY'
+import json
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+before, accepted, after = [json.loads(Path(path).read_text(encoding="utf-8"), parse_float=Decimal) for path in sys.argv[1:4]]
+kpi, institution, event_id = sys.argv[4:]
+if any(snapshot["institutionId"] != institution or snapshot["kpiId"] != kpi for snapshot in (before, after)):
+    raise SystemExit(f"unexpected lifecycle KPI scope for {kpi}")
+if accepted["applied"] is not True or accepted["outcome"] != "APPLIED" or accepted["kpiId"] != kpi:
+    raise SystemExit(f"lifecycle event was not applied to {kpi}")
+if after["value"] != before["value"] + 1 or after["freshness"] != "FRESH" or after["lastEventId"] != event_id:
+    raise SystemExit(f"lifecycle KPI {kpi} did not increase by one with a fresh source event")
+PY
+  require_database_checks analytics <<SQL
+select '$kpi event correlation' where not exists (
+  select 1 from analytics_events where event_id = '$event_id' and institution_id = '$institution'
+    and event_type = '$type' and correlation_id = '$correlation_id' and processed
+);
+SQL
 }
 
 assert_full_domain_journey() {
@@ -343,6 +384,10 @@ select name from (values
     from assessment_outbox where institution_id = '$institution' and event_type = 'assessment.transcript.generated' and aggregate_id = '$transcript_id'))
 ) as checks(name, passed) where passed is not true;
 SQL
+  assert_lifecycle_kpi "$institution" student.application.submitted application-conversion admissions_student outbox_events "$application_id"
+  assert_lifecycle_kpi "$institution" student.enrolled enrolment-total admissions_student outbox_events "$student_id"
+  assert_lifecycle_kpi "$institution" assessment.result.published results-published assessment_result assessment_outbox "$result_id"
+  echo "lifecycle KPI checks passed through authenticated analytics HTTP ingress"
   echo "full authenticated domain lifecycle passed: student=$student_id result=$result_id transcript=$transcript_id"
 }
 

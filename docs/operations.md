@@ -40,7 +40,7 @@ after an authenticator-backed MFA ceremony. Fresh PostgreSQL volumes create the
 separate `platform_access` database and apply its Flyway migrations.
 
 `make stack-e2e` requires healthy Compose-owned gateway, platform-access,
-admissions, academics, finance, assessment, and document containers. It verifies
+admissions, academics, finance, assessment, document, and analytics containers. It verifies
 HTTP 401 on actual protected domain routes and uses the local realm's synthetic
 identity to run the application-to-transcript lifecycle against the domain
 services. Read-only queries check one record for each stage, tied to the same
@@ -48,13 +48,18 @@ student and institution, with the expected states. The checks also verify
 enrolment, registration, and attendance audit correlation and the recorded
 correlation and trace context of enrolment, result, and transcript events.
 
+The lifecycle smoke submits the application, enrolment, and published result
+events from those service outboxes to authenticated analytics HTTP ingress. It
+verifies that each institution KPI increases by one, reports `FRESH`, and refers
+to the source event persisted with the journey correlation ID. This is an
+explicit HTTP delivery path. Automatic Kafka-to-analytics projection remains open.
+
 The topology journey creates records through the gateway, retries one command
 with the same idempotency key, checks the corresponding idempotency, outbox, and
 audit records, and verifies that Kafka receives `topology.campus.v1`. The full
 verification telemetry smoke checks gateway traces and logs for the shared
 correlation ID and checks Prometheus metrics. Lifecycle service traces and logs
-need their own instrumentation checks. Automatic lifecycle KPI updates require
-a runtime connection from the business events to the analytics projection.
+need their own instrumentation checks.
 
 `make package-smoke` builds JVM artifacts and writes SHA-256 checksums plus a
 CycloneDX SBOM under `build/package-evidence/`. The SBOM lists actual Gradle
