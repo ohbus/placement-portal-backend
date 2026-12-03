@@ -12,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -44,7 +45,8 @@ public class AuditIngestionService {
                 }
                 String previous = lockHead(connection, event.institutionId());
                 String payloadHash = payloadHash(event);
-                String integrityHash = digest(previous + "|" + payloadHash + "|" + event.occurredAt());
+                Instant occurredAt = normalizedOccurredAt(event.occurredAt());
+                String integrityHash = digest(previous + "|" + payloadHash + "|" + occurredAt);
                 try (PreparedStatement statement = connection.prepareStatement("""
                         insert into audit_events(event_id, actor_id_hash, institution_id, action, target_id,
                           outcome, occurred_at, correlation_id, reason_hash, retention_class, payload_hash,
@@ -57,7 +59,7 @@ public class AuditIngestionService {
                     statement.setString(4, event.action());
                     statement.setObject(5, event.targetId());
                     statement.setString(6, event.outcome());
-                    statement.setTimestamp(7, Timestamp.from(event.occurredAt()));
+                    statement.setTimestamp(7, Timestamp.from(occurredAt));
                     statement.setObject(8, event.correlationId());
                     statement.setString(9, event.reason() == null ? null : digest(event.reason()));
                     statement.setString(10, event.retentionClass());
@@ -256,8 +258,13 @@ public class AuditIngestionService {
 
     private static String payloadHash(AuditEvent event) {
         return digest(event.eventId() + "|" + event.actorId() + "|" + event.institutionId() + "|"
-                + event.action() + "|" + event.targetId() + "|" + event.outcome() + "|" + event.occurredAt()
+                + event.action() + "|" + event.targetId() + "|" + event.outcome() + "|"
+                + normalizedOccurredAt(event.occurredAt())
                 + "|" + event.correlationId() + "|" + event.reason() + "|" + event.retentionClass());
+    }
+
+    private static Instant normalizedOccurredAt(Instant occurredAt) {
+        return occurredAt.truncatedTo(ChronoUnit.MICROS);
     }
 
     private static String digest(String value) {

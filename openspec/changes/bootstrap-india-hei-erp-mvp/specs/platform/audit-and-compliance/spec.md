@@ -32,6 +32,10 @@ query its tables or use its database credentials.
 - **THEN** the first delivery appends one institution-scoped record with hashed actor/reason values and chained integrity metadata, while the redelivery is a no-op
 - **AND** a reused event identity with a different payload is rejected, and bounded institution search returns the committed record without raw identity values
 
+#### Scenario: Preserve audit integrity timestamp precision
+- **WHEN** an audit event carries a timestamp with sub-microsecond precision
+- **THEN** persistence, idempotency hashing, and integrity-chain verification use the same database-supported microsecond timestamp
+
 ### Requirement: Privacy and consent records are scoped
 The durable privacy runtime SHALL present applicable privacy notices, store
 consent and withdrawal records with purpose and time, and enforce institution
