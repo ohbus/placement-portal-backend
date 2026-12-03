@@ -83,7 +83,20 @@ PY
 request_status() {
   local output="$1"
   shift
-  curl -sS --connect-timeout 5 --max-time 15 -o "$output" -w '%{http_code}' "$@"
+  local status
+  # shortcut: three attempts cover transient local startup blips; increase when measured failures exceed this bound.
+  for attempt in 1 2 3; do
+    rm -f "$output"
+    if status="$(curl -sS --connect-timeout 5 --max-time 15 -o "$output" -w '%{http_code}' "$@")"; then
+      printf '%s' "$status"
+      return 0
+    fi
+    if (( attempt < 3 )); then
+      sleep 1
+    fi
+  done
+  : >"$output"
+  printf '000'
 }
 
 require_status() {
