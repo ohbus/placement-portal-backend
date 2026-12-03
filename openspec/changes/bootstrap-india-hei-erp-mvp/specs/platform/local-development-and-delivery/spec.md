@@ -253,7 +253,8 @@ The system SHALL build every non-admin service as a fat JAR, GraalVM native exec
 - **WHEN** the native delivery matrix runs in GitHub Actions
 - **THEN** it produces separately named amd64 and arm64/aarch64 executables and
   OCI images for every application service on matching architecture runners,
-  with serialized low-resource execution and architecture metadata verified
+  with serialized low-resource execution, a bounded job timeout, and
+  architecture metadata verified
 
 ### Requirement: Application OCI builds are Docker-first and hardened
 Every application OCI image SHALL use a multi-stage Dockerfile, a pinned

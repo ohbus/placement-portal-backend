@@ -29,6 +29,8 @@ if not re.search(
     raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
 if "max-parallel: 1" not in workflow_text:
     raise SystemExit("native CI matrix must serialize low-resource architecture builds")
+if "timeout-minutes: 45" not in workflow_text:
+    raise SystemExit("native CI matrix must bound each low-resource job")
 if "arch: [amd64, arm64]" not in workflow_text or "ubuntu-24.04-arm" not in workflow_text:
     raise SystemExit("native CI matrix must cover amd64 and arm64 runners")
 if "infra/docker/native-service.Dockerfile" not in workflow_text:
