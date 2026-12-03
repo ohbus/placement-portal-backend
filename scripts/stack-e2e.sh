@@ -682,7 +682,7 @@ require_status 401 "$invalid_status" "$invalid_response"
 missing_reason_response="$work_dir/missing-reason.json"
 missing_reason_status="$(request_status "$missing_reason_response" "${common_headers[@]}" "$gateway_url/api/v1/topology/institutions")"
 require_status 422 "$missing_reason_status" "$missing_reason_response"
-[[ "$(json_field "$missing_reason_response" errorName)" == ACCESS_REASON_REQUIRED ]]
+[[ "$(json_field "$missing_reason_response" errorName)" == REASON_REQUIRED ]]
 
 assert_full_domain_journey
 
