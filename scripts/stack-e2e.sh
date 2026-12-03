@@ -12,6 +12,7 @@ domain_probes=(
   'academics-attendance-service|8083|GET|/api/v1/academics/attendance/shortages/00000000-0000-0000-0000-000000000121'
   'finance-service|8084|POST|/api/v1/finance/demands'
   'assessment-result-service|8085|GET|/api/v1/assessment/results/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000161'
+  'communication-service|8086|POST|/api/v1/notices'
   'document-service|8087|GET|/api/v1/documents/00000000-0000-0000-0000-000000000181/download'
   'analytics-service|8089|GET|/api/v1/analytics/kpis/enrolment-total/00000000-0000-0000-0000-000000000001'
 )
@@ -122,6 +123,31 @@ assert_domain_authentication_boundaries() {
   echo "domain authentication boundaries passed"
 }
 
+assert_mailpit_notice_delivery() {
+  local institution='00000000-0000-0000-0000-000000000001'
+  local key="compose-notice-$run_id"
+  local recipient="compose-$run_id@example.invalid"
+  local response status message_count
+  response="$work_dir/notice.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 \
+    "${common_headers[@]}" \
+    -H "X-Institution-Id: $institution" \
+    -H 'X-Access-Reason: compose synthetic notice delivery' \
+    -H 'X-MFA-Assurance: MFA_RECENT' \
+    -H "Idempotency-Key: $key" \
+    -H 'Content-Type: application/json' \
+    -X POST "http://127.0.0.1:8086/api/v1/notices" \
+    --data "{\"institutionId\":\"$institution\",\"templateName\":\"compose-smoke\",\"templateVersion\":1,\"audience\":\"synthetic\",\"subject\":\"Compose notice $run_id\",\"body\":\"Synthetic Mailpit delivery\",\"recipients\":[{\"subjectReference\":\"student-$run_id\",\"channel\":\"EMAIL\",\"destination\":\"$recipient\"}]}")"
+  require_status 201 "$status" "$response"
+  message_count="$(curl -fsS --noproxy 127.0.0.1 http://127.0.0.1:8025/api/v1/messages \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["messages_count"])')"
+  [[ "$message_count" -ge 1 ]] || {
+    echo "Mailpit did not receive the synthetic notice" >&2
+    exit 1
+  }
+  echo "authenticated communication delivery passed: recipient=$recipient messages=$message_count"
+}
+
 assert_compose_managed_apps
 assert_domain_authentication_boundaries
 
@@ -145,6 +171,8 @@ common_headers=(
   -H "X-Correlation-Id: $correlation_id"
   -H "traceparent: $traceparent"
 )
+
+assert_mailpit_notice_delivery
 
 domain_request() {
   local output="$1"
@@ -212,9 +240,9 @@ assert_full_domain_journey() {
   local programme_response cycle_response application_response transition_response enrolment_response
   local year_response term_response curriculum_response course_response offering_response registration_response
   local session_response mark_response fee_response demand_response scheme_response examination_response
-  local result_response transcript_response eligibility_response attendance_response
+  local result_response transcript_response eligibility_response attendance_response payment_response
   local programme_id cycle_id application_id student_id year_id term_id curriculum_id course_id offering_id
-  local session_id scheme_id examination_id mark_id result_id transcript_id registration_id attendance_id demand_id
+  local session_id scheme_id examination_id mark_id result_id transcript_id registration_id attendance_id demand_id payment_id
   local today starts ends
   local reason='compose synthetic lifecycle journey'
 
@@ -232,6 +260,7 @@ assert_full_domain_journey() {
   attendance_response="$work_dir/journey-attendance.json"
   mark_response="$work_dir/journey-mark.json"
   fee_response="$work_dir/journey-fee.json"
+  payment_response="$work_dir/journey-payment.json"
   eligibility_response="$work_dir/journey-eligibility.json"
   scheme_response="$work_dir/journey-scheme.json"
   examination_response="$work_dir/journey-examination.json"
@@ -240,7 +269,7 @@ assert_full_domain_journey() {
   local response_path
   local -a response_paths=("$year_response" "$term_response" "$programme_response" "$curriculum_response"
     "$course_response" "$offering_response" "$cycle_response" "$application_response" "$enrolment_response"
-    "$registration_response" "$session_response" "$attendance_response" "$mark_response" "$fee_response" "$eligibility_response" "$scheme_response"
+    "$registration_response" "$session_response" "$attendance_response" "$mark_response" "$fee_response" "$payment_response" "$eligibility_response" "$scheme_response"
     "$examination_response" "$result_response" "$transcript_response")
   for response_path in "${response_paths[@]}"; do
     [[ -n "$response_path" ]] || { echo "lifecycle response path is empty" >&2; exit 1; }
@@ -312,6 +341,13 @@ assert_full_domain_journey() {
   done
   require_status 201 "$demand_status" "$demand_response"
   demand_id="$(json_field "$demand_response" demandId)"
+  domain_request "$payment_response" 200 8084 POST /api/v1/finance/payments "journey-payment-$run_id" \
+    "{\"institutionId\":\"$institution\",\"demandId\":\"$demand_id\",\"amount\":\"1000.00\",\"outcome\":\"SUCCESS\",\"providerReference\":\"local-journey-$run_id\",\"reason\":\"$reason\"}"
+  payment_id="$(json_field "$payment_response" paymentId)"
+  [[ "$(json_field "$payment_response" status)" == SUCCEEDED ]] || {
+    echo "synthetic lifecycle payment did not succeed" >&2
+    exit 1
+  }
 
   domain_request "$scheme_response" 200 8085 POST /api/v1/assessment/schemes "journey-scheme-$run_id" \
     "{\"institutionId\":\"$institution\",\"name\":\"Synthetic Scheme\",\"passMark\":\"40\",\"maxMark\":\"100\",\"reason\":\"$reason\"}"
@@ -331,7 +367,7 @@ assert_full_domain_journey() {
   transcript_id="$(json_field "$transcript_response" transcriptId)"
 
   require_uuid_values "$cycle_id" "$application_id" "$student_id" "$offering_id" "$registration_id" \
-    "$session_id" "$attendance_id" "$term_id" "$demand_id" "$examination_id" "$mark_id" "$result_id" "$transcript_id"
+    "$session_id" "$attendance_id" "$term_id" "$demand_id" "$payment_id" "$examination_id" "$mark_id" "$result_id" "$transcript_id"
   require_database_checks admissions_student <<SQL
 select name from (values
   ('accepted application', (select count(*) = 1 and bool_and(application_id = '$application_id' and state = 'ACCEPTED')
@@ -362,6 +398,8 @@ SQL
 select name from (values
   ('outstanding fee demand', (select count(*) = 1 and bool_and(demand_id = '$demand_id' and status = 'OUTSTANDING' and outstanding = 1000)
     from demands where institution_id = '$institution' and academic_term_id = '$term_id' and student_id = '$student_id')),
+  ('succeeded local payment', (select count(*) = 1 and bool_and(payment_id = '$payment_id' and status = 'SUCCEEDED' and amount = 1000)
+    from payments where institution_id = '$institution' and demand_id = '$demand_id')),
   ('fee demand audit', (select count(*) = 1 and bool_and(outcome = 'SUCCESS')
     from finance_audit where institution_id = '$institution' and action = 'DEMAND_CREATED' and demand_id = '$demand_id'))
 ) as checks(name, passed) where passed is not true;
