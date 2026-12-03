@@ -89,6 +89,15 @@ final class AuditIngestionServiceTest {
             assertEquals("attendance-correction", stored.action());
             assertEquals(1, service.search(institution, stored.actorId(), stored.targetId(), null,
                     "SUCCESS", null, null, 10).size());
+            assertEquals(1, service.search(institution, stored.actorId(), stored.targetId(), null,
+                    "SUCCESS", null, null, stored.correlationId(), null, 10).size());
+            String cursor = AuditIngestionService.cursor(stored);
+            assertEquals(1, service.search(institution, null, null, null, null, null, null,
+                    null, cursor, 10).size());
+            assertEquals(1, service.searchGlobal(null, null, null, null, null, null,
+                    stored.correlationId(), null, 10).size());
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.searchGlobal(null, null, null, null, null, null, null, "invalid", 10));
             assertThrows(IllegalArgumentException.class,
                     () -> service.search(institution, null, null, null, null,
                             Instant.now(), Instant.now().minusSeconds(1), 10));

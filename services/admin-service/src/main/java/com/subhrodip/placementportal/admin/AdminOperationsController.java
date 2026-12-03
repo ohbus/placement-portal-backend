@@ -51,7 +51,22 @@ public final class AdminOperationsController {
                                                    @QueryValue("from") String from, @QueryValue("to") String to,
                                                    @QueryValue("limit") Integer limit,
                                                    @Nullable @QueryValue("scope") String scope,
-                                                   @Nullable @QueryValue("institutionId") UUID institutionId) {
+                                                   @Nullable @QueryValue("institutionId") UUID institutionId,
+                                                   @Nullable @QueryValue("action") String action,
+                                                   @Nullable @QueryValue("actor") String actor,
+                                                   @Nullable @QueryValue("target") UUID target,
+                                                   @Nullable @QueryValue("outcome") String outcome,
+                                                   @Nullable @QueryValue("correlation") UUID eventCorrelation,
+                                                   @Nullable @QueryValue("cursor") String cursor) {
+        return auditInternal(request, authentication, from, to, limit, scope, institutionId, action, actor, target,
+                outcome, eventCorrelation, cursor);
+    }
+
+    private HttpResponse<Map<String, Object>> auditInternal(HttpRequest<?> request, Authentication authentication,
+                                                             String from, String to, Integer limit, String scope,
+                                                             UUID institutionId, String action, String actor,
+                                                             UUID target, String outcome, UUID eventCorrelation,
+                                                             String cursor) {
         String resolvedScope = scope == null || scope.isBlank()
                 ? (institutionId == null ? "GLOBAL_PROVIDER" : "INSTITUTION") : scope;
         if (!("GLOBAL_PROVIDER".equals(resolvedScope) || "INSTITUTION".equals(resolvedScope))
@@ -68,7 +83,8 @@ public final class AdminOperationsController {
         try {
             return HttpResponse.ok(auditSearchClient.search(request.getHeaders().get("Authorization"),
                     request.getHeaders().get("X-Access-Reason"), request.getHeaders().get("X-Correlation-Id"),
-                    from, to, limit, resolvedScope, institutionId));
+                    from, to, limit, resolvedScope, institutionId, action, actor, target, outcome, eventCorrelation,
+                    cursor));
         } catch (HttpAuditSearchClient.AuditSearchUnavailable unavailable) {
             return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
         }
@@ -76,7 +92,12 @@ public final class AdminOperationsController {
 
     HttpResponse<Map<String, Object>> audit(HttpRequest<?> request, Authentication authentication,
                                             String from, String to, Integer limit) {
-        return audit(request, authentication, from, to, limit, null, null);
+        return auditInternal(request, authentication, from, to, limit, null, null, null, null, null, null, null, null);
+    }
+
+    HttpResponse<Map<String, Object>> audit(HttpRequest<?> request, Authentication authentication,
+                                            String from, String to, Integer limit, String scope, UUID institutionId) {
+        return auditInternal(request, authentication, from, to, limit, scope, institutionId, null, null, null, null, null, null);
     }
 
     @Post("/reliability/replay")

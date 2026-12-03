@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.Base64;
 
 /** Durable, append-only audit sink used by event consumers. */
 @Singleton
@@ -90,8 +91,15 @@ public class AuditIngestionService {
 
     public List<AuditEvent> search(UUID institutionId, String actorHash, UUID targetId, String action,
                                    String outcome, Instant from, Instant to, int limit) {
+        return search(institutionId, actorHash, targetId, action, outcome, from, to, null, null, limit);
+    }
+
+    public List<AuditEvent> search(UUID institutionId, String actorHash, UUID targetId, String action,
+                                   String outcome, Instant from, Instant to, UUID correlationId, String cursor,
+                                   int limit) {
         if (institutionId == null || limit < 1 || limit > 100) throw new IllegalArgumentException("bounded audit search is required");
         if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("audit time range is invalid");
+        Cursor decoded = decodeCursor(cursor);
         var predicates = new ArrayList<String>();
         var parameters = new ArrayList<Object>();
         predicates.add("institution_id = ?");
@@ -102,6 +110,12 @@ public class AuditIngestionService {
         if (outcome != null && !outcome.isBlank()) { predicates.add("outcome = ?"); parameters.add(outcome); }
         if (from != null) { predicates.add("occurred_at >= ?"); parameters.add(Timestamp.from(from)); }
         if (to != null) { predicates.add("occurred_at <= ?"); parameters.add(Timestamp.from(to)); }
+        if (correlationId != null) { predicates.add("correlation_id = ?"); parameters.add(correlationId); }
+        if (decoded != null) {
+            predicates.add("(occurred_at, event_id) < (?, ?)");
+            parameters.add(Timestamp.from(decoded.occurredAt()));
+            parameters.add(decoded.eventId());
+        }
         String query = "select event_id, actor_id_hash, institution_id, action, target_id, outcome, occurred_at, correlation_id, reason_hash, retention_class from audit_events where "
                 + String.join(" and ", predicates) + " order by occurred_at desc, event_id desc limit ?";
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(query)) {
@@ -123,8 +137,15 @@ public class AuditIngestionService {
 
     public List<AuditEvent> searchGlobal(String actorHash, UUID targetId, String action,
                                          String outcome, Instant from, Instant to, int limit) {
+        return searchGlobal(actorHash, targetId, action, outcome, from, to, null, null, limit);
+    }
+
+    public List<AuditEvent> searchGlobal(String actorHash, UUID targetId, String action,
+                                         String outcome, Instant from, Instant to, UUID correlationId,
+                                         String cursor, int limit) {
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("bounded audit search is required");
         if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("audit time range is invalid");
+        Cursor decoded = decodeCursor(cursor);
         var predicates = new ArrayList<String>();
         var parameters = new ArrayList<Object>();
         if (actorHash != null && !actorHash.isBlank()) { predicates.add("actor_id_hash = ?"); parameters.add(actorHash); }
@@ -133,6 +154,12 @@ public class AuditIngestionService {
         if (outcome != null && !outcome.isBlank()) { predicates.add("outcome = ?"); parameters.add(outcome); }
         if (from != null) { predicates.add("occurred_at >= ?"); parameters.add(Timestamp.from(from)); }
         if (to != null) { predicates.add("occurred_at <= ?"); parameters.add(Timestamp.from(to)); }
+        if (correlationId != null) { predicates.add("correlation_id = ?"); parameters.add(correlationId); }
+        if (decoded != null) {
+            predicates.add("(occurred_at, event_id) < (?, ?)");
+            parameters.add(Timestamp.from(decoded.occurredAt()));
+            parameters.add(decoded.eventId());
+        }
         String query = "select event_id, actor_id_hash, institution_id, action, target_id, outcome, occurred_at, correlation_id, reason_hash, retention_class from audit_events"
                 + (predicates.isEmpty() ? "" : " where " + String.join(" and ", predicates))
                 + " order by occurred_at desc, event_id desc limit ?";
@@ -152,6 +179,25 @@ public class AuditIngestionService {
             throw new AuditIngestionException("audit storage is unavailable", failure);
         }
     }
+
+    private static Cursor decodeCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try {
+            String decoded = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            String[] parts = decoded.split("\\|", -1);
+            if (parts.length != 2) throw new IllegalArgumentException("invalid audit cursor");
+            return new Cursor(Instant.parse(parts[0]), UUID.fromString(parts[1]));
+        } catch (RuntimeException invalid) {
+            throw new IllegalArgumentException("invalid audit cursor", invalid);
+        }
+    }
+
+    public static String cursor(AuditEvent event) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(
+                (event.occurredAt() + "|" + event.eventId()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private record Cursor(Instant occurredAt, UUID eventId) { }
 
     /** Verifies the append-only chain and its durable head for one institution. */
     public boolean verifyIntegrity(UUID institutionId) {

@@ -36,18 +36,31 @@ final class HttpAuditSearchClient implements AuditSearchClient {
         this.client = client;
     }
 
+    Map<String, Object> search(String bearer, String reason, String correlation, String from, String to, int limit,
+                               String scope, UUID institutionId) {
+        return search(bearer, reason, correlation, from, to, limit, scope, institutionId,
+                null, null, null, null, null, null);
+    }
+
     @Override
     public Map<String, Object> search(String bearer, String reason, String correlation, String from, String to, int limit,
-                                      String scope, UUID institutionId) {
+                                      String scope, UUID institutionId, String action, String actor, UUID target,
+                                      String outcome, UUID eventCorrelation, String cursor) {
         StringBuilder query = new StringBuilder("scope=").append(encode(scope))
                 .append("&from=").append(encode(from)).append("&to=").append(encode(to))
                 .append("&limit=").append(limit);
         if (institutionId != null) query.append("&institutionId=").append(encode(institutionId.toString()));
-        URI target = URI.create(endpoint.toString().replaceAll("/$", "") + "/api/v1/audit/admin/events?" + query);
+        append(query, "action", action);
+        append(query, "actor", actor);
+        append(query, "target", target == null ? null : target.toString());
+        append(query, "outcome", outcome);
+        append(query, "correlation", eventCorrelation == null ? null : eventCorrelation.toString());
+        append(query, "cursor", cursor);
+        URI targetUri = URI.create(endpoint.toString().replaceAll("/$", "") + "/api/v1/audit/admin/events?" + query);
         if (bearer == null || !bearer.startsWith("Bearer ") || reason == null || reason.isBlank()) {
             throw new AuditSearchUnavailable("audit search credentials are missing");
         }
-        Builder builder = HttpRequest.newBuilder(target)
+        Builder builder = HttpRequest.newBuilder(targetUri)
                 .timeout(Duration.ofSeconds(5)).header("Authorization", bearer)
                 .header("X-Access-Reason", reason).GET();
         if (correlation != null) builder.header("X-Correlation-Id", correlation);
@@ -64,6 +77,10 @@ final class HttpAuditSearchClient implements AuditSearchClient {
             if (failure instanceof AuditSearchUnavailable unavailable) throw unavailable;
             throw new AuditSearchUnavailable("audit search dependency is unavailable", failure);
         }
+    }
+
+    private static void append(StringBuilder query, String name, String value) {
+        if (value != null && !value.isBlank()) query.append('&').append(name).append('=').append(encode(value));
     }
 
     private static String encode(String value) {

@@ -72,6 +72,14 @@ public final class AuditAccessController {
                                        @QueryValue("limit") @Nullable Integer limit,
                                        @Header("X-Access-Reason") @Nullable String reason,
                                        Authentication authentication) {
+        return adminSearchFiltered(scope, institutionId, action, actorHash, targetId, outcome, from, to, limit,
+                null, null, reason, authentication);
+    }
+
+    public HttpResponse<?> adminSearchFiltered(String scope, UUID institutionId, String action, String actorHash,
+                                               UUID targetId, String outcome, Instant from, Instant to, Integer limit,
+                                               UUID correlationId, String cursor, String reason,
+                                               Authentication authentication) {
         String resolvedScope = scope == null || scope.isBlank()
                 ? (institutionId == null ? "GLOBAL_PROVIDER" : "INSTITUTION") : scope;
         if (!("GLOBAL_PROVIDER".equals(resolvedScope) || "INSTITUTION".equals(resolvedScope))
@@ -87,14 +95,24 @@ public final class AuditAccessController {
         }
         try {
             UUID queryInstitution = "INSTITUTION".equals(resolvedScope) ? institutionId : null;
-            List<AuditIngestionService.AuditEvent> events = "INSTITUTION".equals(resolvedScope)
-                    ? service.search(queryInstitution, actorHash, targetId, action, outcome, from, to, boundedLimit)
-                    : service.searchGlobal(actorHash, targetId, action, outcome, from, to, boundedLimit);
+            List<AuditIngestionService.AuditEvent> events;
+            if (correlationId == null && (cursor == null || cursor.isBlank())) {
+                events = "INSTITUTION".equals(resolvedScope)
+                        ? service.search(queryInstitution, actorHash, targetId, action, outcome, from, to, boundedLimit)
+                        : service.searchGlobal(actorHash, targetId, action, outcome, from, to, boundedLimit);
+            } else {
+                events = "INSTITUTION".equals(resolvedScope)
+                        ? service.search(queryInstitution, actorHash, targetId, action, outcome, from, to, correlationId,
+                        cursor, boundedLimit)
+                        : service.searchGlobal(actorHash, targetId, action, outcome, from, to, correlationId, cursor,
+                        boundedLimit);
+            }
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("scope", resolvedScope);
             if (queryInstitution != null) response.put("institutionId", queryInstitution);
             response.put("items", events);
-            response.put("nextCursor", "");
+            response.put("nextCursor", events.size() == boundedLimit && !events.isEmpty()
+                    ? AuditIngestionService.cursor(events.get(events.size() - 1)) : "");
             return HttpResponse.ok(response);
         } catch (IllegalArgumentException invalidSearch) {
             return HttpResponse.badRequest(Map.of("code", "INVALID_AUDIT_SEARCH",

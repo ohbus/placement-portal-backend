@@ -57,6 +57,11 @@ final class AuditAccessControllerRouteTest {
                 null, null, null, 50, "", operator).getStatus());
         assertEquals(HttpStatus.BAD_REQUEST, controller.adminSearch("GLOBAL_PROVIDER", null, null, null, null,
                 null, null, null, 101, "provider review", provider).getStatus());
+        assertEquals(HttpStatus.OK, controller.adminSearchFiltered("GLOBAL_PROVIDER", null, "registration",
+                "actor-hash", event.targetId(), "SUCCESS", null, null, 1, event.correlationId(),
+                AuditIngestionService.cursor(event), "provider review", provider).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.adminSearchFiltered("GLOBAL_PROVIDER", null, null,
+                null, null, null, null, null, 1, null, "invalid", "provider review", provider).getStatus());
     }
 
     @Test
@@ -126,6 +131,14 @@ final class AuditAccessControllerRouteTest {
             if (failure != null) {
                 throw failure;
             }
+            return new ArrayList<>(events);
+        }
+
+        @Override
+        public List<AuditEvent> searchGlobal(String actorHash, UUID targetId, String action, String outcome,
+                                             Instant from, Instant to, UUID correlationId, String cursor, int limit) {
+            if (failure != null) throw failure;
+            if ("invalid".equals(cursor)) throw new IllegalArgumentException("invalid cursor");
             return new ArrayList<>(events);
         }
 
