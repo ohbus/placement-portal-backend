@@ -31,6 +31,7 @@ class AdminReplayIntegrationTest {
     private static final String ISSUER = "https://synthetic.example.test";
     private static final String MFA_SOURCE = "authenticator-backed";
     private static final String KEY = "synthetic-replay-key";
+    private static final String TRACEPARENT = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01";
 
     @Test
     void replayAcknowledgementsSurviveConcurrencyRestartAndDependencyFailure() throws Exception {
@@ -92,6 +93,12 @@ class AdminReplayIntegrationTest {
                     try (var rows = statement.executeQuery("select count(*) from replay_commands")) {
                         assertTrue(rows.next());
                         assertEquals(3, rows.getLong(1));
+                    }
+                    try (var rows = statement.executeQuery("select reason, traceparent from replay_commands "
+                            + "where idempotency_key='" + KEY + "' and institution_id is null")) {
+                        assertTrue(rows.next());
+                        assertEquals("synthetic replay review", rows.getString("reason"));
+                        assertEquals(TRACEPARENT, rows.getString("traceparent"));
                     }
                     statement.execute("create function suppress_replay() returns trigger language plpgsql"
                             + " as $$ begin return null; end; $$");
@@ -155,6 +162,7 @@ class AdminReplayIntegrationTest {
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + token)
                 .header("X-Access-Reason", "synthetic replay review")
+                .header("traceparent", TRACEPARENT)
                 .header("Idempotency-Key", KEY);
         if (correlation != null) {
             request.header("X-Correlation-Id", correlation.toString());

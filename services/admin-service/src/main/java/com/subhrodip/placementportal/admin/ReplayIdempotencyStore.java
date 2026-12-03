@@ -18,14 +18,14 @@ final class ReplayIdempotencyStore {
     }
 
     ReplayResult claim(String issuer, String subject, String scope, UUID institutionId, String idempotencyKey,
-                       UUID dlqRecordId, UUID correlationId) throws SQLException {
+                       UUID dlqRecordId, UUID correlationId, String reason, String traceparent) throws SQLException {
         UUID commandId = UUID.randomUUID();
         try (Connection connection = dataSource.getConnection()) {
             int inserted;
             try (PreparedStatement insert = connection.prepareStatement("""
                      insert into replay_commands(scope, idempotency_key, institution_id, actor_issuer,
-                         actor_subject, dlq_record_id, command_id, correlation_id)
-                     values (?, ?, ?, ?, ?, ?, ?, ?)
+                         actor_subject, dlq_record_id, command_id, correlation_id, reason, traceparent)
+                     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      on conflict on constraint replay_command_namespace do nothing
                     """)) {
                 insert.setQueryTimeout(5);
@@ -37,6 +37,8 @@ final class ReplayIdempotencyStore {
                 insert.setObject(6, dlqRecordId);
                 insert.setObject(7, commandId);
                 insert.setObject(8, correlationId);
+                insert.setString(9, reason);
+                insert.setString(10, traceparent);
                 inserted = insert.executeUpdate();
             }
             // A new statement sees the winning row even when this insert waited for another transaction.

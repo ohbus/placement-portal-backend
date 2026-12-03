@@ -106,6 +106,7 @@ public final class AdminOperationsController {
                                   @Body Map<String, String> command) {
         String reason = request.getHeaders().get("X-Access-Reason");
         String idempotencyKey = request.getHeaders().get("Idempotency-Key");
+        String traceparent = request.getHeaders().get("traceparent");
         String scope = command == null ? null : command.get("scope");
         UUID institutionId = parseUuid(command == null ? null : command.get("institutionId"));
         if (command == null || ("GLOBAL_PROVIDER".equals(scope) && command.containsKey("institutionId"))
@@ -121,10 +122,13 @@ public final class AdminOperationsController {
         if (correlationId == null) {
             return HttpResponse.badRequest();
         }
+        if (traceparent != null && !traceparent.matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}")) {
+            return HttpResponse.badRequest();
+        }
         try {
             ReplayIdempotencyStore.ReplayResult result = replayStore.claim(
                     (String) authentication.getAttributes().get("iss"), authentication.getName(),
-                    scope, institutionId, idempotencyKey, dlqRecordId, correlationId);
+                    scope, institutionId, idempotencyKey, dlqRecordId, correlationId, reason, traceparent);
             if ("CONFLICT".equals(result.status())) {
                 return problem(ErrorCatalog.IDEMPOTENCY_CONFLICT, correlationId);
             }

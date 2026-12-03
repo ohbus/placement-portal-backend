@@ -11,7 +11,8 @@ The durable privacy routes are owned by audit-service; this service only present
 provider control-plane status and links, never privacy data or document bytes.
 
 Replay command acknowledgements are stored in the private `admin` PostgreSQL
-database. Compose provisions the database and applies Flyway migrations through
+database, including the bounded access reason and optional W3C trace context
+needed to correlate an accepted command. Compose provisions the database and applies Flyway migrations through
 dedicated one-shot services. Provide separate `ADMIN_DB_PASSWORD` and
 `ADMIN_RUNTIME_DB_PASSWORD` values to override the local example credentials.
 Outside Compose, provision the `admin` database and migrate it before starting

@@ -169,6 +169,13 @@ class AdminControlPlaneTest {
         assertEquals(HttpStatus.BAD_REQUEST, operations.replay(invalidCorrelation, provider,
                 Map.of("dlqRecordId", UUID.randomUUID().toString(), "scope", "GLOBAL_PROVIDER"))
                 .getStatus());
+        HttpRequest<?> invalidTraceparent = HttpRequest.POST("/", Map.of())
+                .header("X-Access-Reason", "synthetic replay review")
+                .header("Idempotency-Key", "replay-0004")
+                .header("traceparent", "invalid");
+        assertEquals(HttpStatus.BAD_REQUEST, operations.replay(invalidTraceparent, provider,
+                Map.of("dlqRecordId", UUID.randomUUID().toString(), "scope", "GLOBAL_PROVIDER"))
+                .getStatus());
         assertEquals(HttpStatus.FORBIDDEN, operations.replay(base, provider,
                 Map.of("dlqRecordId", UUID.randomUUID().toString(), "scope", "INSTITUTION",
                         "institutionId", UUID.randomUUID().toString())).getStatus());

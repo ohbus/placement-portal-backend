@@ -90,6 +90,14 @@ and the DLQ record identifier. Every retry SHALL recheck authorization.
 - **WHEN** the BFF cannot read or write the replay acknowledgement store
 - **THEN** it returns a dependency problem and exposes no successful acknowledgement
 
+#### Scenario: Preserve replay audit context
+- **WHEN** the BFF accepts a replay command with an access reason and valid W3C
+  trace context
+- **THEN** the durable acknowledgement records the authenticated actor, explicit
+  scope, reason, correlation ID, and trace context alongside the idempotency key
+- **AND** an invalid trace context is rejected before the acknowledgement store
+  is changed
+
 ### Requirement: Admin operations are observable and contract-checked
 The system SHALL generate the admin client from the checked-in REST contract and
 SHALL emit audit events, metrics, and traces for searches, exports, mutations,
