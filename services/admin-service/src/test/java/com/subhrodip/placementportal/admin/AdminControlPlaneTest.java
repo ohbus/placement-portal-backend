@@ -2,6 +2,7 @@ package com.subhrodip.placementportal.admin;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.security.authentication.Authentication;
 import org.junit.jupiter.api.Test;
@@ -149,6 +150,48 @@ class AdminControlPlaneTest {
                 "INSTITUTION", null).getStatus());
         assertEquals(HttpStatus.FORBIDDEN, operations.audit(request, operator, from, to, 10,
                 "INVALID", null).getStatus());
+    }
+
+    @Test
+    void auditSearchForwardsBoundedFiltersAndFailsClosedWhenDependencyIsUnavailable() {
+        UUID institution = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        UUID eventCorrelation = UUID.randomUUID();
+        AuditSearchClient client = (bearer, reason, correlation, from, to, limit, scope, institutionId,
+                                    action, actor, requestedTarget, outcome, requestedCorrelation, cursor) -> {
+            assertEquals("INSTITUTION", scope);
+            assertEquals(institution, institutionId);
+            assertEquals("registration", action);
+            assertEquals("student-1", actor);
+            assertEquals(target, requestedTarget);
+            assertEquals("SUCCESS", outcome);
+            assertEquals(eventCorrelation, requestedCorrelation);
+            assertEquals("cursor-1", cursor);
+            return Map.of("scope", scope, "items", List.of(Map.of("action", action)), "nextCursor", "cursor-2");
+        };
+        Authentication operator = Authentication.build("operator", List.of("institution-operator"),
+                Map.of("institution_id", institution.toString(), "mfa_assurance", "recent"));
+        AdminOperationsController bounded = new AdminOperationsController(
+                new AdminAuthorization("authenticator-backed"), null, client);
+        HttpRequest<?> request = HttpRequest.GET("/")
+                .header("Authorization", "Bearer synthetic")
+                .header("X-Access-Reason", "synthetic audit review")
+                .header("X-Correlation-Id", UUID.randomUUID().toString());
+        HttpResponse<Map<String, Object>> response = bounded.audit(request, operator,
+                "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", 10,
+                "INSTITUTION", institution, "registration", "student-1", target, "SUCCESS",
+                eventCorrelation, "cursor-1");
+        assertEquals(HttpStatus.OK, response.getStatus());
+        assertEquals(1, ((List<?>) response.body().get("items")).size());
+        AuditSearchClient unavailable = (bearer, reason, correlation, from, to, limit, scope, institutionId,
+                                         action, actor, requestedTarget, outcome, requestedCorrelation, cursor) -> {
+            throw new HttpAuditSearchClient.AuditSearchUnavailable("synthetic dependency outage");
+        };
+        AdminOperationsController degraded = new AdminOperationsController(
+                new AdminAuthorization("authenticator-backed"), null, unavailable);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, degraded.audit(request, operator,
+                "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", 10,
+                "INSTITUTION", institution).getStatus());
     }
 
     @Test

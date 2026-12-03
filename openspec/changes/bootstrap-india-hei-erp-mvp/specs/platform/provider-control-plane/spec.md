@@ -134,6 +134,10 @@ search contract; it SHALL never read the audit-service database directly.
 - **WHEN** the BFF serves a provider audit search
 - **THEN** it forwards the caller's bearer, reason, correlation, scope, and bounded filters to the audit-service admin search route and returns a dependency error when that service or its storage is unavailable
 
+#### Scenario: Fail closed for bounded institution audit search
+- **WHEN** an authenticated institution operator submits bounded audit filters and the audit-service dependency is unavailable
+- **THEN** the BFF returns `503 Service Unavailable` without returning audit rows or a successful acknowledgement
+
 ### Requirement: Generated audit queries retain bounded filters
 The provider client SHALL generate typed audit query fields for scope,
 institution, action, actor, outcome, correlation, and cursor while preserving
