@@ -44,9 +44,9 @@ endef
 help: ## Show the canonical workflow targets.
 	awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## / {printf "%-24s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# `doctor` is read-only, needs Bash, Node, Python, Ruby, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
+# `doctor` is read-only, needs Bash, ripgrep, Node, Python, Ruby, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
 doctor: ## Check the supported local toolchain without changing repository or Docker state.
-	for tool in bash awk find curl "$(NODE)" "$(PYTHON)" "$(RUBY)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
+	for tool in bash awk find curl rg "$(NODE)" "$(PYTHON)" "$(RUBY)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
 		command -v "$$tool" >/dev/null || { echo "missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	test -x "$(GRADLE)" || { echo "Gradle wrapper is not executable: $(GRADLE)" >&2; exit 1; }

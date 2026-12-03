@@ -27,6 +27,8 @@ if not re.search(
     workflow_text,
 ):
     raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
+if workflow_text.count("sudo apt-get install --no-install-recommends -y ripgrep") < 2:
+    raise SystemExit("CI jobs running repository checks must install ripgrep")
 if "max-parallel: 1" not in workflow_text:
     raise SystemExit("native CI matrix must serialize low-resource architecture builds")
 if "timeout-minutes: 45" not in workflow_text:

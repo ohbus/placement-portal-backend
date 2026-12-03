@@ -307,6 +307,12 @@ The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schem
 - **WHEN** the authoritative `make ci` gate runs
 - **THEN** it executes the explicit Docker-backed PostgreSQL/Kafka Testcontainers integration target and fails if that proof cannot run or fails
 
+#### Scenario: CI provisions repository inspection tools
+- **WHEN** a hosted CI job runs `make ci` or the full verification flow
+- **THEN** it installs ripgrep before repository checks and the doctor gate
+  requires `rg`, so format, architecture, and telemetry checks cannot silently
+  degrade when a runner image omits the tool
+
 #### Scenario: Local check remains Docker-free
 - **WHEN** a contributor runs the ordinary `make check` target without Docker
 - **THEN** the Docker-free repository validation gate remains runnable, but its result does not claim the Testcontainers reliability proof
