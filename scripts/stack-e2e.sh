@@ -158,8 +158,8 @@ assert_admin_control_plane() {
     -H 'X-Access-Reason: compose admin scope read' \
     "$base/control-plane/scope?institutionId=$institution")"
   require_status 200 "$status" "$response"
-  [[ "$(json_field "$response" scope)" == "GLOBAL_PROVIDER" ]] || {
-    echo 'provider admin did not receive global control-plane scope' >&2
+  [[ "$(json_field "$response" scope)" == "$institution" ]] || {
+    echo 'provider admin did not receive the requested institution control-plane scope' >&2
     exit 1
   }
 
