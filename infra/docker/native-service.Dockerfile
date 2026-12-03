@@ -9,5 +9,5 @@ RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid 1000
   && chown -R 10001:10001 /app
 USER 10001:10001
 EXPOSE ${PORT}
-HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD-SHELL "kill -0 1"
+HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD kill -0 1
 ENTRYPOINT ["/bin/sh", "-c", "exec /app/bin/$SERVICE"]

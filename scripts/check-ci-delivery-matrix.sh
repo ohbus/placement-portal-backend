@@ -4,19 +4,22 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 workflow="$repo_root/.github/workflows/ci.yml"
 compose="$repo_root/infra/compose/docker-compose.yml"
+native_dockerfile="$repo_root/infra/docker/native-service.Dockerfile"
 
 test -s "$workflow"
 test -s "$compose"
+test -s "$native_dockerfile"
 
 # Keep the OCI delivery matrix aligned with the application services exposed by Compose.
-python3 - "$workflow" "$compose" <<'PY'
+python3 - "$workflow" "$compose" "$native_dockerfile" <<'PY'
 import re
 import sys
 from pathlib import Path
 
-workflow, compose = map(Path, sys.argv[1:])
+workflow, compose, native_dockerfile = map(Path, sys.argv[1:])
 workflow_text = workflow.read_text()
 compose_text = compose.read_text()
+native_dockerfile_text = native_dockerfile.read_text()
 
 # The contract gate must provision the same pinned OpenSpec CLI that local CI
 # uses; otherwise a fresh runner can silently skip strict spec validation.
@@ -41,6 +44,8 @@ if "infra/docker/native-service.Dockerfile" not in workflow_text:
     raise SystemExit("native CI matrix is missing native OCI image packaging")
 if "verify-native-container.sh" not in workflow_text:
     raise SystemExit("native CI matrix is missing bounded container startup verification")
+if "HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD kill -0 1" not in native_dockerfile_text:
+    raise SystemExit("native OCI Dockerfile must use a portable bounded liveness healthcheck")
 if 'verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" "${{ matrix.arch }}"' not in workflow_text:
     raise SystemExit("native CI matrix is missing architecture-specific executable verification")
 
