@@ -61,7 +61,7 @@ all 11 application services and includes each service's project-owned
 `META-INF/native-image` metadata in the native build. The CI native matrix
 builds and type-checks those executables. Gateway, audit-service, admissions,
 finance, platform-access, communication-service, document-service, assessment,
-and academics native compilation and startup have been verified locally. Analytics
+academics, and admin-service native compilation and startup have been verified locally. Analytics
 reaches `ServerStartupEvent` without reflection failure under the dependency-free
 probe. CI serializes matching amd64 and arm64 native runners and builds
 architecture-tagged native OCI images with bounded health verification and
