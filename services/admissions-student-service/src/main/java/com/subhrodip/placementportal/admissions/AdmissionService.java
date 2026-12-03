@@ -17,6 +17,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -88,7 +89,7 @@ public final class AdmissionService {
         }
         requireKey(idempotencyKey);
         UUID applicationId = UUID.randomUUID();
-        Instant now = Instant.now();
+        Instant now = databaseNow();
         AdmissionApplication application = new AdmissionApplication(applicationId, command.institutionId(),
                 command.cycleId(), command.programmeId(), "SUBMITTED", List.of(), now, now);
         String result = json(application);
@@ -174,7 +175,7 @@ public final class AdmissionService {
             UUID studentId = UUID.randomUUID();
             UUID linkageId = UUID.randomUUID();
             UUID enrolmentId = UUID.randomUUID();
-            Instant now = Instant.now();
+            Instant now = databaseNow();
             insertStudent(connection, studentId, command.institutionId(), command.applicationId(), now);
             insertLink(connection, linkageId, command.applicationId(), studentId, command.institutionId(), now);
             Enrolment enrolment = new Enrolment(enrolmentId, command.applicationId(), studentId, linkageId,
@@ -242,7 +243,7 @@ public final class AdmissionService {
             if ("REQUEST_INFORMATION".equals(command.action()) && requestedItems.isEmpty()) {
                 throw new AdmissionException(AdmissionError.INVALID_REQUEST);
             }
-            Instant now = Instant.now();
+            Instant now = databaseNow();
             AdmissionApplication updated = new AdmissionApplication(current.applicationId(), current.institutionId(),
                     current.cycleId(), current.programmeId(), next, requestedItems, current.createdAt(), now);
             try (PreparedStatement update = connection.prepareStatement(
@@ -473,6 +474,10 @@ public final class AdmissionService {
         return next;
     }
 
+    private static Instant databaseNow() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
     private void insertCycle(Connection connection, AdmissionCycle cycle) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "insert into admission_cycles(cycle_id, institution_id, name, opens_at, closes_at, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)")) {
@@ -482,8 +487,9 @@ public final class AdmissionService {
             statement.setTimestamp(4, Timestamp.from(cycle.opensAt()));
             statement.setTimestamp(5, Timestamp.from(cycle.closesAt()));
             statement.setString(6, cycle.status());
-            statement.setTimestamp(7, Timestamp.from(Instant.now()));
-            statement.setTimestamp(8, Timestamp.from(Instant.now()));
+            Instant now = databaseNow();
+            statement.setTimestamp(7, Timestamp.from(now));
+            statement.setTimestamp(8, Timestamp.from(now));
             statement.executeUpdate();
         }
     }
@@ -513,7 +519,7 @@ public final class AdmissionService {
         event.put("id", eventId);
         event.put("type", "student.application.submitted");
         event.put("source", "admissions-student-service");
-        event.put("time", Instant.now());
+        event.put("time", databaseNow());
         event.put("subject", "application/" + application.applicationId());
         event.put("schemaVersion", "v1");
         event.put("aggregateId", application.applicationId());
@@ -538,7 +544,7 @@ public final class AdmissionService {
             statement.setString(2, "student.application.v1");
             statement.setString(3, application.applicationId().toString());
             statement.setString(4, payload);
-            statement.setTimestamp(5, Timestamp.from(Instant.now()));
+            statement.setTimestamp(5, Timestamp.from(databaseNow()));
             statement.setObject(6, correlationId);
             statement.setString(7, traceparent);
             statement.executeUpdate();
@@ -660,7 +666,7 @@ public final class AdmissionService {
                 statement.setObject(1, application.applicationId());
                 statement.setObject(2, documentId);
                 statement.setObject(3, application.institutionId());
-                statement.setTimestamp(4, Timestamp.from(Instant.now()));
+                statement.setTimestamp(4, Timestamp.from(databaseNow()));
                 statement.addBatch();
             }
             statement.executeBatch();
@@ -794,7 +800,7 @@ public final class AdmissionService {
             statement.setString(7, reason);
             statement.setObject(8, correlationId == null ? UUID.randomUUID() : correlationId);
             statement.setString(9, traceparent);
-            statement.setTimestamp(10, Timestamp.from(Instant.now()));
+            statement.setTimestamp(10, Timestamp.from(databaseNow()));
             statement.executeUpdate();
         }
     }
@@ -814,7 +820,7 @@ public final class AdmissionService {
             insert.setObject(2, institutionId);
             insert.setString(3, key);
             insert.setString(4, intent);
-            insert.setTimestamp(5, Timestamp.from(Instant.now()));
+            insert.setTimestamp(5, Timestamp.from(databaseNow()));
             if (insert.executeUpdate() == 1) {
                 return null;
             }

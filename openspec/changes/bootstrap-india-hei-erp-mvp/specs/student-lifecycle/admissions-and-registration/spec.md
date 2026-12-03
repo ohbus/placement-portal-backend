@@ -80,3 +80,7 @@ The system SHALL persist admission state and outbox records atomically, retry de
 #### Scenario: Preserve enrolment trace context
 - **WHEN** an enrolment request carries a valid correlation UUID and W3C `traceparent`
 - **THEN** the validated context is persisted with the enrolment audit/outbox records and malformed context is rejected before mutation
+
+#### Scenario: Preserve database timestamp precision
+- **WHEN** an application or enrolment result is persisted and then read back from PostgreSQL
+- **THEN** its domain timestamps retain the database-supported microsecond precision so an idempotent retry and a scoped read return the same result
