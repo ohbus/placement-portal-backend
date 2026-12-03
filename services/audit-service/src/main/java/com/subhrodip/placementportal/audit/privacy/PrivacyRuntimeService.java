@@ -403,7 +403,8 @@ public final class PrivacyRuntimeService {
                 String subjectRef = result.getString("subject_ref");
                 String format = result.getString("format");
                 if (!constantTime(capability, result.getString("download_capability")) || !expiresAt.isAfter(clock.instant())
-                        || (!principal.subject().equals(subjectRef) && !principal.superAdmin())
+                        || (!principal.subject().equals(subjectRef)
+                        && !(principal.superAdmin() && principal.mfaRecent()))
                         || !institutionMatches(principal, institutionId)) {
                     throw new PrivacyRuntimeException(HttpStatus.GONE, "PRIVACY_ARTIFACT_EXPIRED", "artifact is unavailable");
                 }
@@ -868,7 +869,8 @@ public final class PrivacyRuntimeService {
 
     private boolean sameSubjectOrAdmin(Principal principal, PrivacyDtos.RequestView view) {
         return institutionMatches(principal, view.institutionId())
-                && (principal.superAdmin() || principal.subject().equals(view.subjectRef()));
+                && (principal.subject().equals(view.subjectRef())
+                || (principal.superAdmin() && principal.mfaRecent()));
     }
 
     private static boolean institutionMatches(Principal principal, UUID institutionId) {

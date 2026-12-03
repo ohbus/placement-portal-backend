@@ -169,6 +169,10 @@ artifacts without returning personal-data payloads in events or telemetry.
 - **WHEN** a verified subject requests an unexpired artifact for an approved access or portability request
 - **THEN** current authorization is rechecked, the private artifact is returned through expiry-bound access, and the download outcome is audited
 
+#### Scenario: Fail closed for privileged status and artifact access
+- **WHEN** a platform administrator without current MFA assurance, or without a matching institution scope, requests another subject's privacy status or artifact
+- **THEN** the request is denied without revealing the request, artifact, or subject existence
+
 ### Requirement: Installations do not silently share data
 The system SHALL default to India hosting and SHALL treat an EU installation as separately deployed. Cross-installation reads, replication, and callbacks SHALL require an explicit, approved, non-expired transfer record containing purpose, legal basis, safeguards, scope, and audit correlation.
 

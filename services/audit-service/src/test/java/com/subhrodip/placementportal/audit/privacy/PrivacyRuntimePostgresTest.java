@@ -69,6 +69,8 @@ final class PrivacyRuntimePostgresTest {
             assertEquals(first.requestId(), new PrivacyRuntimeService(dataSource, Clock.systemUTC(), "keycloak")
                     .status(first.requestId(), firstSubject, UUID.randomUUID()).requestId());
             assertEquals(first.requestId(), service.status(first.requestId(), admin(firstInstitution), UUID.randomUUID()).requestId());
+            assertStatus(HttpStatus.NOT_FOUND, () -> service.status(first.requestId(),
+                    adminWithoutMfa(firstInstitution), UUID.randomUUID()));
             assertStatus(HttpStatus.NOT_FOUND, () -> service.status(first.requestId(), admin(), UUID.randomUUID()));
             Authentication wrongInstitutionSubject = subject("subject-one", secondInstitution, firstChallenge);
             assertStatus(HttpStatus.NOT_FOUND, () -> service.status(first.requestId(), wrongInstitutionSubject,
@@ -177,6 +179,8 @@ final class PrivacyRuntimePostgresTest {
                     "wrong-capability", expirySubject, UUID.randomUUID()));
             assertStatus(HttpStatus.GONE, () -> service.download(request.requestId(), artifact.artifactId(),
                     null, expirySubject, UUID.randomUUID()));
+            assertStatus(HttpStatus.GONE, () -> service.download(request.requestId(), artifact.artifactId(),
+                    artifact.downloadCapability(), adminWithoutMfa(institution), UUID.randomUUID()));
             assertTrue(service.download(request.requestId(), artifact.artifactId(), artifact.downloadCapability(),
                     admin(institution), UUID.randomUUID()).length > 0);
             assertStatus(HttpStatus.NOT_FOUND, () -> service.download(request.requestId(), UUID.randomUUID(),
@@ -593,6 +597,11 @@ final class PrivacyRuntimePostgresTest {
         return Authentication.build("admin", List.of("platform-super-admin"), Map.of(
                 "iss", "https://issuer.example", "mfa_assurance", "MFA_RECENT",
                 "mfa_assurance_source", "keycloak", "institution_id", institutionId.toString()));
+    }
+
+    private static Authentication adminWithoutMfa(UUID institutionId) {
+        return Authentication.build("admin", List.of("platform-super-admin"), Map.of(
+                "iss", "https://issuer.example", "institution_id", institutionId.toString()));
     }
 
     private static void seedPolicy(PGSimpleDataSource dataSource, UUID institutionId) throws Exception {
