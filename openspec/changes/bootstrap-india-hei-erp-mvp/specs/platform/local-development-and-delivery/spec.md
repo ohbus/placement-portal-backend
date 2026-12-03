@@ -239,9 +239,15 @@ The system SHALL build every non-admin service as a fat JAR, GraalVM native exec
 
 #### Scenario: Native delivery capability is explicit
 - **WHEN** the native-image capability check runs
-- **THEN** it succeeds only when a native-image executable and at least one
-  service-specific native build target are configured, and otherwise fails with
-  an actionable message without treating a JVM artifact as a native artifact
+- **THEN** it succeeds only when the GraalVM plugin convention and native
+  executable targets are configured for every application service, and otherwise
+  fails with an actionable message without treating a JVM artifact as native
+
+#### Scenario: Native matrix evidence is complete
+- **WHEN** the native delivery matrix runs
+- **THEN** it builds and type-checks one executable per application service;
+  task completion additionally requires reproducible OCI packaging and
+  startup/readiness evidence for every native artifact
 
 ### Requirement: Application OCI builds are Docker-first and hardened
 Every application OCI image SHALL use a multi-stage Dockerfile, a pinned

@@ -56,9 +56,10 @@ the complete CI-equivalent gate and includes the build, self-checks, and
 Docker-backed integration proof.
 
 Native-image delivery is capability-gated with `make native-image-capability`.
-The repository currently has no service-specific native Gradle target, so JVM
-artifacts are never labeled as native builds; task 10.5 remains open until a
-real native target and artifact/readiness evidence are added.
+The shared service convention provides GraalVM native executable targets for
+all 11 application services, and the CI native matrix builds and type-checks
+those executables. Task 10.5 remains open until every native artifact also has
+packaged OCI and startup/readiness evidence.
 
 ## Contracts and requirements
 
