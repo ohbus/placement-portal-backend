@@ -596,13 +596,9 @@ public final class PrivacyRuntimeService {
 
     private void recordHold(Connection connection, UUID institutionId, Object value, Principal principal)
             throws SQLException {
+        ensureRecordInstitutionScope(institutionId, value);
         if (!(value instanceof Map<?, ?> record)) {
             throw invalid("legal hold record is required");
-        }
-        Object recordInstitution = record.get("institutionId");
-        if (recordInstitution != null && !institutionId.toString().equals(recordInstitution.toString())) {
-            throw new PrivacyRuntimeException(HttpStatus.FORBIDDEN, "PRIVACY_SCOPE_DENIED",
-                    "privacy record institution scope does not match command scope");
         }
         String subjectRef = text(record.get("subjectRef"));
         String holdReason = text(record.get("reason"));
