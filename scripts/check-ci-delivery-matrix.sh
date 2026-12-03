@@ -29,6 +29,8 @@ if not re.search(
     raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
 if workflow_text.count("sudo apt-get install --no-install-recommends -y ripgrep") < 2:
     raise SystemExit("CI jobs running repository checks must install ripgrep")
+if workflow_text.count("GRADLE_OPTS: -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=2") < 2:
+    raise SystemExit("CI Gradle jobs must serialize workers for bounded Testcontainers resources")
 if "max-parallel: 1" not in workflow_text:
     raise SystemExit("native CI matrix must serialize low-resource architecture builds")
 if "timeout-minutes: 45" not in workflow_text:
