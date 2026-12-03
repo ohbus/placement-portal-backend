@@ -109,9 +109,10 @@ class AdmissionServiceIntegrationTest {
     @Test
     void documentScanEventsProjectPrivacySafeReferencesIdempotently() throws Exception {
         UUID documentId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
         String ownerHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         String expiresAt = Instant.now().plusSeconds(3600).toString();
-        String event = "{\"specversion\":\"1.0\",\"schemaVersion\":\"v1\","
+        String event = "{\"specversion\":\"1.0\",\"schemaVersion\":\"v1\",\"id\":\"" + eventId + "\","
                 + "\"type\":\"document.scan.completed\",\"data\":{"
                 + "\"documentId\":\"" + documentId + "\",\"institutionId\":\"" + INSTITUTION
                 + "\",\"scanStatus\":\"AVAILABLE\",\"ownerHash\":\"" + ownerHash

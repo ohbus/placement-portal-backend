@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 class DocumentReferenceProjectionTest {
     private static final UUID DOCUMENT = UUID.randomUUID();
     private static final UUID INSTITUTION = UUID.randomUUID();
+    private static final UUID EVENT = UUID.randomUUID();
     private static final String HASH = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     @Test
@@ -39,6 +40,8 @@ class DocumentReferenceProjectionTest {
     void rejectsMalformedEnvelopeAndFields() {
         DocumentReferenceProjection projection = new DocumentReferenceProjection(dataSource(), new ObjectMapper());
         assertThrows(IllegalArgumentException.class, () -> projection.consume("{}"));
+        assertThrows(IllegalArgumentException.class, () -> projection.consume(event("AVAILABLE", HASH,
+                Instant.now().plusSeconds(600)).replace("\"id\":\"" + EVENT + "\",", "")));
         assertThrows(IllegalArgumentException.class, () -> projection.consume(event("AVAILABLE", "bad", Instant.now().plusSeconds(600))));
         assertThrows(IllegalArgumentException.class, () -> projection.consume(event("AVAILABLE", HASH, Instant.now().minusSeconds(1))));
         assertThrows(IllegalArgumentException.class, () -> projection.consume(event("UNKNOWN", HASH, Instant.now().plusSeconds(600))));
@@ -61,8 +64,14 @@ class DocumentReferenceProjectionTest {
                 .replace("document.scan.completed", "other.event")));
     }
 
+    @Test
+    void ignoresAlreadyReceivedEvent() {
+        DocumentReferenceProjection projection = new DocumentReferenceProjection(dataSourceReturning(0), new ObjectMapper());
+        assertDoesNotThrow(() -> projection.consume(event("AVAILABLE", HASH, Instant.now().plusSeconds(600))));
+    }
+
     private static String event(String status, String hash, Instant expiresAt) {
-        return "{\"specversion\":\"1.0\",\"schemaVersion\":\"v1\","
+        return "{\"specversion\":\"1.0\",\"schemaVersion\":\"v1\",\"id\":\"" + EVENT + "\","
                 + "\"type\":\"document.scan.completed\",\"data\":{"
                 + "\"documentId\":\"" + DOCUMENT + "\",\"institutionId\":\"" + INSTITUTION
                 + "\",\"scanStatus\":\"" + status + "\",\"ownerHash\":\"" + hash
@@ -70,8 +79,12 @@ class DocumentReferenceProjectionTest {
     }
 
     private static DataSource dataSource() {
+        return dataSourceReturning(1);
+    }
+
+    private static DataSource dataSourceReturning(int updateCount) {
         PreparedStatement statement = proxy(PreparedStatement.class, (proxy, method, args) ->
-                method.getName().equals("executeUpdate") ? 1 : defaultValue(method.getReturnType()));
+                method.getName().equals("executeUpdate") ? updateCount : defaultValue(method.getReturnType()));
         Connection connection = proxy(Connection.class, (proxy, method, args) ->
                 method.getName().equals("prepareStatement") ? statement : defaultValue(method.getReturnType()));
         return proxy(DataSource.class, (proxy, method, args) ->
