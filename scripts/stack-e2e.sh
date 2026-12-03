@@ -148,6 +148,60 @@ assert_mailpit_notice_delivery() {
   echo "authenticated communication delivery passed: recipient=$recipient messages=$message_count"
 }
 
+assert_admin_control_plane() {
+  local institution='00000000-0000-0000-0000-000000000001'
+  local base='http://127.0.0.1:8090/api/v1/admin'
+  local response status replay_key replay_body duplicate
+
+  response="$work_dir/admin-scope.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose admin scope read' \
+    "$base/control-plane/scope?institutionId=$institution")"
+  require_status 200 "$status" "$response"
+  [[ "$(json_field "$response" scope)" == "GLOBAL_PROVIDER" ]] || {
+    echo 'provider admin did not receive global control-plane scope' >&2
+    exit 1
+  }
+
+  for endpoint in health idp kafka kpis dashboards; do
+    response="$work_dir/admin-$endpoint.json"
+    status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+      -H 'X-Access-Reason: compose admin control-plane read' "$base/control-plane/$endpoint")"
+    require_status 200 "$status" "$response"
+  done
+
+  response="$work_dir/admin-audit.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose admin audit read' \
+    "$base/audit?from=2025-01-01T00:00:00Z&to=2025-01-01T00:01:00Z&limit=10&scope=GLOBAL_PROVIDER")"
+  [[ "$status" == 200 || "$status" == 503 ]] || {
+    echo "unexpected admin audit status: $status" >&2
+    sed -n '1,80p' "$response" >&2
+    exit 1
+  }
+
+  replay_key="compose-admin-replay-$run_id"
+  replay_body="{\"scope\":\"INSTITUTION\",\"institutionId\":\"$institution\",\"dlqRecordId\":\"00000000-0000-0000-0000-000000000991\"}"
+  response="$work_dir/admin-replay.json"
+  status="$(request_status "$response" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose admin replay' -H 'X-MFA-Assurance: MFA_RECENT' \
+    -H "Idempotency-Key: $replay_key" -H 'Content-Type: application/json' \
+    -X POST "$base/reliability/replay" --data "$replay_body")"
+  require_status 202 "$status" "$response"
+  replay_command_id="$(json_field "$response" commandId)"
+  duplicate="$work_dir/admin-replay-duplicate.json"
+  status="$(request_status "$duplicate" --noproxy 127.0.0.1 "${common_headers[@]}" \
+    -H 'X-Access-Reason: compose admin replay' -H 'X-MFA-Assurance: MFA_RECENT' \
+    -H "Idempotency-Key: $replay_key" -H 'Content-Type: application/json' \
+    -X POST "$base/reliability/replay" --data "$replay_body")"
+  require_status 202 "$status" "$duplicate"
+  [[ "$(json_field "$duplicate" commandId)" == "$replay_command_id" ]] || {
+    echo 'admin replay idempotency returned a different command' >&2
+    exit 1
+  }
+  echo "admin control-plane E2E passed: replay=$replay_command_id"
+}
+
 assert_compose_managed_apps
 assert_domain_authentication_boundaries
 
@@ -173,6 +227,7 @@ common_headers=(
 )
 
 assert_mailpit_notice_delivery
+assert_admin_control_plane
 
 domain_request() {
   local output="$1"
