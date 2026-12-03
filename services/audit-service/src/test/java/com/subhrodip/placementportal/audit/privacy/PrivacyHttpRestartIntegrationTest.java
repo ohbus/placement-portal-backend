@@ -46,6 +46,8 @@ final class PrivacyHttpRestartIntegrationTest {
                     .load().migrate();
             UUID institution = UUID.randomUUID();
             seedPolicy(postgres, institution);
+            UUID consentId = UUID.randomUUID();
+            seedConsent(postgres, institution, consentId, "subject-http");
             UUID challenge = UUID.randomUUID();
             String subjectToken = token("subject-http", institution, challenge, false);
             UUID correlation = UUID.randomUUID();
@@ -84,6 +86,18 @@ final class PrivacyHttpRestartIntegrationTest {
                 assertEquals(201, portabilityDuplicate.statusCode(), portabilityDuplicate.body());
                 assertEquals(portabilityId,
                         UUID.fromString(JSON.readTree(portabilityDuplicate.body()).get("requestId").asText()));
+
+                String withdrawalBody = "{\"institutionId\":\"" + institution + "\",\"consentId\":\""
+                        + consentId + "\",\"purpose\":\"placement\"}";
+                HttpResponse<String> withdrawal = send(client, server, "POST", "/api/v1/privacy/consents/withdraw",
+                        subjectToken, "withdraw-key", correlation, withdrawalBody);
+                assertEquals(200, withdrawal.statusCode(), withdrawal.body());
+                assertEquals("COMPLETED", JSON.readTree(withdrawal.body()).get("status").asText());
+                HttpResponse<String> withdrawalDuplicate = send(client, server, "POST",
+                        "/api/v1/privacy/consents/withdraw", subjectToken, "withdraw-key", correlation,
+                        withdrawalBody);
+                assertEquals(200, withdrawalDuplicate.statusCode(), withdrawalDuplicate.body());
+                assertEquals("DUPLICATE", JSON.readTree(withdrawalDuplicate.body()).get("status").asText());
 
                 String requestTemplate = "{\"institutionId\":\"" + institution
                         + "\",\"verificationId\":\"" + verificationId + "\"}";
@@ -292,6 +306,20 @@ final class PrivacyHttpRestartIntegrationTest {
                      values ('default', ?, 'privacy', 'legal-obligation', 'v1', 'short', false, true, now())
                      """)) {
             statement.setObject(1, institution);
+            statement.executeUpdate();
+        }
+    }
+
+    private static void seedConsent(PostgreSQLContainer<?> postgres, UUID institution, UUID consentId,
+                                    String subject) throws Exception {
+        try (Connection connection = dataSource(postgres).getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     insert into privacy_consents(consent_id, institution_id, subject_ref, purpose, status, effective_at)
+                     values (?, ?, ?, 'placement', 'GRANTED', now())
+                     """)) {
+            statement.setObject(1, consentId);
+            statement.setObject(2, institution);
+            statement.setString(3, subject);
             statement.executeUpdate();
         }
     }
