@@ -277,6 +277,18 @@ class AssessmentServicePostgresTest {
         } catch (SQLException exception) {
             throw new IllegalStateException(exception);
         }
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select correlation_id,traceparent from assessment_audit where target_id=? and operation=?")) {
+            statement.setObject(1, transcript.transcriptId());
+            statement.setString(2, "assessment.transcript.generate");
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(UUID.fromString(correlationId), rows.getObject(1, UUID.class));
+                assertEquals(traceparent, rows.getString(2));
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException(exception);
+        }
         assertThrows(AssessmentException.class, () -> service.getTranscript(operator, OTHER_INSTITUTION,
                 transcript.transcriptId(), "cross tenant"));
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(

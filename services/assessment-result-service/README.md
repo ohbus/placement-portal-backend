@@ -24,3 +24,8 @@ Transcript generation returns only a private expiring reference; the synthetic
 publication/correction scenario is in
 `contracts/fixtures/published-result-correction.json` and the executable
 PostgreSQL coverage is in `AssessmentServicePostgresTest`.
+
+When publication, correction, or transcript generation supplies valid W3C trace
+context, the outbox event and its transactionally paired audit row retain the
+same correlation ID and traceparent. Missing or malformed context is rejected
+before mutation.

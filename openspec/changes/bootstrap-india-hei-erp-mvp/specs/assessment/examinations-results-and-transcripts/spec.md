@@ -57,6 +57,7 @@ The system SHALL make marks, approval, publication, correction, and transcript c
 #### Scenario: Preserve request trace context
 - **WHEN** publication, correction, or transcript generation includes a valid correlation ID and W3C traceparent
 - **THEN** the assessment event carries that context while retaining only the private document reference and never document bytes
+- **AND** the transactionally paired assessment audit record retains the same correlation ID and traceparent for marks-to-publication-to-transcript traceability
 - **AND WHEN** either context value is missing or malformed
 - **THEN** the command is rejected before any assessment or transcript mutation
 

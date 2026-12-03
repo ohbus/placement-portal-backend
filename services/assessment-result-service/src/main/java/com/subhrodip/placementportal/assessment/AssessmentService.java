@@ -618,8 +618,9 @@ public class AssessmentService {
     private static void record(Connection connection, Authentication authentication, UUID institutionId, UUID targetId,
                                String operation, String reason, String eventType, TraceContext context) throws SQLException {
         UUID eventId = UUID.randomUUID();
-        execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,created_at) values (?,?,?,?,?,now())",
-                institutionId, targetId, operation, authentication.getName(), reason.trim());
+        execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,correlation_id,traceparent,created_at) values (?,?,?,?,?,?,?,now())",
+                institutionId, targetId, operation, authentication.getName(), reason.trim(),
+                context == null ? null : context.correlationId(), context == null ? null : context.traceparent());
         execute(connection, "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) values (?,?,?,?,?::jsonb,now(),false)",
                 eventId, institutionId, targetId, eventType(eventType), eventPayload(eventId, authentication,
                         institutionId, targetId, operation, eventType, context));
@@ -629,8 +630,9 @@ public class AssessmentService {
                                          UUID transcriptId, UUID studentId, UUID resultVersionId, String reference,
                                          String operation, String reason, TraceContext context) throws SQLException {
         UUID eventId = UUID.randomUUID();
-        execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,created_at) values (?,?,?,?,?,now())",
-                institutionId, transcriptId, operation, authentication.getName(), reason.trim());
+        execute(connection, "insert into assessment_audit(institution_id,target_id,operation,actor_subject,reason,correlation_id,traceparent,created_at) values (?,?,?,?,?,?,?,now())",
+                institutionId, transcriptId, operation, authentication.getName(), reason.trim(),
+                context == null ? null : context.correlationId(), context == null ? null : context.traceparent());
         String data = "\"studentId\":\"" + studentId + "\",\"resultVersionId\":\"" + resultVersionId
                 + "\",\"documentReference\":\"" + json(reference) + "\"";
         execute(connection, "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) values (?,?,?,?,?::jsonb,now(),false)",
