@@ -238,7 +238,12 @@ public class AcademicService {
                 try (ResultSet rs = lock.executeQuery()) {
                     if (!rs.next() || !"OPEN".equals(rs.getString("state"))) throw new AcademicException("REGISTRATION_OFFERING_INVALID", "offering is not open");
                     int capacity = rs.getInt("capacity");
-                    if (count(connection, "select count(*) from registrations where offering_id=? and institution_id=? and state='ACTIVE'", command.offeringId(), command.institutionId()) >= capacity) throw new AcademicException("REGISTRATION_CAPACITY_EXCEEDED", "offering capacity is exhausted");
+                    if (count(connection, "select count(*) from registrations where offering_id=? and institution_id=? and state='ACTIVE'", command.offeringId(), command.institutionId()) >= capacity) {
+                        auditRejection(authentication, command.institutionId(), "academic.registration.create",
+                                command.offeringId(), reason, correlationId);
+                        Metrics.counter("placementportal_academics_registration_total", "outcome", "rejected_capacity").increment();
+                        throw new AcademicException("REGISTRATION_CAPACITY_EXCEEDED", "offering capacity is exhausted");
+                    }
                     verifyPrerequisites(connection, command, rs.getString("prerequisites"));
                 }
             }
@@ -422,6 +427,31 @@ public class AcademicService {
         }
     }
     private void audit(Connection c, Authentication a, UUID institutionId, String operation, UUID target, String reason, UUID correlation) throws SQLException { try(PreparedStatement p=c.prepareStatement("insert into academic_audit(audit_id,institution_id,operation,target_id,outcome,actor_subject,reason,correlation_id,created_at) values(?,?,?,?,?,?,?,?,?)")){ p.setObject(1,UUID.randomUUID());p.setObject(2,institutionId);p.setString(3,operation);p.setObject(4,target);p.setString(5,"SUCCESS");p.setString(6,a.getName());p.setString(7,reason);p.setObject(8,correlation == null ? UUID.randomUUID() : correlation);p.setTimestamp(9,Timestamp.from(Instant.now()));p.executeUpdate(); } }
+    private void auditRejection(Authentication a, UUID institutionId, String operation, UUID target,
+                                String reason, UUID correlation) {
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            auditOutcome(c, a, institutionId, operation, target, "REJECTED", reason, correlation);
+            c.commit();
+        } catch (SQLException e) {
+            throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE", "database is unavailable");
+        }
+    }
+    private void auditOutcome(Connection c, Authentication a, UUID institutionId, String operation,
+                              UUID target, String outcome, String reason, UUID correlation) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("insert into academic_audit(audit_id,institution_id,operation,target_id,outcome,actor_subject,reason,correlation_id,created_at) values(?,?,?,?,?,?,?,?,?)")) {
+            p.setObject(1, UUID.randomUUID());
+            p.setObject(2, institutionId);
+            p.setString(3, operation);
+            p.setObject(4, target);
+            p.setString(5, outcome);
+            p.setString(6, a.getName());
+            p.setString(7, reason);
+            p.setObject(8, correlation == null ? UUID.randomUUID() : correlation);
+            p.setTimestamp(9, Timestamp.from(Instant.now()));
+            p.executeUpdate();
+        }
+    }
     private void outbox(Connection c, UUID institutionId, String eventType, UUID aggregateId) throws SQLException {
         try (PreparedStatement p = c.prepareStatement("insert into academic_outbox(event_id,institution_id,event_type,aggregate_id,payload,created_at) values(?,?,?,?,cast(? as jsonb),?)")) {
             UUID eventId = UUID.randomUUID();

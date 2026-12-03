@@ -48,7 +48,7 @@ The system SHALL audit structural and registration decisions, expose registratio
 
 #### Scenario: Audit a capacity failure
 - **WHEN** a registration is rejected because capacity is exhausted
-- **THEN** the decision and actor are searchable in audit history and the trace and metric contain institution and correlation identifiers without PII
+- **THEN** the rejected decision and actor are durably searchable in audit history and the trace and metric contain institution and correlation identifiers without PII
 
 ### Requirement: Academic delivery is verified from contract through Compose
 The academic workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.

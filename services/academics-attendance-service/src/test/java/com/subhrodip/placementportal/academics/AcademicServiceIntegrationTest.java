@@ -11,17 +11,20 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.time.LocalDate;
+import java.sql.DriverManager;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class AcademicServiceIntegrationTest {
     private static final UUID INSTITUTION = UUID.fromString("00000000-0000-0000-0000-000000000101");
     private static final UUID STUDENT = UUID.fromString("00000000-0000-0000-0000-000000000201");
+    private static final UUID SECOND_STUDENT = UUID.fromString("00000000-0000-0000-0000-000000000202");
     private PostgreSQLContainer<?> postgres;
     private AcademicService service;
 
@@ -46,7 +49,7 @@ class AcademicServiceIntegrationTest {
     }
 
     @Test
-    void academicAndAttendanceJourneyIsScopedIdempotentAndLockable() {
+    void academicAndAttendanceJourneyIsScopedIdempotentAndLockable() throws Exception {
         AcademicResult year = service.createYear(operator(), new YearCommand(INSTITUTION, "2026-27",
                 LocalDate.of(2026, 8, 1), LocalDate.of(2027, 7, 31)), "year-key-1", "setup", UUID.randomUUID());
         AcademicResult duplicateYear = service.createYear(operator(), new YearCommand(INSTITUTION, "2026-27",
@@ -65,6 +68,22 @@ class AcademicServiceIntegrationTest {
         AcademicResult registration = service.register(operator(), new RegistrationCommand(INSTITUTION, STUDENT, offering.id()),
                 "registration-key-1", "setup", UUID.randomUUID());
         assertEquals("ACTIVE", registration.state());
+        UUID rejectedCorrelation = UUID.randomUUID();
+        AcademicException capacity = assertThrows(AcademicException.class,
+                () -> service.register(operator(), new RegistrationCommand(INSTITUTION, SECOND_STUDENT, offering.id()),
+                        "registration-capacity-key", "capacity-check", rejectedCorrelation));
+        assertEquals("REGISTRATION_CAPACITY_EXCEEDED", capacity.code());
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var query = connection.prepareStatement("select outcome, correlation_id from academic_audit where operation=? and target_id=? and correlation_id=?")) {
+            query.setString(1, "academic.registration.create");
+            query.setObject(2, offering.id());
+            query.setObject(3, rejectedCorrelation);
+            try (var rows = query.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("REJECTED", rows.getString("outcome"));
+                assertEquals(rejectedCorrelation, rows.getObject("correlation_id", UUID.class));
+            }
+        }
         AcademicException outsideTerm = assertThrows(AcademicException.class, () -> service.createSession(faculty(),
                 new SessionCommand(INSTITUTION, offering.id(), LocalDate.of(2028, 1, 1)), "session-outside-term", null,
                 UUID.randomUUID()));
