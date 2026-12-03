@@ -126,6 +126,24 @@ final class PrivacyHttpRestartIntegrationTest {
                         "/api/v1/admin/privacy/requests/" + requestId + "/approve", adminToken,
                         "approve-missing-reason", correlation, "{\"institutionId\":\"" + institution + "\"}", null);
                 assertEquals(400, missingReason.statusCode(), missingReason.body());
+
+                UUID rejectedRequestId = requestIds.get("rectification");
+                HttpResponse<String> missingMfa = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + rejectedRequestId + "/reject",
+                        token("admin-no-mfa", institution, null, false), "reject-missing-mfa", correlation,
+                        "{\"institutionId\":\"" + institution + "\"}", "review");
+                assertEquals(403, missingMfa.statusCode(), missingMfa.body());
+                HttpResponse<String> rejected = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + rejectedRequestId + "/reject", adminToken,
+                        "reject-key", correlation, "{\"institutionId\":\"" + institution + "\"}", "review");
+                assertEquals(200, rejected.statusCode(), rejected.body());
+                assertEquals("REJECTED", JSON.readTree(rejected.body()).get("status").asText());
+                HttpResponse<String> rejectionDuplicate = send(client, server, "POST",
+                        "/api/v1/admin/privacy/requests/" + rejectedRequestId + "/reject", adminToken,
+                        "reject-key", correlation, "{\"institutionId\":\"" + institution + "\"}", "review");
+                assertEquals(200, rejectionDuplicate.statusCode(), rejectionDuplicate.body());
+                assertEquals("REJECTED", JSON.readTree(rejectionDuplicate.body()).get("status").asText());
+
                 HttpResponse<String> approved = send(client, server, "POST",
                         "/api/v1/admin/privacy/requests/" + requestId + "/approve", adminToken,
                         "approve-key", correlation, "{\"institutionId\":\"" + institution + "\"}", "review");
