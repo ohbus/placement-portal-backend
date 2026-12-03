@@ -2,6 +2,7 @@ package com.subhrodip.placementportal.analytics;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.data.connection.annotation.Connectable;
 import jakarta.inject.Singleton;
 
 import javax.sql.DataSource;
@@ -19,7 +20,8 @@ import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Singleton
-public final class JdbcAnalyticsStore implements AnalyticsStore {
+@Connectable
+public class JdbcAnalyticsStore implements AnalyticsStore {
     private final DataSource dataSource;
 
     public JdbcAnalyticsStore(DataSource dataSource) {

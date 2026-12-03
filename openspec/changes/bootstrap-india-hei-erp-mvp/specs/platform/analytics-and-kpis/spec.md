@@ -60,3 +60,9 @@ views and links, freshness alerts, and schema compatibility results.
 - **THEN** Prometheus raises `AnalyticsKpiStale` for observed non-current queries in a five-minute window, including a newly created nonzero query counter
 - **AND** the alert retains only the bounded KPI identifier and severity, without institution, actor, resource, or correlation identifiers
 - **AND** fresh-only queries and expired stale-query observations do not keep the alert firing; this query-driven signal does not monitor unqueried projections
+
+#### Scenario: Authenticated explicit lifecycle event ingress
+- **WHEN** a caller with a verified JWT issuer, audience, recent MFA assurance, and institution scope posts a supported lifecycle projection event to `/api/v1/analytics/events`
+- **THEN** the durable institution projection applies the event once, including across service restart, and exposes current or stale freshness through the scoped KPI query endpoint
+- **AND** unauthenticated, untrusted-assurance, and cross-institution requests cannot change or read the projection
+- **AND** query counters expose only bounded KPI and freshness dimensions; this explicit HTTP ingress does not claim automatic Kafka subscription
