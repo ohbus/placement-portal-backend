@@ -65,4 +65,9 @@ views and links, freshness alerts, and schema compatibility results.
 - **WHEN** a caller with a verified JWT issuer, audience, recent MFA assurance, and institution scope posts a supported lifecycle projection event to `/api/v1/analytics/events`
 - **THEN** the durable institution projection applies the event once, including across service restart, and exposes current or stale freshness through the scoped KPI query endpoint
 - **AND** unauthenticated, untrusted-assurance, and cross-institution requests cannot change or read the projection
-- **AND** query counters expose only bounded KPI and freshness dimensions; this explicit HTTP ingress does not claim automatic Kafka subscription
+- **AND** query counters expose only bounded KPI and freshness dimensions
+
+#### Scenario: Kafka lifecycle event ingress
+- **WHEN** a versioned CloudEvent arrives on a supported lifecycle topic
+- **THEN** the analytics consumer validates the envelope, projects the non-PII data once, and acknowledges duplicate deliveries without changing the aggregate
+- **AND** malformed envelopes fail closed without a KPI mutation

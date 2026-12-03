@@ -13,6 +13,12 @@ endpoint. Duplicate event IDs are acknowledged without changing the aggregate.
 Malformed, unsupported, or privacy-unsafe payloads are quarantined. KPI reads
 return `FRESH`, `STALE` (older than five minutes), or `NEVER` freshness metadata.
 
+The service also consumes versioned CloudEvents from the lifecycle Kafka topics
+(`student.application.v1`, `student.enrolled.v1`, `academics.registration.v1`,
+`attendance.marked.v1`, `finance.payment.v1`, `assessment.result.published.v1`,
+and `communication.notice.delivered.v1`) with the `analytics-projection` group.
+The same validation and event-id deduplication rules apply to broker delivery.
+
 `POST /api/v1/analytics/rebuild` is an authenticated, scope-checked replacement
 of one institution projection from canonical event history. `POST
 /api/v1/analytics/replay` is provider-only and requires recent MFA plus a
