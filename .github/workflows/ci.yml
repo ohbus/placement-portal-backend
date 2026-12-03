@@ -89,6 +89,9 @@ jobs:
         if: matrix.artifact == 'jvm'
       - run: docker compose -p ci-oci -f compose.yaml --profile app build "${{ matrix.artifact }}"
         if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
+      - name: Verify OCI runtime and startup package
+        run: bash scripts/verify-oci-artifact.sh "ci-oci-${{ matrix.artifact }}" "${{ matrix.artifact }}"
+        if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
 
   native-evidence:
     runs-on: ubuntu-latest
