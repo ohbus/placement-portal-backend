@@ -122,14 +122,36 @@ require_value(provider_admin.dig("attributes", "mfa_assurance"), ["MFA_RECENT"],
               "local Keycloak provider-admin MFA claim")
 require_value(provider_admin.dig("attributes", "mfa_assurance_source"), ["synthetic-test-only"],
               "local Keycloak provider-admin MFA source")
+privacy_subject = realm.fetch("users").find { |user| user["username"] == "privacy-subject" }
+abort "local Keycloak privacy-subject fixture is missing" unless privacy_subject
+require_value(privacy_subject["id"], "00000000-0000-0000-0000-0000000000f2",
+              "local Keycloak privacy-subject immutable subject")
+require_value(privacy_subject.dig("attributes", "institution_id"),
+              ["00000000-0000-0000-0000-000000000001"],
+              "local Keycloak privacy-subject institution scope")
+require_value(privacy_subject.dig("attributes", "privacy_subject_verified"), ["true"],
+              "local Keycloak privacy-subject verification claim")
+require_value(privacy_subject.dig("attributes", "privacy_challenge_id"),
+              ["00000000-0000-0000-0000-0000000000c1"],
+              "local Keycloak privacy-subject fixed challenge")
+require_value(privacy_subject.dig("attributes", "privacy_verification_expires_at"), ["2099-01-01T00:00:00Z"],
+              "local Keycloak privacy-subject verification expiry")
+require_value(privacy_subject.dig("credentials", 0, "value"), "example-only-change-me",
+              "local Keycloak privacy-subject synthetic password")
 
 mappers = realm.fetch("clients").flat_map { |client| client.fetch("protocolMappers", []) }
 mfa_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "mfa_assurance" }
 source_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "mfa_assurance_source" }
 roles_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "roles" }
+privacy_verified_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "privacy_subject_verified" }
+privacy_challenge_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "privacy_challenge_id" }
+privacy_expiry_mapper = mappers.find { |mapper| mapper.dig("config", "claim.name") == "privacy_verification_expires_at" }
 abort "local Keycloak MFA mapper is missing" unless mfa_mapper
 abort "local Keycloak MFA source mapper is missing" unless source_mapper
 abort "local Keycloak realm roles mapper is missing" unless roles_mapper
+abort "local Keycloak privacy verification mapper is missing" unless privacy_verified_mapper
+abort "local Keycloak privacy challenge mapper is missing" unless privacy_challenge_mapper
+abort "local Keycloak privacy expiry mapper is missing" unless privacy_expiry_mapper
 require_value(mfa_mapper.dig("config", "user.attribute"), "mfa_assurance",
               "local Keycloak MFA mapper source attribute")
 require_value(mfa_mapper.dig("config", "access.token.claim"), "true",
@@ -144,6 +166,16 @@ require_value(roles_mapper.dig("config", "multivalued"), "true",
               "local Keycloak realm roles mapper multivalued claim")
 require_value(roles_mapper.dig("config", "access.token.claim"), "true",
               "local Keycloak realm roles mapper access-token claim")
+{
+  privacy_verified_mapper => ["privacy_subject_verified", "privacy_subject_verified"],
+  privacy_challenge_mapper => ["privacy_challenge_id", "privacy_challenge_id"],
+  privacy_expiry_mapper => ["privacy_verification_expires_at", "privacy_verification_expires_at"]
+}.each do |mapper, (attribute, claim)|
+  require_value(mapper.dig("config", "user.attribute"), attribute,
+                "local Keycloak #{claim} mapper source attribute")
+  require_value(mapper.dig("config", "access.token.claim"), "true",
+                "local Keycloak #{claim} mapper access-token claim")
+end
 
 require_text(identity_spec, "MFA_ASSURANCE_SOURCE=authenticator-backed", "identity-and-authorization spec")
 require_text(identity_spec, "synthetic-test-only", "identity-and-authorization spec")
