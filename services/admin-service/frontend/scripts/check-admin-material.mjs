@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -5,6 +6,10 @@ const root = resolve(import.meta.dirname, '..');
 const source = await readFile(resolve(root, 'src/main.ts'), 'utf8');
 const client = await readFile(resolve(root, 'src/control-plane-client.ts'), 'utf8');
 const generated = await readFile(resolve(root, 'src/generated/admin-api.ts'), 'utf8');
+const contract = await readFile(resolve(root, '..', '..', '..', 'contracts/openapi/v1/openapi.yaml'), 'utf8');
+const expectedDigest = createHash('sha256').update(contract).digest('hex');
+const digest = generated.match(/Generated from OpenAPI SHA-256: ([a-f0-9]{64})/)?.[1];
+if (digest !== expectedDigest) throw new Error('generated admin client is stale; run npm run generate:client');
 const packageJson = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const required = ['MatButtonModule', 'MatCardModule', 'MatFormFieldModule', 'MatInputModule', 'MatToolbarModule'];
 for (const name of required) {
