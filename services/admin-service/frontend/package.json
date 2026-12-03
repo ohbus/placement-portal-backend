@@ -5,7 +5,8 @@
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build --configuration production",
     "generate:client": "node scripts/generate-admin-client.mjs",
-    "check:material": "node scripts/check-admin-material.mjs"
+    "check:material": "node scripts/check-admin-material.mjs",
+    "check:runtime": "node scripts/check-admin-runtime.mjs"
   },
   "dependencies": {
     "@angular/animations": "^22.0.0",

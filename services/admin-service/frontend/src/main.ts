@@ -5,7 +5,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { ControlPlaneClient } from './control-plane-client';
+import { ControlPlaneClient, type AuditResponse, type ControlPlaneResponse } from './control-plane-client';
 
 type Card = { title: string; value: string; detail: string };
 
@@ -70,21 +70,33 @@ class AppComponent {
   }
 
   async load(): Promise<void> {
-    try {
-      const to = new Date().toISOString();
-      const from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const [health, kafka, kpis, dashboards, audit] = await Promise.all([
-        this.client.health(), this.client.kafka(), this.client.kpis(), this.client.dashboards(), this.client.audit(from, to),
-      ]);
-      this.cards.set([
-        { title: 'Service health', value: health.status ?? 'UNKNOWN', detail: health.source ?? 'control-plane' },
-        { title: 'Broker / DLQ', value: kafka.status ?? 'UNKNOWN', detail: kafka.dlq ?? 'operator check required' },
-        { title: 'KPI freshness', value: kpis.status ?? 'UNKNOWN', detail: kpis.scope ?? 'visible institution' },
-        { title: 'Dashboards', value: dashboards.grafanaPath ?? 'Unavailable', detail: dashboards.scope ?? 'visible institution' },
-        { title: 'Audit evidence', value: String(audit.items.length), detail: audit.scope ?? 'provider scope' },
-      ]);
-      this.loaded.set(true);
-    } catch { this.error.set('Control-plane data is unavailable or your authorization has expired.'); }
+    const to = new Date().toISOString();
+    const from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const results = await Promise.allSettled([
+      this.client.health(), this.client.kafka(), this.client.kpis(), this.client.dashboards(), this.client.audit(from, to),
+    ]);
+    const value = <T>(index: number): T | undefined => {
+      const result = results[index];
+      return result?.status === 'fulfilled' ? result.value as T : undefined;
+    };
+    const health = value<ControlPlaneResponse>(0);
+    const kafka = value<ControlPlaneResponse>(1);
+    const kpis = value<ControlPlaneResponse>(2);
+    const dashboards = value<ControlPlaneResponse>(3);
+    const audit = value<AuditResponse>(4);
+    this.cards.set([
+      { title: 'Service health', value: health?.status ?? 'UNAVAILABLE', detail: health?.source ?? 'dependency unavailable' },
+      { title: 'Broker / DLQ', value: kafka?.status ?? 'UNAVAILABLE', detail: kafka?.dlq ?? 'dependency unavailable' },
+      { title: 'KPI freshness', value: kpis?.status ?? 'UNAVAILABLE', detail: kpis?.scope ?? 'dependency unavailable' },
+      { title: 'Dashboards', value: dashboards?.grafanaPath ?? 'Unavailable', detail: dashboards?.scope ?? 'dependency unavailable' },
+      { title: 'Audit evidence', value: audit ? String(audit.items.length) : 'UNAVAILABLE', detail: audit?.scope ?? 'dependency unavailable' },
+    ]);
+    if (results.some(result => result.status === 'rejected')) {
+      this.error.set('Some control-plane dependencies are unavailable; failed checks remain fail-closed.');
+    } else {
+      this.error.set('');
+    }
+    this.loaded.set(results.every(result => result.status === 'fulfilled'));
   }
 }
 
