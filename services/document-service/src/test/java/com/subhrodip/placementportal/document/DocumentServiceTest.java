@@ -54,6 +54,7 @@ final class DocumentServiceTest {
         assertTrue(event.contains("\"checksumSha256\""));
         assertTrue(!event.contains("ownerReference"));
         assertTrue(!event.contains("passport.pdf"));
+        assertTrue(!event.contains("private"));
     }
 
     @Test
