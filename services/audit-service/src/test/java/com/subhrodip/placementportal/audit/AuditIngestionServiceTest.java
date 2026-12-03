@@ -5,20 +5,55 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import javax.sql.DataSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class AuditIngestionServiceTest {
+    @Test
+    void recoversAfterStorageUnavailableAndServiceRestart() {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
+            PGSimpleDataSource delegate = new PGSimpleDataSource();
+            delegate.setURL(postgres.getJdbcUrl());
+            delegate.setUser(postgres.getUsername());
+            delegate.setPassword(postgres.getPassword());
+            AtomicBoolean unavailable = new AtomicBoolean(true);
+            DataSource recovering = recoveringDataSource(delegate, unavailable);
+            UUID institution = UUID.randomUUID();
+            AuditIngestionService.AuditEvent event = event(UUID.randomUUID(), institution, "notice-delivered",
+                    "subject-opaque");
+
+            AuditIngestionService beforeRestart = new AuditIngestionService(recovering);
+            assertThrows(AuditIngestionService.AuditIngestionException.class, () -> beforeRestart.ingest(event));
+
+            unavailable.set(false);
+            AuditIngestionService afterRestart = new AuditIngestionService(recovering);
+            assertEquals(AuditIngestionService.IngestStatus.ACCEPTED, afterRestart.ingest(event).status());
+            assertEquals(AuditIngestionService.IngestStatus.DUPLICATE, afterRestart.ingest(event).status());
+            AuditIngestionService.AuditEvent recovered = event(UUID.randomUUID(), institution, "notice-replayed",
+                    "subject-opaque");
+            assertEquals(AuditIngestionService.IngestStatus.ACCEPTED, afterRestart.ingest(recovered).status());
+            assertTrue(afterRestart.verifyIntegrity(institution));
+            assertEquals(2, afterRestart.search(institution, null, 10).size());
+        }
+    }
+
     @Test
     void deduplicatesAndChainsEventsWithoutPersistingRawIdentity() throws Exception {
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
@@ -184,5 +219,19 @@ final class AuditIngestionServiceTest {
                                                           Instant occurredAt) {
         return new AuditIngestionService.AuditEvent(eventId, "student-opaque", institution, action, target,
                 "SUCCESS", occurredAt, UUID.randomUUID(), "synthetic reason", "required-evidence");
+    }
+
+    private static DataSource recoveringDataSource(DataSource delegate, AtomicBoolean unavailable) {
+        return (DataSource) Proxy.newProxyInstance(DataSource.class.getClassLoader(), new Class<?>[] { DataSource.class },
+                (proxy, method, args) -> {
+                    if ("getConnection".equals(method.getName()) && unavailable.get()) {
+                        throw new SQLException("synthetic audit storage outage");
+                    }
+                    try {
+                        return method.invoke(delegate, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
     }
 }
