@@ -112,7 +112,7 @@ NODE
       if loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
         --data-urlencode "query={service_name=~\".+\"} |= \"$correlation\"" \
         --data-urlencode "start=$start_ns" --data-urlencode "end=$now_ns" --data-urlencode 'limit=100')" \
-        && node -e 'const x=JSON.parse(process.argv[1]); if (!x.data?.result?.length) process.exit(1)' "$loki_response"; then
+        && node -e 'const x=JSON.parse(process.argv[1]); const payload=JSON.stringify(x.data?.result || []); if (!x.data?.result?.length || !payload.includes("gateway-service")) process.exit(1)' "$loki_response"; then
         loki_found=true
         break
       fi
@@ -128,7 +128,7 @@ NODE
     for ((attempt = 1; attempt <= 12; attempt++)); do
       if tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
         --data-urlencode "q={.placement.correlation_id = \"$correlation\"}")" \
-        && node -e 'const x=JSON.parse(process.argv[1]); if (!(x.traces?.length || x.traces?.data?.length)) process.exit(1)' "$tempo_response"; then
+        && node -e 'const x=JSON.parse(process.argv[1]); const traces=x.traces?.length ? x.traces : (x.traces?.data || []); const payload=JSON.stringify(traces); if (!traces.length || !payload.includes("gateway-service")) process.exit(1)' "$tempo_response"; then
         tempo_found=true
         break
       fi
