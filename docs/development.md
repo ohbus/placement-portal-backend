@@ -57,9 +57,11 @@ Docker-backed integration proof.
 
 Native-image delivery is capability-gated with `make native-image-capability`.
 The shared service convention provides GraalVM native executable targets for
-all 11 application services, and the CI native matrix builds and type-checks
-those executables. Task 10.5 remains open until every native artifact also has
-packaged OCI and startup/readiness evidence.
+all 11 application services and includes each service's project-owned
+`META-INF/native-image` metadata in the native build. The CI native matrix
+builds and type-checks those executables. Gateway native compilation and
+startup have been verified locally; task 10.5 remains open until every native
+artifact also has packaged OCI and startup/readiness evidence.
 
 ## Contracts and requirements
 

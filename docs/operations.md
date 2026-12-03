@@ -90,6 +90,12 @@ entry also verifies its non-root runtime metadata, service entrypoint, packaged
 executable, and application healthcheck (or migration runner) before the image
 is accepted.
 
+Native delivery uses the same shared Graal convention. Project-owned
+`META-INF/native-image` metadata is explicitly supplied to Graal during each
+native build; commit `ae4c391` verified the gateway executable artifact and
+Micronaut startup locally. Native OCI packaging and readiness evidence for all
+services remains a separate CI requirement.
+
 `make recovery-evidence` runs every named synthetic failure/recovery test in
 `contracts/fixtures/recovery-evidence.json` with Testcontainers enabled. It
 fails closed when Docker-backed evidence is not explicitly enabled and groups
