@@ -232,13 +232,15 @@ kpi, institution, event_id, automatic = sys.argv[4:]
 if any(snapshot["institutionId"] != institution or snapshot["kpiId"] != kpi for snapshot in (before, after)):
     raise SystemExit(f"unexpected lifecycle KPI scope for {kpi}")
 allowed_outcomes = {"APPLIED"} if automatic != "true" else {"APPLIED", "DUPLICATE"}
-if accepted["applied"] is not True or accepted["outcome"] not in allowed_outcomes or accepted["kpiId"] != kpi:
+applied_response = accepted["applied"] is True and accepted["outcome"] == "APPLIED"
+duplicate_response = accepted["applied"] is False and accepted["outcome"] == "DUPLICATE"
+if (not applied_response and not duplicate_response) or accepted["outcome"] not in allowed_outcomes or accepted["kpiId"] != kpi:
     raise SystemExit(f"lifecycle event was not applied to {kpi}")
 if (after["value"] < before["value"] or after["value"] > before["value"] + 1) or after["freshness"] != "FRESH" or after["lastEventId"] != event_id:
     raise SystemExit(f"lifecycle KPI {kpi} did not increase by one with a fresh source event")
 if automatic != "true" and after["value"] != before["value"] + 1:
     raise SystemExit(f"lifecycle KPI {kpi} did not increase by one through HTTP ingress")
-if automatic == "true" and accepted["outcome"] == "APPLIED" and after["value"] != before["value"] + 1:
+if automatic == "true" and applied_response and after["value"] != before["value"] + 1:
     raise SystemExit(f"lifecycle KPI {kpi} applied without increasing exactly once")
 PY
   require_database_checks analytics <<SQL
