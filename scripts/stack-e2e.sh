@@ -41,10 +41,30 @@ assert_compose_managed_apps() {
 
 db_query() {
   local sql="$1"
-  printf "set statement_timeout = '5s';\n%s\n" "$sql" |
+  local database="${2:-platform_access}"
+  printf "set statement_timeout = '5s';\nset default_transaction_read_only = on;\n%s\n" "$sql" |
     "${compose[@]}" exec -T postgres sh -c \
-    'PGPASSWORD="${POSTGRES_PASSWORD:-example-only-change-me}" psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "${POSTGRES_USER:-placement}" -d platform_access -At' |
-    tr -d '[:space:]'
+    'PGCONNECT_TIMEOUT=5 PGPASSWORD="${POSTGRES_PASSWORD:-example-only-change-me}" psql -XqAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "${POSTGRES_USER:-placement}" -d "$1"' sh "$database"
+}
+
+require_database_checks() {
+  local database="$1"
+  local failures
+  failures="$(db_query "$(cat)" "$database")"
+  if [[ -n "$failures" ]]; then
+    printf 'lifecycle database checks failed in %s:\n%s\n' "$database" "$failures" >&2
+    exit 1
+  fi
+}
+
+require_uuid_values() {
+  local value
+  for value in "$@"; do
+    [[ "$value" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || {
+      echo "expected a canonical UUID for lifecycle evidence" >&2
+      exit 1
+    }
+  done
 }
 
 json_field() {
@@ -116,6 +136,7 @@ token_status="$(request_status "$token_response" -X POST \
 access_token="$(json_field "$token_response" access_token)"
 run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')"
 correlation_id="${TELEMETRY_SMOKE_CORRELATION_ID:-$(python3 -c 'import uuid; print(uuid.uuid4())')}"
+require_uuid_values "$correlation_id"
 traceparent="00-$(python3 -c 'import secrets; print(secrets.token_hex(16))')-$(python3 -c 'import secrets; print(secrets.token_hex(8))')-01"
 
 common_headers=(
@@ -150,9 +171,10 @@ assert_full_domain_journey() {
   local programme_response cycle_response application_response transition_response enrolment_response
   local year_response term_response curriculum_response course_response offering_response registration_response
   local session_response mark_response fee_response demand_response scheme_response examination_response
-  local result_response transcript_response eligibility_response
+  local result_response transcript_response eligibility_response attendance_response
   local programme_id cycle_id application_id student_id year_id term_id curriculum_id course_id offering_id
-  local session_id scheme_id examination_id mark_id result_id today starts ends
+  local session_id scheme_id examination_id mark_id result_id transcript_id registration_id attendance_id demand_id
+  local today starts ends
   local reason='compose synthetic lifecycle journey'
 
   year_response="$work_dir/journey-year.json"
@@ -166,6 +188,7 @@ assert_full_domain_journey() {
   enrolment_response="$work_dir/journey-enrolment.json"
   registration_response="$work_dir/journey-registration.json"
   session_response="$work_dir/journey-session.json"
+  attendance_response="$work_dir/journey-attendance.json"
   mark_response="$work_dir/journey-mark.json"
   fee_response="$work_dir/journey-fee.json"
   eligibility_response="$work_dir/journey-eligibility.json"
@@ -176,7 +199,7 @@ assert_full_domain_journey() {
   local response_path
   local -a response_paths=("$year_response" "$term_response" "$programme_response" "$curriculum_response"
     "$course_response" "$offering_response" "$cycle_response" "$application_response" "$enrolment_response"
-    "$registration_response" "$session_response" "$mark_response" "$fee_response" "$eligibility_response" "$scheme_response"
+    "$registration_response" "$session_response" "$attendance_response" "$mark_response" "$fee_response" "$eligibility_response" "$scheme_response"
     "$examination_response" "$result_response" "$transcript_response")
   for response_path in "${response_paths[@]}"; do
     [[ -n "$response_path" ]] || { echo "lifecycle response path is empty" >&2; exit 1; }
@@ -211,6 +234,7 @@ assert_full_domain_journey() {
   domain_request "$application_response" 201 8082 POST /api/v1/applications "journey-application-$run_id" \
     "{\"institutionId\":\"$institution\",\"cycleId\":\"$cycle_id\",\"programmeId\":\"$programme_id\",\"applicantReference\":\"synthetic-$run_id\",\"documentIds\":[]}"
   application_id="$(json_field "$application_response" applicationId)"
+  [[ "$(json_field "$application_response" state)" == SUBMITTED ]]
   for transition in START_REVIEW VERIFY OFFER ACCEPT; do
     transition_response="$work_dir/journey-$transition.json"
     domain_request "$transition_response" 200 8082 POST "/api/v1/applications/$application_id/transitions" "journey-transition-$transition-$run_id" \
@@ -223,11 +247,13 @@ assert_full_domain_journey() {
 
   domain_request "$registration_response" 201 8083 POST /api/v1/academics/registrations "journey-registration-$run_id" \
     "{\"institutionId\":\"$institution\",\"studentId\":\"$student_id\",\"offeringId\":\"$offering_id\"}"
+  registration_id="$(json_field "$registration_response" id)"
   domain_request "$session_response" 201 8083 POST /api/v1/academics/attendance/sessions "journey-session-$run_id" \
     "{\"institutionId\":\"$institution\",\"offeringId\":\"$offering_id\",\"sessionDate\":\"$today\"}"
   session_id="$(json_field "$session_response" id)"
-  domain_request "$mark_response" 201 8083 POST /api/v1/academics/attendance/marks "journey-attendance-$run_id" \
+  domain_request "$attendance_response" 201 8083 POST /api/v1/academics/attendance/marks "journey-attendance-$run_id" \
     "{\"institutionId\":\"$institution\",\"sessionId\":\"$session_id\",\"studentId\":\"$student_id\",\"status\":\"PRESENT\"}"
+  attendance_id="$(json_field "$attendance_response" markId)"
 
   domain_request "$fee_response" 201 8084 POST /api/v1/finance/fee-structures "journey-fee-$run_id" \
     "{\"institutionId\":\"$institution\",\"academicTermId\":\"$term_id\",\"name\":\"Synthetic Fee\",\"amount\":\"1000.00\",\"reason\":\"$reason\"}"
@@ -244,6 +270,7 @@ assert_full_domain_journey() {
     sleep 1
   done
   require_status 201 "$demand_status" "$demand_response"
+  demand_id="$(json_field "$demand_response" demandId)"
 
   domain_request "$scheme_response" 200 8085 POST /api/v1/assessment/schemes "journey-scheme-$run_id" \
     "{\"institutionId\":\"$institution\",\"name\":\"Synthetic Scheme\",\"passMark\":\"40\",\"maxMark\":\"100\",\"reason\":\"$reason\"}"
@@ -260,8 +287,63 @@ assert_full_domain_journey() {
   domain_request "$result_response" 200 8085 POST "/api/v1/assessment/results/$institution/$examination_id/$student_id/publish" "journey-publish-$run_id" '{}'
   result_id="$(json_field "$result_response" resultId)"
   domain_request "$transcript_response" 200 8085 POST "/api/v1/assessment/transcripts/$institution/$student_id" "journey-transcript-$run_id" '{}'
-  [[ -n "$(json_field "$transcript_response" transcriptId)" && -n "$result_id" && -n "$mark_id" ]] || exit 1
-  echo "full authenticated domain lifecycle passed: student=$student_id result=$result_id transcript=$(json_field "$transcript_response" transcriptId)"
+  transcript_id="$(json_field "$transcript_response" transcriptId)"
+
+  require_uuid_values "$cycle_id" "$application_id" "$student_id" "$offering_id" "$registration_id" \
+    "$session_id" "$attendance_id" "$term_id" "$demand_id" "$examination_id" "$mark_id" "$result_id" "$transcript_id"
+  require_database_checks admissions_student <<SQL
+select name from (values
+  ('accepted application', (select count(*) = 1 and bool_and(application_id = '$application_id' and state = 'ACCEPTED')
+    from applications where institution_id = '$institution' and cycle_id = '$cycle_id')),
+  ('student', (select count(*) = 1 and bool_and(student_id = '$student_id')
+    from students where institution_id = '$institution' and source_application_id = '$application_id')),
+  ('enrolment', (select count(*) = 1 and bool_and(student_id = '$student_id' and status = 'ENROLLED')
+    from enrolments where institution_id = '$institution' and application_id = '$application_id')),
+  ('correlated enrolment audit', (select count(*) = 1 and bool_and(correlation_id = '$correlation_id' and outcome = 'SUCCESS')
+    from audit_records where institution_id = '$institution' and action = 'admissions.enrol' and target_id = '$student_id')),
+  ('enrolment event context', (select count(*) = 1 and bool_and(correlation_id = '$correlation_id' and traceparent = '$traceparent')
+    from outbox_events where topic = 'student.enrolled.v1' and event_key = '$student_id'))
+) as checks(name, passed) where passed is not true;
+SQL
+  require_database_checks academics_attendance <<SQL
+select name from (values
+  ('active registration', (select count(*) = 1 and bool_and(registration_id = '$registration_id' and state = 'ACTIVE')
+    from registrations where institution_id = '$institution' and offering_id = '$offering_id' and student_id = '$student_id')),
+  ('attendance mark', (select count(*) = 1 and bool_and(mark_id = '$attendance_id' and status = 'PRESENT' and version = 1)
+    from attendance_marks where institution_id = '$institution' and session_id = '$session_id' and student_id = '$student_id')),
+  ('correlated registration audit', (select count(*) = 1 and bool_and(correlation_id = '$correlation_id' and outcome = 'SUCCESS')
+    from academic_audit where institution_id = '$institution' and operation = 'academic.registration.create' and target_id = '$registration_id')),
+  ('correlated attendance audit', (select count(*) = 1 and bool_and(correlation_id = '$correlation_id' and outcome = 'SUCCESS')
+    from academic_audit where institution_id = '$institution' and operation = 'attendance.mark' and target_id = '$attendance_id'))
+) as checks(name, passed) where passed is not true;
+SQL
+  require_database_checks finance <<SQL
+select name from (values
+  ('outstanding fee demand', (select count(*) = 1 and bool_and(demand_id = '$demand_id' and status = 'OUTSTANDING' and outstanding = 1000)
+    from demands where institution_id = '$institution' and academic_term_id = '$term_id' and student_id = '$student_id')),
+  ('fee demand audit', (select count(*) = 1 and bool_and(outcome = 'SUCCESS')
+    from finance_audit where institution_id = '$institution' and action = 'DEMAND_CREATED' and demand_id = '$demand_id'))
+) as checks(name, passed) where passed is not true;
+SQL
+  require_database_checks assessment_result <<SQL
+select name from (values
+  ('approved assessment mark', (select count(*) = 1 and bool_and(mark_id = '$mark_id' and state = 'APPROVED' and mark = 85)
+    from marks where institution_id = '$institution' and examination_id = '$examination_id' and student_id = '$student_id')),
+  ('published result version', (select count(*) = 1 and bool_and(result_id = '$result_id' and state = 'PUBLISHED' and version = 1 and mark = 85)
+    from result_versions where institution_id = '$institution' and examination_id = '$examination_id' and student_id = '$student_id')),
+  ('unexpired transcript', (select count(*) = 1 and bool_and(transcript_id = '$transcript_id' and result_version_id = '$result_id' and expires_at > now())
+    from transcript_documents where institution_id = '$institution' and student_id = '$student_id')),
+  ('result publication audit', (select count(*) = 1 from assessment_audit
+    where institution_id = '$institution' and operation = 'assessment.result.publish' and target_id = '$result_id')),
+  ('transcript generation audit', (select count(*) = 1 from assessment_audit
+    where institution_id = '$institution' and operation = 'assessment.transcript.generate' and target_id = '$transcript_id')),
+  ('result event context', (select count(*) = 1 and bool_and(payload->>'correlationId' = '$correlation_id' and payload->>'traceparent' = '$traceparent')
+    from assessment_outbox where institution_id = '$institution' and event_type = 'assessment.result.published' and aggregate_id = '$result_id')),
+  ('transcript event context', (select count(*) = 1 and bool_and(payload->>'correlationId' = '$correlation_id' and payload->>'traceparent' = '$traceparent')
+    from assessment_outbox where institution_id = '$institution' and event_type = 'assessment.transcript.generated' and aggregate_id = '$transcript_id'))
+) as checks(name, passed) where passed is not true;
+SQL
+  echo "full authenticated domain lifecycle passed: student=$student_id result=$result_id transcript=$transcript_id"
 }
 
 health_response="$work_dir/health.json"
@@ -299,6 +381,7 @@ institution_key="compose-institution-$run_id"
 institution_status="$(create_institution "$institution_key" "Compose University $run_id" "$institution_response")"
 require_status 201 "$institution_status" "$institution_response"
 institution_id="$(json_field "$institution_response" institutionId)"
+require_uuid_values "$institution_id"
 
 duplicate_response="$work_dir/institution-duplicate.json"
 duplicate_status="$(create_institution "$institution_key" "Compose University $run_id" "$duplicate_response")"
@@ -333,6 +416,7 @@ campus_status="$(request_status "$campus_response" \
   --data "{\"institutionId\":\"$institution_id\",\"name\":\"Main Campus $run_id\",\"reason\":\"compose synthetic topology setup\",\"mfaAssurance\":\"MFA_RECENT\"}")"
 require_status 201 "$campus_status" "$campus_response"
 campus_id="$(json_field "$campus_response" campusId)"
+require_uuid_values "$campus_id"
 
 campus_page="$work_dir/campuses.json"
 campus_page_status="$(request_status "$campus_page" \
