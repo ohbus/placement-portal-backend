@@ -39,7 +39,10 @@ final class DocumentServiceTest {
         assertNotNull(download.url());
         assertTrue(download.expiresAt().isAfter(Instant.now()));
         assertTrue(download.expiresAt().isBefore(Instant.now().plus(Duration.ofMinutes(5)).plusSeconds(1)));
-        assertEquals(1, database.audits.size());
+        assertEquals(3, database.audits.size());
+        assertTrue(database.audits.contains("UPLOAD:ACCEPTED"));
+        assertTrue(database.audits.contains("SCAN:AVAILABLE"));
+        assertTrue(database.audits.contains("DOWNLOAD:SUCCESS"));
     }
 
     @Test
@@ -80,6 +83,8 @@ final class DocumentServiceTest {
         assertEquals(DocumentState.QUARANTINED, view.state());
         assertEquals(1, database.outbox.size());
         assertEquals(1, store.deletedKeys.size());
+        assertTrue(database.audits.contains("UPLOAD:ACCEPTED"));
+        assertTrue(database.audits.contains("SCAN:QUARANTINED"));
         assertEquals(DocumentException.Code.QUARANTINED,
                 assertThrows(DocumentException.class,
                         () -> service.download(AUTHENTICATION, INSTITUTION_ID, view.documentId())).code());
@@ -93,6 +98,7 @@ final class DocumentServiceTest {
         DocumentView view = service.upload(AUTHENTICATION, "document-key-4", command("pending.pdf", "application/pdf", "pending"));
 
         assertEquals(DocumentState.PENDING_SCAN, view.state());
+        assertTrue(database.audits.contains("SCAN:PENDING_SCAN"));
         assertEquals(DocumentException.Code.STORAGE_UNAVAILABLE,
                 assertThrows(DocumentException.class,
                         () -> service.download(AUTHENTICATION, INSTITUTION_ID, view.documentId())).code());
@@ -187,7 +193,9 @@ final class DocumentServiceTest {
         assertEquals(DocumentException.Code.EXPIRED,
                 assertThrows(DocumentException.class,
                         () -> service.download(AUTHENTICATION, INSTITUTION_ID, view.documentId())).code());
-        assertEquals(0, database.audits.size());
+        assertTrue(database.audits.contains("UPLOAD:ACCEPTED"));
+        assertTrue(database.audits.contains("SCAN:AVAILABLE"));
+        assertTrue(!database.audits.contains("DOWNLOAD:SUCCESS"));
     }
 
     private static DocumentUploadCommand command(String filename, String contentType, String text) {

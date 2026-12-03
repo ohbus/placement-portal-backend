@@ -51,6 +51,7 @@ public final class DocumentService {
                 UUID documentId = UUID.randomUUID();
                 String objectKey = command.institutionId() + "/" + documentId;
                 insertPending(connection, documentId, command, idempotencyKey, intentHash, objectKey, checksum);
+                audit(connection, documentId, command.institutionId(), "UPLOAD", "ACCEPTED");
                 connection.commit();
 
                 try {
@@ -164,6 +165,7 @@ public final class DocumentService {
                 statement.setObject(3, documentId);
                 statement.executeUpdate();
             }
+            audit(connection, documentId, command.institutionId(), "SCAN", state.name());
             if (state != DocumentState.PENDING_SCAN) {
                 insertScanEvent(connection, documentId, command, state);
             }

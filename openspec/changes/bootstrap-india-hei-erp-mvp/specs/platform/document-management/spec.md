@@ -57,3 +57,7 @@ The system SHALL audit upload, scan, quarantine, generation, download, and expor
 #### Scenario: Audit generated transcript
 - **WHEN** a transcript is generated and downloaded
 - **THEN** the audit trail records document ID, actor, institution, reason where required, correlation ID, and outcome without storing document bytes
+
+#### Scenario: Audit upload and scan outcomes
+- **WHEN** an upload is accepted and scanning completes or remains unavailable
+- **THEN** the document audit records the upload and scan outcomes with safe metadata only, while the document remains unavailable unless the scan is `CLEAN`
