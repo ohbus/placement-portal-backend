@@ -1,0 +1,9 @@
+[
+  {"name":"com.subhrodip.placementportal.analytics.AnalyticsProjectionService$ProjectionResult","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.analytics.AnalyticsProjectionService$KpiDelta","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.analytics.AnalyticsStore$ProjectionEffect","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.analytics.AnalyticsController$RebuildCommand","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.analytics.ProjectionEvent","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.analytics.AnalyticsScope","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.analytics.KpiSnapshot","allDeclaredConstructors":true,"allDeclaredMethods":true}
+]
