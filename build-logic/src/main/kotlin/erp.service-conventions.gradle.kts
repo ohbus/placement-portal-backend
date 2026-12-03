@@ -214,6 +214,12 @@ plugins.withId("application") {
         binaries.named("main") {
             sharedLibrary.set(false)
             fallback.set(false)
+            // Include service-owned reachability metadata; Graal does not scan the
+            // application's own META-INF/native-image directory automatically.
+            buildArgs.add(
+                "-H:ConfigurationFileDirectories=" +
+                    layout.buildDirectory.dir("resources/main/META-INF/native-image").get().asFile.absolutePath,
+            )
         }
     }
     configureCoverage(enforceGeneralThresholds = true)

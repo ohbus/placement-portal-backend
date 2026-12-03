@@ -1,0 +1,13 @@
+[
+  {"name":"com.subhrodip.placementportal.gateway.AuditPage","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.AuditRecord","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.Campus","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.CampusPage","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.Department","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.DepartmentPage","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.Institution","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.InstitutionPage","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.Relationship","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.RelationshipCommand","allDeclaredConstructors":true,"allDeclaredMethods":true},
+  {"name":"com.subhrodip.placementportal.gateway.RelationshipPage","allDeclaredConstructors":true,"allDeclaredMethods":true}
+]
