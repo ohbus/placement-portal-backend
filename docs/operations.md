@@ -65,10 +65,10 @@ covered by `make recovery-evidence`.
 
 The topology journey creates records through the gateway, retries one command
 with the same idempotency key, checks the corresponding idempotency, outbox, and
-audit records, and verifies that Kafka receives `topology.campus.v1`. The full
-verification telemetry smoke checks gateway traces and logs for the shared
-correlation ID and checks Prometheus metrics. Lifecycle service traces and logs
-need their own instrumentation checks.
+audit records, and verifies that Kafka receives `topology.campus.v1`. The rebuilt
+full-verification telemetry smoke checks gateway traces and logs for the shared
+correlation ID, Prometheus metrics, redaction, and service identity; the same
+correlation is also persisted in the lifecycle audit and event records.
 
 `make package-smoke` builds JVM artifacts and writes SHA-256 checksums plus a
 CycloneDX SBOM under `build/package-evidence/`. The SBOM lists actual Gradle
