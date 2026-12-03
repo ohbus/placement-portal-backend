@@ -401,7 +401,9 @@ select name from (values
   ('succeeded local payment', (select count(*) = 1 and bool_and(payment_id = '$payment_id' and status = 'SUCCEEDED' and amount = 1000)
     from payments where institution_id = '$institution' and demand_id = '$demand_id')),
   ('fee demand audit', (select count(*) = 1 and bool_and(outcome = 'SUCCESS')
-    from finance_audit where institution_id = '$institution' and action = 'DEMAND_CREATED' and demand_id = '$demand_id'))
+    from finance_audit where institution_id = '$institution' and action = 'DEMAND_CREATED' and demand_id = '$demand_id')),
+  ('payment audit', (select count(*) = 1 and bool_and(outcome = 'SUCCESS' and reason = '$reason')
+    from finance_audit where institution_id = '$institution' and action = 'PAYMENT_SUCCEEDED' and demand_id = '$demand_id'))
 ) as checks(name, passed) where passed is not true;
 SQL
   require_database_checks assessment_result <<SQL
