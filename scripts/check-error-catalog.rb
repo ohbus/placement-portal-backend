@@ -5,7 +5,7 @@ require "yaml"
 
 root = ARGV.fetch(0, "contracts")
 path = File.join(root, "errors", "error-catalog.yaml")
-catalog = YAML.load_file(path)
+catalog = YAML.safe_load(File.read(path), permitted_classes: [Time], aliases: false)
 expected_identity = {
   "numericCode" => "six-digit immutable integer",
   "errorName" => "SCREAMING_SNAKE_CASE immutable name",

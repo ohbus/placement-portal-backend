@@ -3,9 +3,10 @@
 require "yaml"
 
 root = ARGV.fetch(0)
-map = YAML.load_file(File.join(root, "ownership/service-map.yaml"))["services"]
-commands = YAML.load_file(File.join(root, "ownership/commands.yaml"))["commands"]
-events = YAML.load_file(File.join(root, "ownership/events.yaml"))["events"]
+load_yaml = ->(path) { YAML.safe_load(File.read(path), permitted_classes: [Time], aliases: false) }
+map = load_yaml.call(File.join(root, "ownership/service-map.yaml"))["services"]
+commands = load_yaml.call(File.join(root, "ownership/commands.yaml"))["commands"]
+events = load_yaml.call(File.join(root, "ownership/events.yaml"))["events"]
 known = map.keys
 map.each do |service, definition|
   abort "#{service} has no contract" if definition["contract"].to_s.empty?

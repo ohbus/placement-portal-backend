@@ -9,7 +9,7 @@ find "$repo_root/contracts" -name '*.json' -print0 |
     node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$file"
   done
 
-ruby -e 'require "yaml"; ARGV.each { |file| YAML.load_file(file) }' \
+ruby -e 'require "yaml"; ARGV.each { |file| YAML.safe_load(File.read(file), permitted_classes: [Time], aliases: false) }' \
   $(find "$repo_root/contracts" -name '*.yaml' -print)
 
 python3 "$repo_root/scripts/check-contracts.py" "$repo_root/contracts"

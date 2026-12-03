@@ -22,7 +22,14 @@ class ContractValidationError(ValueError):
 
 def load_yaml(path: Path) -> dict:
     result = subprocess.run(
-        ["ruby", "-rjson", "-ryaml", "-e", "puts JSON.generate(YAML.load_file(ARGV.fetch(0)))", str(path)],
+        [
+            "ruby",
+            "-rjson",
+            "-ryaml",
+            "-e",
+            "puts JSON.generate(YAML.safe_load(File.read(ARGV.fetch(0)), permitted_classes: [Time], aliases: false))",
+            str(path),
+        ],
         check=True,
         capture_output=True,
         text=True,

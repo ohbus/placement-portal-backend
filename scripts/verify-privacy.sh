@@ -10,14 +10,15 @@ find "$privacy_dir" -name '*.json' -print0 |
     node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$file"
   done
 
-ruby -e 'require "yaml"; ARGV.each { |file| YAML.load_file(file) }' \
+ruby -e 'require "yaml"; ARGV.each { |file| YAML.safe_load(File.read(file), permitted_classes: [Time], aliases: false) }' \
   "$privacy_dir/policies.yaml" "$privacy_dir/data-inventory.yaml" \
   "$privacy_dir/installations.yaml" "$privacy_dir/hooks.yaml" "$privacy_dir/subprocessors.yaml"
 
 ruby - "$privacy_dir/policies.yaml" "$privacy_dir/data-inventory.yaml" <<'RUBY'
 require "yaml"
-policies = YAML.load_file(ARGV[0])["policies"].to_h { |policy| [policy["id"], policy] }
-YAML.load_file(ARGV[1])["owners"].each do |owner|
+load_yaml = ->(path) { YAML.safe_load(File.read(path), permitted_classes: [Time], aliases: false) }
+policies = load_yaml.call(ARGV[0])["policies"].to_h { |policy| [policy["id"], policy] }
+load_yaml.call(ARGV[1])["owners"].each do |owner|
   policy = policies.fetch(owner.fetch("policy"))
   abort "policy owner mismatch for #{owner.fetch("service")}" unless policy.fetch("owners").include?(owner.fetch("service"))
 end
