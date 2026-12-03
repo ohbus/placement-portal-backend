@@ -95,9 +95,8 @@ Native delivery uses the same shared Graal convention. Project-owned
 native build; commit `ae4c391` verified gateway and audit-service executable
 artifacts and Micronaut startup locally, `41b627a` verified analytics
 executable generation and `ServerStartupEvent` without a reflection failure,
-the extended admissions probe verified executable generation plus Micronaut
-startup, and the extended finance probe likewise reached Micronaut startup
-without a reflection failure.
+the extended admissions, finance, and platform-access probes verified executable
+generation plus Micronaut startup without reflection failures.
 Native OCI packaging and readiness evidence for all services remains a
 separate CI requirement.
 
