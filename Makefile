@@ -24,7 +24,7 @@ INIT_SERVICES := kafka-init minio-init
 MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration admin-db-init admin-migration
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
-.PHONY: help doctor contracts errors imports security-config privacy architecture telemetry format openspec test integration-test recovery-evidence build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke
+.PHONY: help doctor contracts errors imports security-config security-matrix privacy architecture telemetry format openspec test integration-test recovery-evidence build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke
 
 # Serialize only commands that can mutate this checkout's shared Gradle output.
 # `mkdir` is the portable atomic lock primitive; EXIT cleanup also runs on the
@@ -70,6 +70,9 @@ imports: ## Enforce imported package references in JVM source.
 
 security-config: ## Verify JWT trust configuration fails closed outside the local profile.
 	$(RUBY) scripts/check-security-config.rb
+
+security-matrix: ## Verify the checked-in tenant, MFA, privacy, expiry, immutability, and redaction matrix.
+	bash scripts/check-security-matrix.sh
 
 # `privacy` is read-only, needs Node and Ruby, is safe for CI, and proves the privacy inventory and synthetic acceptance fixture remain coherent.
 privacy: ## Validate privacy contracts and synthetic privacy acceptance evidence.
@@ -124,7 +127,7 @@ self-checks: ## Run foundation reliability and audit privacy self-checks.
 	$(call run-gradle-locked,"$(GRADLE)" :services:platform-runtime:foundationSelfCheck :services:audit-service:privacySelfCheck)
 
 # `check` is Docker-free and read-only apart from ignored Gradle output; it needs the validation toolchain plus Java 25+, is safe for CI, and is the repository validation gate.
-check: format errors imports security-config contracts privacy architecture telemetry openspec test ## Run the Docker-free repository validation gate.
+check: format errors imports security-config security-matrix contracts privacy architecture telemetry openspec test ## Run the Docker-free repository validation gate.
 	@echo "repository check passed"
 
 # `ci` writes only ignored Gradle output; it needs the full validation toolchain, Java 25+, and Docker for the required Testcontainers reliability proof.

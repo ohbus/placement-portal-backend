@@ -298,6 +298,18 @@ The system SHALL run OpenSpec strict validation, formatting, REST/AsyncAPI/schem
 - **WHEN** a contributor runs the ordinary `make check` target without Docker
 - **THEN** the Docker-free repository validation gate remains runnable, but its result does not claim the Testcontainers reliability proof
 
+### Requirement: Security and privacy evidence is matrixed
+The repository SHALL keep synthetic, fail-closed evidence for tenant isolation,
+MFA and reason enforcement, inactive authority, expired downloads, append-only
+audit protection, and redaction of PII, document bytes, SQL text, secrets, and
+raw exceptions.
+
+#### Scenario: Validate the security matrix
+- **WHEN** the security-matrix gate runs
+- **THEN** it validates the fixture decisions and registered unit/integration
+  evidence for each trust-boundary and redaction case without treating a
+  missing runtime proof as success
+
 ### Requirement: Executable modules enforce coverage thresholds
 Every executable Gradle module SHALL require at least 95% line coverage and 90%
 branch coverage. Every source-bearing Gradle module that contains authorization,
