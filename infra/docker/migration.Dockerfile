@@ -9,6 +9,7 @@ RUN javac -cp "/workspace/services/${SERVICE}/build/install/${SERVICE}/lib/*" -d
 
 FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa
 ARG SERVICE
+ENV JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/tmp
 WORKDIR /app
 COPY --from=build /workspace/services/${SERVICE}/build/install/${SERVICE}/lib /app/lib
 COPY --from=build /tmp/migration-runner.jar /app/migration-runner.jar
