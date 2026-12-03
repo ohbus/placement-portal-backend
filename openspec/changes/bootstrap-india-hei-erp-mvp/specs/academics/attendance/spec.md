@@ -17,6 +17,10 @@ The system SHALL allow faculty to create sessions and mark attendance only for a
 - **WHEN** faculty mark an offering to which they are not assigned or a student outside the offering
 - **THEN** the request is denied without changing attendance
 
+#### Scenario: Deny inactive faculty assignment
+- **WHEN** an offering's faculty assignment is inactive before session creation or marking
+- **THEN** the request is denied without changing attendance
+
 #### Scenario: Reject attendance outside the active term
 - **WHEN** assigned faculty creates a session dated outside the offering's active institution-scoped term
 - **THEN** the session is rejected before persistence with no attendance state change

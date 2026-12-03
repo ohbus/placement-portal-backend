@@ -84,6 +84,20 @@ class AcademicServiceIntegrationTest {
                 assertEquals(rejectedCorrelation, rows.getObject("correlation_id", UUID.class));
             }
         }
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var update = connection.prepareStatement("update faculty_assignments set active=false where offering_id=?")) {
+            update.setObject(1, offering.id());
+            update.executeUpdate();
+        }
+        AcademicException inactiveFaculty = assertThrows(AcademicException.class, () -> service.createSession(faculty(),
+                new SessionCommand(INSTITUTION, offering.id(), LocalDate.of(2026, 9, 1)), "inactive-faculty-key", null,
+                UUID.randomUUID()));
+        assertEquals("ACADEMIC_SCOPE_DENIED", inactiveFaculty.code());
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var update = connection.prepareStatement("update faculty_assignments set active=true where offering_id=?")) {
+            update.setObject(1, offering.id());
+            update.executeUpdate();
+        }
         AcademicException outsideTerm = assertThrows(AcademicException.class, () -> service.createSession(faculty(),
                 new SessionCommand(INSTITUTION, offering.id(), LocalDate.of(2028, 1, 1)), "session-outside-term", null,
                 UUID.randomUUID()));

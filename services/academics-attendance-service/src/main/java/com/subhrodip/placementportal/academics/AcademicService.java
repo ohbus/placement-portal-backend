@@ -406,8 +406,16 @@ public class AcademicService {
         } catch (SQLException e) { throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE", "database is unavailable"); }
     }
 
-    private String facultyFor(UUID offeringId, UUID institutionId) { return lookup("select faculty_subject from offerings where offering_id=? and institution_id=?", offeringId, institutionId); }
-    private String facultyForSession(UUID sessionId, UUID institutionId) { return lookup("select o.faculty_subject from attendance_sessions s join offerings o on o.offering_id=s.offering_id where s.session_id=? and s.institution_id=?", sessionId, institutionId); }
+    private String facultyFor(UUID offeringId, UUID institutionId) {
+        return lookup("select faculty_subject from offerings where offering_id=? and institution_id=? "
+                + "and exists (select 1 from faculty_assignments where offering_id=offerings.offering_id "
+                + "and institution_id=offerings.institution_id and active=true)", offeringId, institutionId);
+    }
+    private String facultyForSession(UUID sessionId, UUID institutionId) {
+        return lookup("select o.faculty_subject from attendance_sessions s join offerings o on o.offering_id=s.offering_id "
+                + "where s.session_id=? and s.institution_id=? and exists (select 1 from faculty_assignments a "
+                + "where a.offering_id=o.offering_id and a.institution_id=o.institution_id and a.active=true)", sessionId, institutionId);
+    }
     private String lookup(String sql, UUID id, UUID institutionId) { try (Connection c=dataSource.getConnection(); PreparedStatement p=c.prepareStatement(sql)) { p.setObject(1,id); p.setObject(2,institutionId); try(ResultSet r=p.executeQuery()){ if(!r.next()) throw new AcademicException("ACADEMIC_SCOPE_DENIED","academic reference is unavailable"); return r.getString(1); } } catch(SQLException e){ throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE","database is unavailable"); } }
     private boolean exists(Connection c, String sql, Object... args) throws SQLException { try(PreparedStatement p=c.prepareStatement(sql)){ for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]); try(ResultSet r=p.executeQuery()){ return r.next(); } } }
     private long count(Connection c, String sql, Object... args) throws SQLException { try(PreparedStatement p=c.prepareStatement(sql)){ for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]); try(ResultSet r=p.executeQuery()){ r.next(); return r.getLong(1); } } }
