@@ -57,7 +57,9 @@ and preserve legally or operationally required audit evidence.
 
 #### Scenario: Preserve required evidence
 - **WHEN** a retention job reaches an audit record subject to a hold
-- **THEN** the record is retained and the hold decision is auditable
+- **THEN** the append-only audit record is not deleted and an append-only
+  `audit_retention_decisions` record records `RETAIN_HELD` with the active hold
+  identifier and a privacy-safe reason hash
 
 ### Requirement: Audit ingestion is reliable and observable
 The system SHALL make audit ingestion idempotent, retry failed writes without loss, expose audit lag and integrity metrics, propagate traces, and version audit events compatibly without PII in telemetry.

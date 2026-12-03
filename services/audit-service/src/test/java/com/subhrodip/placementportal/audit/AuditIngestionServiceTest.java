@@ -7,7 +7,11 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,8 +114,75 @@ final class AuditIngestionServiceTest {
         }
     }
 
+    @Test
+    void retentionWorkerRecordsHeldEvidenceWithoutDeletingAuditRows() throws Exception {
+        try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
+            PGSimpleDataSource dataSource = new PGSimpleDataSource();
+            dataSource.setURL(postgres.getJdbcUrl());
+            dataSource.setUser(postgres.getUsername());
+            dataSource.setPassword(postgres.getPassword());
+            UUID institution = UUID.randomUUID();
+            UUID target = UUID.randomUUID();
+            UUID hold = UUID.randomUUID();
+            AuditIngestionService ingestion = new AuditIngestionService(dataSource);
+            ingestion.ingest(event(UUID.randomUUID(), institution, "erasure", target, Instant.now().minus(Duration.ofDays(365))));
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement("""
+                         insert into privacy_holds(hold_id, institution_id, subject_ref, reason, status, applied_by, applied_at)
+                         values (?, ?, ?, 'synthetic legal hold', 'ACTIVE', 'retention-test', now())
+                         """)) {
+                statement.setObject(1, hold);
+                statement.setObject(2, institution);
+                statement.setString(3, target.toString());
+                statement.executeUpdate();
+            }
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement("""
+                         select count(h.hold_id) from audit_events e left join privacy_holds h
+                         on h.institution_id = e.institution_id and h.subject_ref = e.target_id::text and h.status = 'ACTIVE'
+                         where e.institution_id = ? and e.target_id = ? and e.occurred_at <= ?
+                         """)) {
+                statement.setObject(1, institution);
+                statement.setObject(2, target);
+                statement.setTimestamp(3, Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals(1, rows.getInt(1));
+                }
+            }
+            AuditRetentionService retention = new AuditRetentionService(dataSource,
+                    Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+            assertEquals(1, retention.evaluate(institution, Instant.parse("2026-01-01T00:00:00Z"), 100));
+            assertEquals(0, retention.evaluate(institution, Instant.parse("2026-01-01T00:00:00Z"), 100));
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement("""
+                         select d.decision, d.hold_id, count(e.event_id)
+                         from audit_retention_decisions d
+                         join audit_events e on e.event_id = d.event_id
+                         where d.institution_id = ?
+                         group by d.decision, d.hold_id
+                         """)) {
+                statement.setObject(1, institution);
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals("RETAIN_HELD", rows.getString(1));
+                    assertEquals(hold, rows.getObject(2, UUID.class));
+                    assertEquals(1, rows.getLong(3));
+                }
+            }
+        }
+    }
+
     private static AuditIngestionService.AuditEvent event(UUID eventId, UUID institution, String action, String actor) {
         return new AuditIngestionService.AuditEvent(eventId, actor, institution, action, UUID.randomUUID(),
                 "SUCCESS", Instant.now(), UUID.randomUUID(), "synthetic reason", "standard");
+    }
+
+    private static AuditIngestionService.AuditEvent event(UUID eventId, UUID institution, String action, UUID target,
+                                                          Instant occurredAt) {
+        return new AuditIngestionService.AuditEvent(eventId, "student-opaque", institution, action, target,
+                "SUCCESS", occurredAt, UUID.randomUUID(), "synthetic reason", "required-evidence");
     }
 }
