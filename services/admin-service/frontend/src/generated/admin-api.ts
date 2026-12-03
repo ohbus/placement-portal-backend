@@ -7,6 +7,18 @@
 export type ControlPlaneResponse = Readonly<Record<string, string>>;
 export type ReplayResponse = Readonly<{ status: string; commandId: string; correlationId: string }>;
 export type AuditResponse = Readonly<{ scope: string; items: readonly unknown[]; nextCursor: string }>;
+export type AuditQuery = Readonly<{
+  from: string;
+  to: string;
+  limit: number;
+  scope?: string;
+  institutionId?: string;
+  action?: string;
+  actor?: string;
+  outcome?: string;
+  correlation?: string;
+  cursor?: string;
+}>;
 
 export const ADMIN_API_ROUTES = {
   searchProviderAudit: "/api/v1/admin/audit?",
@@ -25,9 +37,12 @@ export interface AdminApiTransport {
 export class GeneratedAdminApiClient {
   constructor(private readonly transport: AdminApiTransport) {}
 
-  searchProviderAudit(from: string, to: string, limit: number): Promise<AuditResponse> {
-    const query = new URLSearchParams({ from, to, limit: String(limit) });
-    return this.transport.request<AuditResponse>(`${ADMIN_API_ROUTES.searchProviderAudit}${query}`, {
+  searchProviderAudit(query: AuditQuery): Promise<AuditResponse> {
+    const params = new URLSearchParams({ from: query.from, to: query.to, limit: String(query.limit) });
+    for (const [name, value] of Object.entries(query)) {
+      if (name !== 'from' && name !== 'to' && name !== 'limit' && value) params.set(name, String(value));
+    }
+    return this.transport.request<AuditResponse>(`${ADMIN_API_ROUTES.searchProviderAudit}${params}`, {
       headers: { 'X-Access-Reason': 'provider-audit-review' },
     });
   }

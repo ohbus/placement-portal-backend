@@ -134,6 +134,15 @@ search contract; it SHALL never read the audit-service database directly.
 - **WHEN** the BFF serves a provider audit search
 - **THEN** it forwards the caller's bearer, reason, correlation, scope, and bounded filters to the audit-service admin search route and returns a dependency error when that service or its storage is unavailable
 
+### Requirement: Generated audit queries retain bounded filters
+The provider client SHALL generate typed audit query fields for scope,
+institution, action, actor, outcome, correlation, and cursor while preserving
+the required time window and page-size bounds.
+
+#### Scenario: Preserve audit filters in the generated client
+- **WHEN** a provider operator supplies bounded audit filters
+- **THEN** the generated client forwards them to the BFF without adding an unbounded page or business mutation route
+
 ### Requirement: Global audit search is safely scoped
 Audit search SHALL cover implemented provider administration reads, mutations,
 and denials, including privacy export creation and access, and SHALL support

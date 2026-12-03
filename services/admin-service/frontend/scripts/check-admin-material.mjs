@@ -30,4 +30,7 @@ if (/(\/students|\/applications|\/faculty|\/academic)/.test(source + client + ge
 for (const marker of ["credentials: 'include'", 'X-Access-Reason', 'Idempotency-Key']) {
   if (!(client + generated).includes(marker)) throw new Error(`admin client is missing ${marker}`);
 }
+for (const marker of ['AuditQuery', 'Object.entries(query)', 'nextCursor']) {
+  if (!(client + generated).includes(marker)) throw new Error(`admin client is missing bounded audit filtering: ${marker}`);
+}
 console.log('admin Material component constraints passed');
