@@ -396,7 +396,7 @@ select name from (values
 SQL
   require_database_checks finance <<SQL
 select name from (values
-  ('outstanding fee demand', (select count(*) = 1 and bool_and(demand_id = '$demand_id' and status = 'OUTSTANDING' and outstanding = 1000)
+  ('settled fee demand', (select count(*) = 1 and bool_and(demand_id = '$demand_id' and status = 'PAID' and outstanding = 0)
     from demands where institution_id = '$institution' and academic_term_id = '$term_id' and student_id = '$student_id')),
   ('succeeded local payment', (select count(*) = 1 and bool_and(payment_id = '$payment_id' and status = 'SUCCEEDED' and amount = 1000)
     from payments where institution_id = '$institution' and demand_id = '$demand_id')),
