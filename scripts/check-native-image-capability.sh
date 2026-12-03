@@ -15,12 +15,21 @@ fi
 
 "$native_image" --version
 
-# A toolchain alone is not a deliverable. Require a checked-in service target
-# before CI or local packaging can claim native coverage.
-if ! rg -l --glob 'services/**/build.gradle.kts' --glob 'services/**/build.gradle' \
-  'nativeCompile|nativeImage|org\.graalvm\.buildtools\.native' services >/dev/null 2>&1; then
-  echo "native-image capability unavailable: no service-specific native build target is configured" >&2
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# The convention applies the native executable target to every application module;
+# fail closed if the convention or any service application is missing.
+if ! rg -q 'org\.graalvm\.buildtools:native-gradle-plugin:0\.11\.1' "$repo_root/build-logic/build.gradle.kts" \
+  || ! rg -q 'pluginManager\.apply\("org\.graalvm\.buildtools\.native"\)' "$repo_root/build-logic/src/main/kotlin/erp.service-conventions.gradle.kts"; then
+  echo "native-image capability unavailable: shared native executable convention is missing" >&2
   exit 2
 fi
 
-echo "native-image capability available with a configured service target"
+services=(gateway-service platform-access-service admissions-student-service academics-attendance-service finance-service assessment-result-service communication-service document-service audit-service analytics-service admin-service)
+for service in "${services[@]}"; do
+  test -s "$repo_root/services/$service/build.gradle.kts" || {
+    echo "native-image capability unavailable: service build is missing: $service" >&2
+    exit 2
+  }
+done
+
+echo "native-image capability available with executable targets for ${#services[@]} services"

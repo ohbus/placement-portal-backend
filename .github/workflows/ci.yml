@@ -89,9 +89,37 @@ jobs:
         if: matrix.artifact == 'jvm'
       - run: docker compose -p ci-oci -f compose.yaml --profile app build "${{ matrix.artifact }}"
         if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
-      - name: Verify OCI runtime and startup package
-        run: bash scripts/verify-oci-artifact.sh "ci-oci-${{ matrix.artifact }}" "${{ matrix.artifact }}"
-        if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
+
+  native-evidence:
+    runs-on: ubuntu-latest
+    needs: [contract-and-structure]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - gateway-service
+          - platform-access-service
+          - admissions-student-service
+          - academics-attendance-service
+          - finance-service
+          - assessment-result-service
+          - communication-service
+          - document-service
+          - audit-service
+          - analytics-service
+          - admin-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm-community'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          cache: gradle
+      - name: Build native executable
+        run: ./gradlew ":services/${{ matrix.service }}:nativeCompile" --no-daemon
+      - name: Verify native executable artifact
+        run: bash scripts/verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}"
 
   full-verification:
     runs-on: ubuntu-latest

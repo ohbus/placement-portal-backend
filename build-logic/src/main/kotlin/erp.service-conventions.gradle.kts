@@ -8,6 +8,7 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.testing.jacoco.plugins.JacocoPluginExtension
 import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
 import org.gradle.testing.jacoco.tasks.JacocoReport
+import org.graalvm.buildtools.gradle.dsl.GraalVMExtension
 import org.xml.sax.InputSource
 
 plugins {
@@ -207,10 +208,23 @@ fun configureCoverage(enforceGeneralThresholds: Boolean) {
 // Executable modules receive the blocking 95/90 bundle thresholds. Source-bearing
 // library modules still receive the 100% critical-branch rule below.
 plugins.withId("application") {
-    dependencies.add("runtimeOnly", extensions.getByType<VersionCatalogsExtension>().named("libs").findLibrary("snakeyaml").get())
+    pluginManager.apply("org.graalvm.buildtools.native")
+    extensions.configure<GraalVMExtension> {
+        toolchainDetection.set(false)
+        binaries.named("main") {
+            sharedLibrary.set(false)
+            fallback.set(false)
+        }
+    }
     configureCoverage(enforceGeneralThresholds = true)
 }
 afterEvaluate {
+    if (plugins.hasPlugin("application")) {
+        extensions.findByType<VersionCatalogsExtension>()
+            ?.find("libs")
+            ?.flatMap { it.findLibrary("snakeyaml") }
+            ?.ifPresent { dependency -> dependencies.add("runtimeOnly", dependency) }
+    }
     if (!plugins.hasPlugin("application") && hasMainSources) {
         configureCoverage(enforceGeneralThresholds = false)
     }
