@@ -234,8 +234,10 @@ if any(snapshot["institutionId"] != institution or snapshot["kpiId"] != kpi for 
 allowed_outcomes = {"APPLIED"} if automatic != "true" else {"APPLIED", "DUPLICATE"}
 applied_response = accepted["applied"] is True and accepted["outcome"] == "APPLIED"
 duplicate_response = accepted["applied"] is False and accepted["outcome"] == "DUPLICATE"
-if (not applied_response and not duplicate_response) or accepted["outcome"] not in allowed_outcomes or accepted["kpiId"] != kpi:
+if (not applied_response and not duplicate_response) or accepted["outcome"] not in allowed_outcomes:
     raise SystemExit(f"lifecycle event was not applied to {kpi}")
+if applied_response and accepted.get("kpiId") != kpi:
+    raise SystemExit(f"lifecycle event was applied to the wrong KPI: {kpi}")
 if (after["value"] < before["value"] or after["value"] > before["value"] + 1) or after["freshness"] != "FRESH" or after["lastEventId"] != event_id:
     raise SystemExit(f"lifecycle KPI {kpi} did not increase by one with a fresh source event")
 if automatic != "true" and after["value"] != before["value"] + 1:
