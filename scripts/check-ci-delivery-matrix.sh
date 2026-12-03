@@ -27,6 +27,16 @@ if not re.search(
     workflow_text,
 ):
     raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
+if "max-parallel: 1" not in workflow_text:
+    raise SystemExit("native CI matrix must serialize low-resource architecture builds")
+if "arch: [amd64, arm64]" not in workflow_text or "ubuntu-24.04-arm" not in workflow_text:
+    raise SystemExit("native CI matrix must cover amd64 and arm64 runners")
+if "infra/docker/native-service.Dockerfile" not in workflow_text:
+    raise SystemExit("native CI matrix is missing native OCI image packaging")
+if "verify-native-container.sh" not in workflow_text:
+    raise SystemExit("native CI matrix is missing bounded container startup verification")
+if 'verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" "${{ matrix.arch }}"' not in workflow_text:
+    raise SystemExit("native CI matrix is missing architecture-specific executable verification")
 
 matrix = re.search(r"artifact:\n(?P<body>(?:\s+- .+\n)+)", workflow_text)
 if not matrix:
