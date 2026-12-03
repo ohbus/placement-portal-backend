@@ -220,6 +220,10 @@ class AssessmentServicePostgresTest {
             @Override public RecordMetadata transcriptGenerated(String aggregateId, String payload) {
                 return acknowledge("assessment.transcript.generated.v1", payload);
             }
+
+            @Override public RecordMetadata deadLetter(String aggregateId, String payload) {
+                return acknowledge("assessment.events.v1.dlq", payload);
+            }
         };
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
                 "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) "
@@ -536,6 +540,61 @@ class AssessmentServicePostgresTest {
                 "mark-missing-1");
         assertThrows(AssessmentException.class, () -> service.correctPublished(operator, INSTITUTION, UUID.randomUUID(),
                 BigDecimal.ONE, "correction-missing-1", "correction"));
+    }
+
+    @Test
+    void poisonedOutboxRetriesThenMovesToDlq() throws SQLException {
+        UUID eventId = UUID.randomUUID();
+        UUID aggregateId = UUID.randomUUID();
+        List<String> dlq = new ArrayList<>();
+        AssessmentEventProducer producer = new AssessmentEventProducer() {
+            @Override public RecordMetadata resultPublished(String aggregateId, String payload) {
+                throw new IllegalStateException("synthetic broker outage");
+            }
+
+            @Override public RecordMetadata resultCorrected(String aggregateId, String payload) {
+                throw new IllegalStateException("synthetic broker outage");
+            }
+
+            @Override public RecordMetadata transcriptGenerated(String aggregateId, String payload) {
+                throw new IllegalStateException("synthetic broker outage");
+            }
+
+            @Override public RecordMetadata deadLetter(String aggregateId, String payload) {
+                dlq.add(aggregateId);
+                return new RecordMetadata(new TopicPartition("assessment.events.v1.dlq", 0), 0, 0, 0L, 0, 0);
+            }
+        };
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "insert into assessment_outbox(event_id,institution_id,aggregate_id,event_type,payload,created_at,published) "
+                        + "values (?,?,?,?,?::jsonb,now(),false)")) {
+            statement.setObject(1, eventId);
+            statement.setObject(2, INSTITUTION);
+            statement.setObject(3, aggregateId);
+            statement.setString(4, "assessment.result.published");
+            statement.setString(5, "{}");
+            statement.executeUpdate();
+        }
+        AssessmentOutboxPublisher publisher = new AssessmentOutboxPublisher(dataSource, producer);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            publisher.publishAvailable();
+            try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                    "update assessment_outbox set available_at=now()-interval '1 second' where event_id=?")) {
+                statement.setObject(1, eventId);
+                statement.executeUpdate();
+            }
+        }
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "select attempts,retry_status,published from assessment_outbox where event_id=?")) {
+            statement.setObject(1, eventId);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(3, rows.getInt(1));
+                assertEquals("DLQ", rows.getString(2));
+                assertEquals(false, rows.getBoolean(3));
+            }
+        }
+        assertEquals(List.of(aggregateId.toString()), dlq);
     }
 
     private static Authentication operator(UUID institution, String mfa) {

@@ -15,4 +15,7 @@ interface AssessmentEventProducer {
 
     @Topic("assessment.transcript.generated.v1")
     RecordMetadata transcriptGenerated(@KafkaKey String aggregateId, String payload);
+
+    @Topic("assessment.events.v1.dlq")
+    RecordMetadata deadLetter(@KafkaKey String aggregateId, String payload);
 }

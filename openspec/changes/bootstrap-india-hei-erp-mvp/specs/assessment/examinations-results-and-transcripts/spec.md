@@ -71,3 +71,7 @@ The assessment workstream SHALL own versioned machine contracts, compatible serv
 #### Scenario: Recover assessment safely
 - **WHEN** a database, Kafka, or object-storage dependency is unavailable, an event is duplicated or poisoned, or identity, institution scope, publication authority, MFA, or required correction reason is missing or invalid
 - **THEN** mutations fail closed or retry within policy, poisoned work reaches the DLQ for authorized replay, and recovery preserves prior publications without duplicate results or transcript documents
+
+#### Scenario: Quarantine poisoned assessment outbox events
+- **WHEN** an assessment outbox event fails broker delivery repeatedly
+- **THEN** delivery retries use bounded backoff, the event is moved to the assessment DLQ after the configured attempt limit, and the published result or transcript remains unchanged.
