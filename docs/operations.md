@@ -100,7 +100,8 @@ probes verified executable generation plus Micronaut startup without reflection
 failures; document-service also produced a native executable and reached
 Micronaut startup on port 19403 without reflection failure. Assessment native
 compilation with `ResultView` and `TranscriptView` metadata reached Micronaut
-startup on port 19613. CI serializes matching amd64/arm64 native runners,
+startup on port 19613; academics native compilation reached Micronaut startup on
+port 22003 without reflection failure. CI serializes matching amd64/arm64 native runners,
 builds architecture-tagged native OCI images, verifies executable/image
 architecture, and health-checks each container with guaranteed cleanup. Native
 OCI packaging and readiness evidence for all services remains a separate CI
