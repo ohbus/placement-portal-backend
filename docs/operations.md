@@ -97,7 +97,8 @@ artifacts and Micronaut startup locally, `41b627a` verified analytics
 executable generation and `ServerStartupEvent` without a reflection failure,
 the extended admissions, finance, platform-access, and communication-service
 probes verified executable generation plus Micronaut startup without reflection
-failures.
+failures; document-service also produced a native executable and reached
+Micronaut startup on port 19403 without reflection failure.
 Native OCI packaging and readiness evidence for all services remains a
 separate CI requirement.
 
