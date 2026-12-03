@@ -206,7 +206,7 @@ public class AuditIngestionService {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement events = connection.prepareStatement(
                      "select payload_hash, previous_integrity_hash, integrity_hash, occurred_at "
-                             + "from audit_events where institution_id = ? order by occurred_at, event_id")) {
+                             + "from audit_events where institution_id = ? order by created_at, event_id")) {
             events.setObject(1, institutionId);
             try (ResultSet rows = events.executeQuery()) {
                 while (rows.next()) {
