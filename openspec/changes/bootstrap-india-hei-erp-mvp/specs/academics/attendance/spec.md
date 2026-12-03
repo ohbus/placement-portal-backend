@@ -47,6 +47,10 @@ The system SHALL make session creation, marking, and correction commands idempot
 - **WHEN** KPI or notification publication fails after attendance commits
 - **THEN** the attendance remains durable, publication retries, and recovery does not duplicate shortage reports
 
+#### Scenario: Reject inbox event identity reuse
+- **WHEN** an inbox event is redelivered with an existing event ID but a different institution, event type, or payload
+- **THEN** processing fails closed with an inbox conflict, the existing delivery record remains unchanged, and no notification side effect is invoked
+
 ### Requirement: Shortages and activity are observable
 The system SHALL calculate configured attendance thresholds, expose shortage reporting only within scope, audit changes and exports, emit metrics and traces, and publish compatible event contracts. Events and telemetry SHALL exclude PII, secrets, SQL text, and raw exception data.
 

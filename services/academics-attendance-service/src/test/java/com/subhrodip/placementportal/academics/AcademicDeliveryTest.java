@@ -62,6 +62,16 @@ class AcademicDeliveryTest {
     }
 
     @Test
+    void inboxRejectsEventIdReuseAcrossInstitutions() {
+        FakeJdbc jdbc = new FakeJdbc();
+        jdbc.noClaim = true;
+        jdbc.inboxIdentityMismatch = true;
+        AcademicInboxProcessor processor = new AcademicInboxProcessor(jdbc.dataSource());
+        assertThrows(AcademicException.class, () -> processor.process(EVENT, INSTITUTION, "attendance.marked", "{}",
+                (event, institution, type, payload) -> { }));
+    }
+
+    @Test
     void inboxMovesFailedNotificationToRetryStateAndPropagatesFailure() {
         FakeJdbc jdbc = new FakeJdbc();
         AcademicInboxProcessor processor = new AcademicInboxProcessor(jdbc.dataSource());
@@ -97,6 +107,7 @@ class AcademicDeliveryTest {
 
     private static final class FakeJdbc {
         boolean noClaim;
+        boolean inboxIdentityMismatch;
         boolean failConnection;
         int updates;
         int commits;
@@ -142,8 +153,11 @@ class AcademicDeliveryTest {
                             first[0] = false;
                             yield value;
                         }
-                        case "getObject" -> args != null && args.length == 2 ? UUID.randomUUID() : UUID.randomUUID();
-                        case "getString" -> "{}";
+                        case "getObject" -> args != null && args.length == 2 ? UUID.randomUUID()
+                                : (sql.startsWith("select institution_id")
+                                ? (inboxIdentityMismatch ? UUID.randomUUID() : INSTITUTION) : UUID.randomUUID());
+                        case "getString" -> sql.startsWith("select institution_id") ? "attendance.marked" : "{}";
+                        case "getBoolean" -> !inboxIdentityMismatch;
                         case "getInt" -> 0;
                         case "close" -> null;
                         default -> defaultValue(method.getReturnType());

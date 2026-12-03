@@ -40,13 +40,31 @@ public final class AcademicInboxProcessor {
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
                 "insert into academic_inbox(event_id,institution_id,event_type,payload,status,claimed_at) values (?,?,?,cast(? as jsonb),'PROCESSING',now()) "
                         + "on conflict (event_id) do update set status='PROCESSING', claimed_at=now() "
-                        + "where (academic_inbox.status='RETRY_PENDING' and academic_inbox.available_at <= now()) "
-                        + "or (academic_inbox.status='PROCESSING' and academic_inbox.claimed_at < now()-interval '5 minutes')")) {
+                        + "where academic_inbox.institution_id=? and academic_inbox.event_type=? "
+                        + "and academic_inbox.payload=cast(? as jsonb) and ((academic_inbox.status='RETRY_PENDING' "
+                        + "and academic_inbox.available_at <= now()) or (academic_inbox.status='PROCESSING' "
+                        + "and academic_inbox.claimed_at < now()-interval '5 minutes'))")) {
             statement.setObject(1, eventId);
             statement.setObject(2, institutionId);
             statement.setString(3, eventType);
             statement.setString(4, payload);
-            return statement.executeUpdate() == 1;
+            statement.setObject(5, institutionId);
+            statement.setString(6, eventType);
+            statement.setString(7, payload);
+            if (statement.executeUpdate() == 1) return true;
+            try (PreparedStatement existing = connection.prepareStatement(
+                    "select institution_id,event_type,payload=cast(? as jsonb) from academic_inbox where event_id=?")) {
+                existing.setString(1, payload);
+                existing.setObject(2, eventId);
+                try (ResultSet row = existing.executeQuery()) {
+                    if (!row.next()) throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE", "inbox record unavailable");
+                    if (!institutionId.equals(row.getObject(1)) || !eventType.equals(row.getString(2)) || !row.getBoolean(3)) {
+                        Metrics.counter("placementportal_academics_inbox_total", "outcome", "conflict").increment();
+                        throw new AcademicException("ACADEMIC_INBOX_CONFLICT", "event identity was reused with different data");
+                    }
+                    return false;
+                }
+            }
         } catch (SQLException failure) {
             throw new AcademicException("ACADEMIC_DATABASE_UNAVAILABLE", "inbox is unavailable");
         }
