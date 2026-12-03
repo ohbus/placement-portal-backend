@@ -237,6 +237,12 @@ The system SHALL build every non-admin service as a fat JAR, GraalVM native exec
 - **WHEN** the `includeAdminUi` profile is enabled
 - **THEN** the Angular production build is generated and served from the admin service classpath without intercepting API routes
 
+#### Scenario: Native delivery capability is explicit
+- **WHEN** the native-image capability check runs
+- **THEN** it succeeds only when a native-image executable and at least one
+  service-specific native build target are configured, and otherwise fails with
+  an actionable message without treating a JVM artifact as a native artifact
+
 ### Requirement: Application OCI builds are Docker-first and hardened
 Every application OCI image SHALL use a multi-stage Dockerfile, a pinned
 minimal Java runtime base, a non-root user, a read-only-root-filesystem-
