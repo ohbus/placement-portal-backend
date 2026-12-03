@@ -436,6 +436,7 @@ public final class PrivacyRuntimeService {
         if (command.record() == null) {
             throw invalid("governance record is required");
         }
+        ensureRecordInstitutionScope(command.institutionId(), command.record());
         final String recordJson;
         try {
             recordJson = JSON.writeValueAsString(command.record());
@@ -478,6 +479,16 @@ public final class PrivacyRuntimeService {
             return response;
         } catch (SQLException exception) {
             throw unavailable(exception);
+        }
+    }
+
+    private static void ensureRecordInstitutionScope(UUID institutionId, Object value) {
+        if (value instanceof Map<?, ?> record) {
+            Object recordInstitution = record.get("institutionId");
+            if (recordInstitution != null && !institutionId.toString().equals(recordInstitution.toString())) {
+                throw new PrivacyRuntimeException(HttpStatus.FORBIDDEN, "PRIVACY_SCOPE_DENIED",
+                        "privacy record institution scope does not match command scope");
+            }
         }
     }
 

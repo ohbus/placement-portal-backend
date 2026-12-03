@@ -152,6 +152,10 @@ unless an explicitly configured endpoint exists.
 - **WHEN** an administrator attempts to change a notice, policy, hold, transfer, retention rule, or breach record without current MFA, a reason, an institution scope, and an available audit dependency
 - **THEN** the operation fails closed without changing governance state or exposing protected data
 
+#### Scenario: Reject a mismatched governance record scope
+- **WHEN** an administrator submits a governance record whose embedded institution identifier differs from the institution-scoped command
+- **THEN** the operation is rejected with no governance row or audit effect
+
 ### Requirement: Privacy HTTP status and artifacts are durable
 The system SHALL expose durable status responses for every privacy request and
 SHALL coordinate expiry-bound private JSON or CSV access and portability

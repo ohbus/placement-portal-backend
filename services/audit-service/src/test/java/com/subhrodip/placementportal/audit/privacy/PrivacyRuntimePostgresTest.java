@@ -497,6 +497,10 @@ final class PrivacyRuntimePostgresTest {
                             Map.of("institutionId", unconfiguredInstitution, "subjectRef", "subject-errors",
                                     "reason", "mismatch")),
                     admin, "hold review", "hold-mismatch", UUID.randomUUID()));
+            assertStatus(HttpStatus.FORBIDDEN, () -> service.governance("privacy-breaches",
+                    new PrivacyDtos.GovernanceCommand(institution,
+                            Map.of("institutionId", unconfiguredInstitution, "decision", "notify")),
+                    admin, "breach review", "breach-mismatch", UUID.randomUUID()));
         }
     }
 
