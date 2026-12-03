@@ -1,6 +1,8 @@
 package com.subhrodip.placementportal.gateway;
 
 import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.SpanBuilder;
@@ -15,6 +17,7 @@ import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
+import io.opentelemetry.sdk.resources.Resource;
 import io.micronaut.context.annotation.Property;
 import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
@@ -40,6 +43,7 @@ public final class GatewayTelemetry {
                 .setTimeout(Duration.ofSeconds(2))
                 .build();
         SdkTracerProvider provider = SdkTracerProvider.builder()
+                .setResource(resource())
                 .addSpanProcessor(BatchSpanProcessor.builder(exporter)
                         .setScheduleDelay(Duration.ofMillis(200))
                         .setMaxExportBatchSize(32)
@@ -47,6 +51,12 @@ public final class GatewayTelemetry {
                 .build();
         sdk = OpenTelemetrySdk.builder().setTracerProvider(provider).build();
         tracer = sdk.getTracer(INSTRUMENTATION_SCOPE);
+    }
+
+    static Resource resource() {
+        String serviceName = System.getenv().getOrDefault("OTEL_SERVICE_NAME", "gateway-service");
+        return Resource.getDefault().merge(Resource.create(Attributes.of(
+                AttributeKey.stringKey("service.name"), serviceName)));
     }
 
     static Span startServerSpan(String method, String traceparent, String correlationId) {

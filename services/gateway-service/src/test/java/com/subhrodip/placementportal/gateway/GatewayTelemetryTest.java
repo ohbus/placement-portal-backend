@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.gateway;
 
+import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.trace.Span;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GatewayTelemetryTest {
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
+    @Test
+    void namesExportedResourceForTempoSearch() {
+        assertEquals("gateway-service", GatewayTelemetry.resource()
+                .getAttribute(AttributeKey.stringKey("service.name")));
+    }
 
     @Test
     void createsChildSpanFromW3cParent() {
