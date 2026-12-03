@@ -156,15 +156,15 @@ infra-health: ## Verify core health and started telemetry readiness.
 		rows="$$( $(COMPOSE) $(COMPOSE_ARGS) ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' )"; \
 		ready=true; \
 		for service in $(CORE_SERVICES); do \
-			line="$$(printf '%s\n' "$$rows" | awk -F '|' -v service="$$service" '$$1 == service { print; exit }')"; \
+			line="$$(awk -F '|' -v service="$$service" '$$1 == service { print; exit }' <<<"$$rows")"; \
 			[[ "$$line" == "$$service|running|healthy|0" ]] || ready=false; \
 		done; \
 		for service in $(INIT_SERVICES); do \
-			line="$$(printf '%s\n' "$$rows" | awk -F '|' -v service="$$service" '$$1 == service { print; exit }')"; \
+			line="$$(awk -F '|' -v service="$$service" '$$1 == service { print; exit }' <<<"$$rows")"; \
 			[[ "$$line" == "$$service|exited||0" ]] || ready=false; \
 		done; \
 		for service in $(TELEMETRY_SERVICES); do \
-			line="$$(printf '%s\n' "$$rows" | awk -F '|' -v service="$$service" '$$1 == service { print; exit }')"; \
+			line="$$(awk -F '|' -v service="$$service" '$$1 == service { print; exit }' <<<"$$rows")"; \
 			if [[ -n "$$line" && "$$line" != "$$service|running|healthy|0" ]]; then ready=false; fi; \
 		done; \
 		if $$ready; then printf '%s\n' "$$rows"; echo "infrastructure health passed"; exit 0; fi; \
@@ -191,7 +191,7 @@ stack-health: ## Verify the local application services are reachable.
 		rows="$$( $(COMPOSE) $(COMPOSE_ARGS) --profile app ps --all --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' )"; \
 		ready=true; \
 		for service in $(APP_SERVICES); do \
-			line="$$(printf '%s\n' "$$rows" | awk -F '|' -v service="$$service" '$$1 == service { print; exit }')"; \
+			line="$$(awk -F '|' -v service="$$service" '$$1 == service { print; exit }' <<<"$$rows")"; \
 			[[ "$$line" == "$$service|running|healthy|0" ]] || ready=false; \
 		done; \
 		if $$ready && \
