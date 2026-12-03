@@ -42,7 +42,11 @@ def main() -> None:
         command = [gradle, f":services:{module}:test"]
         for test in tests:
             command.extend(["--tests", test])
-        command.extend(["-DTESTCONTAINERS_ENABLED=true", "--no-daemon"])
+        # Each invocation selects a handful of tests from a larger module. The
+        # module-wide JaCoCo gate is enforced by make ci; applying it here would
+        # fail before the named recovery assertions run because unselected tests
+        # are necessarily uncovered.
+        command.extend(["-DTESTCONTAINERS_ENABLED=true", "--no-daemon", "-x", "jacocoTestCoverageVerification"])
         print("running:", " ".join(command), flush=True)
         subprocess.run(command, cwd=root, check=True, env={**os.environ, "TESTCONTAINERS_ENABLED": "true"})
     print(f"recovery evidence run passed: {sum(len(tests) for tests in grouped.values())} named tests")
