@@ -93,8 +93,10 @@ is accepted.
 Native delivery uses the same shared Graal convention. Project-owned
 `META-INF/native-image` metadata is explicitly supplied to Graal during each
 native build; commit `ae4c391` verified gateway and audit-service executable
-artifacts and Micronaut startup locally, while `41b627a` verified analytics
-executable generation and `ServerStartupEvent` without a reflection failure.
+artifacts and Micronaut startup locally, `41b627a` verified analytics
+executable generation and `ServerStartupEvent` without a reflection failure,
+and the extended admissions probe verified executable generation plus Micronaut
+startup.
 Native OCI packaging and readiness evidence for all services remains a
 separate CI requirement.
 
