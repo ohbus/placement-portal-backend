@@ -93,8 +93,10 @@ is accepted.
 Native delivery uses the same shared Graal convention. Project-owned
 `META-INF/native-image` metadata is explicitly supplied to Graal during each
 native build; commit `ae4c391` verified gateway and audit-service executable
-artifacts and Micronaut startup locally. Native OCI packaging and readiness
-evidence for all services remains a separate CI requirement.
+artifacts and Micronaut startup locally, while `41b627a` verified analytics
+executable generation and `ServerStartupEvent` without a reflection failure.
+Native OCI packaging and readiness evidence for all services remains a
+separate CI requirement.
 
 `make recovery-evidence` runs every named synthetic failure/recovery test in
 `contracts/fixtures/recovery-evidence.json` with Testcontainers enabled. It
