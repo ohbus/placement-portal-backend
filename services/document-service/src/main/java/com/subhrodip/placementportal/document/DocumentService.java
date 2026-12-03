@@ -99,6 +99,9 @@ public final class DocumentService {
                     }
                     DownloadCapability capability = objectStore.issueDownload(documentId,
                             resultSet.getString("object_key"), DOWNLOAD_LIFETIME);
+                    if (capability.expiresAt() == null || !capability.expiresAt().isAfter(Instant.now())) {
+                        throw new DocumentException(DocumentException.Code.EXPIRED);
+                    }
                     audit(connection, documentId, institutionId, "DOWNLOAD", "SUCCESS");
                     return capability;
                 }

@@ -175,6 +175,21 @@ final class DocumentServiceTest {
                         () -> service.download(AUTHENTICATION, INSTITUTION_ID, UUID.randomUUID())).code());
     }
 
+    @Test
+    void expiredCapabilityIsDeniedBeforeDownloadAudit() {
+        JdbcStub database = new JdbcStub();
+        RecordingStore store = new RecordingStore();
+        store.expiredCapability = true;
+        DocumentService service = new DocumentService(database.dataSource(), store, content -> ScanResult.CLEAN);
+        DocumentView view = service.upload(AUTHENTICATION, "document-key-expired", command("proof.pdf",
+                "application/pdf", "expired"));
+
+        assertEquals(DocumentException.Code.EXPIRED,
+                assertThrows(DocumentException.class,
+                        () -> service.download(AUTHENTICATION, INSTITUTION_ID, view.documentId())).code());
+        assertEquals(0, database.audits.size());
+    }
+
     private static DocumentUploadCommand command(String filename, String contentType, String text) {
         byte[] content = text.getBytes(StandardCharsets.UTF_8);
         return new DocumentUploadCommand(INSTITUTION_ID, "application-1", filename, contentType,
@@ -185,6 +200,7 @@ final class DocumentServiceTest {
         final List<String> putKeys = new ArrayList<>();
         final List<String> deletedKeys = new ArrayList<>();
         boolean failure;
+        boolean expiredCapability;
 
         @Override
         public void put(String objectKey, byte[] content, String contentType) {
@@ -202,7 +218,7 @@ final class DocumentServiceTest {
         @Override
         public DownloadCapability issueDownload(UUID documentId, String objectKey, Duration lifetime) {
             return new DownloadCapability(documentId, "https://storage.invalid/" + objectKey,
-                    Instant.now().plus(lifetime));
+                    expiredCapability ? Instant.now().minusSeconds(1) : Instant.now().plus(lifetime));
         }
     }
 }
