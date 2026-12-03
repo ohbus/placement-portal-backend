@@ -36,7 +36,7 @@ public final class AdminControlPlaneController {
     @Inject
     AdminControlPlaneController(AdminAuthorization authorization,
                                 @Value("${KAFKA_STATUS:UNKNOWN}") String kafkaStatus,
-                                @Value("${KEYCLOAK_ISSUER:}") String idpIssuer) {
+                                @Value("${micronaut.security.token.jwt.claims-validators.issuer:}") String idpIssuer) {
         this.authorization = authorization;
         this.kafkaStatus = normalizeKafkaStatus(kafkaStatus);
         this.idpIssuer = normalizeIdpIssuer(idpIssuer);
@@ -102,6 +102,7 @@ public final class AdminControlPlaneController {
             URI parsed = new URI(issuer.trim());
             String scheme = parsed.getScheme();
             return parsed.getHost() != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && parsed.getRawUserInfo() == null && parsed.getRawQuery() == null && parsed.getRawFragment() == null
                     ? parsed.toString() : "UNKNOWN";
         } catch (URISyntaxException exception) {
             return "UNKNOWN";

@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.admin;
 
+import io.micronaut.context.ApplicationContext;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.security.authentication.Authentication;
@@ -75,11 +76,27 @@ class AdminControlPlaneTest {
         assertEquals(Map.of("issuer", "UNKNOWN", "status", "UNAVAILABLE"),
                 malformed.idp(request, provider).body());
 
-        for (String invalidIssuer : List.of(" ", "not a uri", "ftp://idp.example.test", "https:///missing-host")) {
+        for (String invalidIssuer : List.of(" ", "not a uri", "ftp://idp.example.test", "https:///missing-host",
+                "https://synthetic-user@idp.example.test", "https://idp.example.test?param=synthetic",
+                "https://idp.example.test#synthetic")) {
             AdminControlPlaneController invalid = new AdminControlPlaneController(new AdminAuthorization(),
                     "UNKNOWN", invalidIssuer);
             assertEquals(Map.of("issuer", "UNKNOWN", "status", "UNAVAILABLE"),
                     invalid.idp(request, provider).body());
+        }
+    }
+
+    @Test
+    void idpMetadataUsesTheJwtVerificationIssuer() {
+        String issuer = "http://localhost:8180/realms/synthetic-admin";
+        try (ApplicationContext context = ApplicationContext.builder().enableDefaultPropertySources(false)
+                .properties(Map.of("micronaut.security.token.jwt.claims-validators.issuer", issuer,
+                        "placementportal.security.mfa-assurance-source", "authenticator-backed")).start()) {
+            AdminControlPlaneController controller = context.getBean(AdminControlPlaneController.class);
+            Authentication provider = Authentication.build("provider", List.of("platform-super-admin"),
+                    Map.of("mfa_assurance", "MFA_RECENT", "mfa_assurance_source", "authenticator-backed"));
+            HttpRequest<?> request = HttpRequest.GET("/").header("X-Access-Reason", "synthetic idp review");
+            assertEquals(Map.of("issuer", issuer, "status", "CONFIGURED"), controller.idp(request, provider).body());
         }
     }
 

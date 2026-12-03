@@ -100,8 +100,12 @@ versioned private export-artifact contract.
 - **WHEN** a generated client is incompatible or Kafka health cannot be read
 - **THEN** CI rejects incompatible contracts or the UI shows a correlated dependency error without exposing secrets, and the event/schema version remains explicit
 
+#### Scenario: Report the configured JWT issuer
+- **WHEN** an authorized provider requests IdP metadata with a valid public HTTP(S) issuer configured for JWT verification
+- **THEN** the admin BFF reports that issuer with status `CONFIGURED`
+
 #### Scenario: Reject incomplete IdP metadata
-- **WHEN** the IdP issuer is absent, unresolved, or not an HTTP(S) URL
+- **WHEN** the configured JWT issuer is absent, unresolved, not an HTTP(S) URL, or contains user information, a query, or a fragment
 - **THEN** the admin BFF returns bounded `UNKNOWN`/`UNAVAILABLE` metadata and never exposes a configuration placeholder or raw dependency value
 
 #### Scenario: Normalize Kafka control status
