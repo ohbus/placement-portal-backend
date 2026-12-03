@@ -3,6 +3,8 @@ package com.subhrodip.placementportal.finance;
 import io.micronaut.security.authentication.Authentication;
 import jakarta.inject.Singleton;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -25,6 +27,7 @@ import java.util.Map;
 
 @Singleton
 public final class FinanceService {
+    private static final Logger LOG = LoggerFactory.getLogger(FinanceService.class);
     private final DataSource dataSource;
     private final FinanceAuthorization authorization;
     private final MeterRegistry metrics;
@@ -297,6 +300,7 @@ public final class FinanceService {
                 if (prior != null) {
                     ensureRequestIntent(connection, institutionId, key, intent, callback);
                     connection.commit();
+                    logPayment(prior, correlationId, traceparent);
                     return new PaymentView(prior.paymentId(), prior.demandId(), prior.institutionId(), prior.amount(),
                             prior.providerReference(), prior.status(), true);
                 }
@@ -314,6 +318,8 @@ public final class FinanceService {
                         audit(connection, demandId, institutionId, "PAYMENT_RECONCILED", "SUCCESS", authentication.getName(), reason, correlationId, traceparent);
                         recordRequest(connection, institutionId, key, intent, byProvider.paymentId(), callback);
                         connection.commit();
+                        logPayment(new PaymentView(byProvider.paymentId(), demandId, institutionId, amount,
+                                providerReference, desiredStatus, false), correlationId, traceparent);
                         return new PaymentView(byProvider.paymentId(), demandId, institutionId, amount,
                                 providerReference, desiredStatus, false);
                     }
@@ -321,6 +327,9 @@ public final class FinanceService {
                             || ("RECONCILED".equals(byProvider.status()) && "SUCCEEDED".equals(desiredStatus))) {
                         recordRequest(connection, institutionId, key, intent, byProvider.paymentId(), callback);
                         connection.commit();
+                        logPayment(new PaymentView(byProvider.paymentId(), byProvider.demandId(), byProvider.institutionId(),
+                                byProvider.amount(), byProvider.providerReference(), byProvider.status(), true),
+                                correlationId, traceparent);
                         return new PaymentView(byProvider.paymentId(), byProvider.demandId(), byProvider.institutionId(),
                                 byProvider.amount(), byProvider.providerReference(), byProvider.status(), true);
                     }
@@ -339,6 +348,8 @@ public final class FinanceService {
                         audit(connection, demandId, institutionId, "PAYMENT_RECONCILED", "SUCCESS", authentication.getName(), reason, correlationId, traceparent);
                         recordRequest(connection, institutionId, key, intent, byProvider.paymentId(), callback);
                         connection.commit();
+                        logPayment(new PaymentView(byProvider.paymentId(), demandId, institutionId, amount,
+                                providerReference, desiredStatus, false), correlationId, traceparent);
                         return new PaymentView(byProvider.paymentId(), demandId, institutionId, amount,
                                 providerReference, desiredStatus, false);
                     }
@@ -363,6 +374,8 @@ public final class FinanceService {
                 recordRequest(connection, institutionId, key, intent, paymentId, callback);
                 connection.commit();
                 metrics.counter("finance.payments", "status", status).increment();
+                logPayment(new PaymentView(paymentId, demandId, institutionId, amount, providerReference, status, false),
+                        correlationId, traceparent);
                 return new PaymentView(paymentId, demandId, institutionId, amount, providerReference, status, false);
             } catch (RuntimeException | SQLException exception) {
                 rollback(connection);
@@ -374,6 +387,11 @@ public final class FinanceService {
         } catch (SQLException exception) {
             throw new FinanceException(FinanceError.STORAGE_UNAVAILABLE);
         }
+    }
+
+    private static void logPayment(PaymentView payment, UUID correlationId, String traceparent) {
+        LOG.info(FinanceStructuredLog.payment(payment.status(), payment.institutionId(), payment.demandId(),
+                payment.paymentId(), correlationId, traceparent));
     }
 
     private static void validateDemand(DemandCommand command, String key) {
@@ -674,12 +692,20 @@ public final class FinanceService {
                             update.setString(1, success ? "DELIVERED" : attempts >= 3 ? "DLQ" : "PENDING");
                             update.setInt(2,attempts); update.setObject(3,event); update.executeUpdate();
                         }
-                        if (success) { delivered++; metrics.counter("finance.outbox.delivered").increment(); }
+                        if (success) {
+                            delivered++;
+                            metrics.counter("finance.outbox.delivered").increment();
+                            LOG.info(FinanceStructuredLog.accountingDelivery("DELIVERED", r.getObject(2, UUID.class),
+                                    r.getObject(3, UUID.class), event, r.getObject(5, UUID.class), r.getString(6)));
+                        }
                         else {
                             insertDeliveryAudit(c, r.getObject(2, UUID.class), r.getObject(3, UUID.class),
                                     r.getString(4), attempts >= 3 ? "DLQ" : "RETRY",
                                     r.getObject(5, UUID.class), r.getString(6));
                             metrics.counter(attempts >= 3 ? "finance.outbox.dlq" : "finance.outbox.retry").increment();
+                            LOG.info(FinanceStructuredLog.accountingDelivery(attempts >= 3 ? "DLQ" : "RETRY",
+                                    r.getObject(2, UUID.class), r.getObject(3, UUID.class), event,
+                                    r.getObject(5, UUID.class), r.getString(6)));
                         }
                     }
                 }

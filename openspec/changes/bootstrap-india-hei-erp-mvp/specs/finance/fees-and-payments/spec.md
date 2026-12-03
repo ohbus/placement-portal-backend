@@ -62,6 +62,11 @@ The system SHALL prevent cross-institution finance access, audit demands, conces
 - **WHEN** a payment request carries a valid correlation UUID and W3C `traceparent`
 - **THEN** the bounded context is persisted with the finance audit and outbox records, while malformed or partial context fails before payment mutation
 
+#### Scenario: Correlate privacy-safe finance logs
+- **WHEN** finance records a payment outcome or accounting delivery retry
+- **THEN** the service emits a structured log containing the bounded outcome, institution/demand/event identifiers, and valid correlation/trace context when present
+- **AND** the log excludes amounts, provider references, reasons, credentials, PII, SQL text, and raw exception data
+
 ### Requirement: Finance delivery is verified from contract through Compose
 The finance workstream SHALL own versioned machine contracts, compatible service-owned migrations, authorization and audit policy, event handling, and idempotency, and SHALL verify them with unit, PostgreSQL/Kafka integration, authenticated Compose end-to-end, failure-recovery, and packaged startup tests.
 
