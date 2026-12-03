@@ -2,11 +2,10 @@
 
 `v1/` contains the machine-readable GDPR/DPDP boundary. Every personal-data command,
 event, document, export, and worker input carries `privacy-envelope.schema.json`.
-These schemas are future/contract-only for HTTP until a durable privacy runtime owns
-the request, governance, artifact, and recovery workflows; the executable OpenAPI
-does not advertise public privacy routes.
-The current slice provides only the dependency-free policy self-check and the
-implemented platform audit search; it does not provide a privacy HTTP service.
+These schemas back the durable privacy HTTP runtime, which owns request,
+governance, artifact, and recovery workflows. The executable OpenAPI advertises
+the authenticated privacy routes and the local Compose E2E exercises verification,
+requests, approval, export, and private artifact download.
 
 The India installation is the default. The EU installation is separate; the only
 allowed cross-installation path is an approved, expiring transfer record. The

@@ -1,23 +1,20 @@
 # Privacy operations
 
-The audit service is the privacy authority for the India-hosted ERP. Its current
-privacy policy core is dependency-free and self-check-only; no public HTTP privacy
-request, governance, or export endpoint is executable in this slice. The versioned
-privacy schemas and ownership declarations are future/contract-only until a durable
-runtime exists. Data-owning
-services remain responsible for their records, but every personal-data command,
-event, document, export, and retention worker must carry the privacy envelope and
-implement the hook registered in [`contracts/privacy/hooks.yaml`](../contracts/privacy/hooks.yaml).
+The audit service is the privacy authority for the India-hosted ERP. Durable HTTP
+privacy request, governance, and export operations are implemented and exercised by
+the local Compose workflow. Data-owning services remain responsible for their
+records, but every personal-data command, event, document, export, and retention
+worker must carry the privacy envelope and implement the hook registered in
+[`contracts/privacy/hooks.yaml`](../contracts/privacy/hooks.yaml).
 
-This runtime boundary is intentional: the audit-and-compliance capability spec
-describes the target durable privacy runtime, while the executable slice currently
-provides the platform audit search and the synthetic policy self-check only. No
-client should infer that a privacy HTTP operation exists from a versioned schema.
+The executable runtime owns verification, institution-scoped requests, governance,
+approval/rejection, consent, holds, and private export artifacts. Clients may use
+the versioned OpenAPI/privacy schemas for these operations; all privileged changes
+remain MFA/reason/audit protected and fail closed.
 
 ## Request flow
 
-The following is the target flow for the future durable privacy runtime; it is not
-an available HTTP workflow today.
+The local durable privacy runtime follows this flow:
 
 1. A subject submits an access, rectification, erasure, restriction, portability,
    objection, or consent-withdrawal request with subject or documented administrator
@@ -26,10 +23,9 @@ an available HTTP workflow today.
    `PENDING_APPROVAL`.
 3. A platform super-admin supplies recent MFA and a reason. Approval is append-only
    and correlated; no institution operator can approve a global privacy operation.
-4. Owning services perform the approved hook. The versioned export-artifact schema
-   is future-facing; this executable slice does not create or serve public privacy
-   artifacts. Rectification records field names and hashes, never old/new
-   values in telemetry.
+4. Owning services perform the approved hook. Export requests create private,
+   expiring artifacts and expose only capability-protected downloads. Rectification
+   records field names and hashes, never old/new values in telemetry.
 5. Erasure deletes eligible fields, anonymizes retained academic/financial/statutory
    data, leaves minimal tombstones, and skips destructive work while a hold is active.
 
