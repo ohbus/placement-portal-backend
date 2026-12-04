@@ -149,6 +149,8 @@ Every application image uses a multi-stage Dockerfile, a pinned minimal Java run
 
 The canonical full verification flow uses a unique Compose project name, rebuilds every image, starts the isolated full stack, applies one-shot migrations, waits for readiness, loads deterministic synthetic fixtures, runs authenticated lifecycle and failure-recovery journeys, asserts telemetry correlation and redaction, verifies packaged startup, and removes only its own containers, networks, volumes, and generated state.
 
+CI delivery evidence intentionally serializes the artifact matrix (`max-parallel: 1`) so Maven/Gradle resolution and Docker builds stay within the repository's low-resource budget and avoid rate-limit storms. Native evidence uses the same bounded lifecycle while still covering both amd64 and arm64 runners; failed external dependency fetches are retried as failed jobs rather than multiplying concurrent builds.
+
 Acceptance exercises `application → enrolment → registration → attendance → fee → assessment → result → transcript`, Kafka and consumer restart, duplicate and poisoned delivery, DLQ replay, database/object-storage/ClamAV/Mailpit/local-payment failures, stale projections, and bounded recovery. It also proves cross-tenant, MFA, missing-reason, expired-download, and inactive-authority denials; append-only audit under runtime credentials; and the absence of PII, document bytes, secrets, SQL text, and raw exception data from events and telemetry.
 
 ## Risks / Trade-offs
