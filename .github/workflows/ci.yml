@@ -101,7 +101,7 @@ jobs:
   native-evidence:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
-    needs: [contract-and-structure]
+    needs: [contract-and-structure, delivery-evidence]
     strategy:
       fail-fast: false
       max-parallel: 1
