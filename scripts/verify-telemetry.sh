@@ -117,7 +117,7 @@ NODE
   if [[ -n "$correlation" ]]; then
     loki_found=false
     # Keep ingestion polling bounded while allowing local Alloy/Loki backpressure to settle.
-    for ((attempt = 1; attempt <= 30; attempt++)); do
+    for ((attempt = 1; attempt <= 90; attempt++)); do
       now_ns="$(date +%s%N)"
       start_ns="$((now_ns - 120000000000))"
       if loki_response="$(curl --fail --silent --show-error --max-time 10 --get "$loki_url/loki/api/v1/query_range" \
@@ -135,8 +135,8 @@ NODE
     fi
     tempo_found=false
     tempo_response=""
-    # Tempo indexes spans after ingestion; retry within the same bounded 30s window as Loki.
-    for ((attempt = 1; attempt <= 30; attempt++)); do
+    # Tempo indexes spans after ingestion; keep the bounded polling window aligned with Loki.
+    for ((attempt = 1; attempt <= 90; attempt++)); do
       if tempo_response="$(curl --fail --silent --show-error --max-time 10 --get "$tempo_url/api/search" \
         --data-urlencode "q={.placement.correlation_id = \"$correlation\"}")" \
         && node -e 'const x=JSON.parse(process.argv[1]); const traces=x.traces?.length ? x.traces : (x.traces?.data || []); const payload=JSON.stringify(traces); if (!traces.length || !payload.includes("gateway-service")) process.exit(1)' "$tempo_response"; then
