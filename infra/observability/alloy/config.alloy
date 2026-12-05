@@ -18,5 +18,6 @@ discovery.docker "containers" {
 loki.source.docker "containers" {
   host       = "unix:///var/run/docker.sock"
   targets    = discovery.docker.containers.targets
+  labels     = { container = "docker" }
   forward_to = [loki.write.local.receiver]
 }
