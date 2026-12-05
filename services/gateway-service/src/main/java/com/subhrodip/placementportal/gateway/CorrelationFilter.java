@@ -81,7 +81,7 @@ public final class CorrelationFilter implements HttpServerFilter {
         PropagatedContext propagation = PropagatedContext.getOrEmpty().plus(new MdcPropagationContext(mdc));
         Publisher<MutableHttpResponse<?>> response = propagation.propagate(() -> {
             try (Scope ignored = GatewayTelemetry.makeCurrent(span)) {
-                LOG.info("request received");
+                LOG.info("request received correlation_id={}", finalCorrelationId);
                 return Publishers.map(chain.proceed(enriched), value ->
                         value.header("X-Correlation-Id", finalCorrelationId)
                                 .header("traceparent", finalTraceparent));
