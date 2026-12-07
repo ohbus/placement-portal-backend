@@ -1,0 +1,13 @@
+package com.subhrodip.placementportal.access
+
+data class AuditPage(
+    val items: List<AuditRecord>,
+    val limit: Int,
+    val nextCursor: String?,
+    val hasNext: Boolean
+) {
+    fun items(): List<AuditRecord> = items
+    fun limit(): Int = limit
+    fun nextCursor(): String? = nextCursor
+    fun hasNext(): Boolean = hasNext
+}

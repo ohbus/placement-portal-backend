@@ -17,7 +17,8 @@ dependencies {
     implementation(libs.micrometer.prometheus)
     implementation(libs.opentelemetry.sdk)
     implementation(libs.opentelemetry.exporter.otlp)
-    annotationProcessor(libs.micronaut.inject.java)
+    ksp(libs.micronaut.inject.kotlin)
+    ksp(libs.micronaut.serde.processor)
     runtimeOnly(libs.micronaut.jdbc.hikari)
     runtimeOnly(libs.postgresql)
     runtimeOnly(libs.logback.classic)
@@ -26,7 +27,7 @@ dependencies {
     testImplementation(libs.jackson.databind)
     testImplementation(libs.micronaut.test.junit5)
     testCompileOnly(libs.logback.classic)
-    testAnnotationProcessor(libs.micronaut.inject.java)
+    kspTest(libs.micronaut.inject.kotlin)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
