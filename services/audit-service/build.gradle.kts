@@ -18,7 +18,6 @@ dependencies {
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
     runtimeOnly(libs.logback.classic)
-    annotationProcessor(libs.micronaut.inject.java)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.micronaut.test.junit5)
     testImplementation(libs.testcontainers.postgresql)

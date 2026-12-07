@@ -14,7 +14,6 @@ dependencies {
     implementation(libs.micronaut.runtime)
     implementation(libs.micronaut.security.jwt)
     implementation(libs.micronaut.validation)
-    annotationProcessor(libs.micronaut.inject.java)
     runtimeOnly(libs.micronaut.jdbc.hikari)
     runtimeOnly(libs.micronaut.flyway)
     runtimeOnly(libs.flyway.database.postgresql)
