@@ -9,11 +9,18 @@ import org.gradle.testing.jacoco.plugins.JacocoPluginExtension
 import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
 import org.gradle.testing.jacoco.tasks.JacocoReport
 import org.graalvm.buildtools.gradle.dsl.GraalVMExtension
+import org.jetbrains.kotlin.allopen.gradle.AllOpenExtension
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.xml.sax.InputSource
 
 plugins {
     `java-library`
     id("jacoco")
+    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.allopen")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
 }
 
 java {
@@ -46,6 +53,7 @@ val testSources = sourceSets.named("test").get().allSource.files.filter {
 }
 val hasMainSources = mainSources.isNotEmpty()
 val hasTestSources = testSources.isNotEmpty()
+val hasKotlinSources = (mainSources + testSources).any { it.extension == "kt" }
 val criticalSourceNamePattern = Regex(
     "Authorization|Mfa|MFA|Tenant|Privacy|Error|Problem|Idempotency|Retry|Mutation|Replay",
 )
@@ -79,6 +87,31 @@ val criticalClassPatterns = mainSources
     }
 val hasCriticalSources = mainSources.any { criticalSourceNamePattern.containsMatchIn(it.nameWithoutExtension) }
 var coverageConfigured = false
+
+extensions.configure<AllOpenExtension> {
+    annotation("jakarta.inject.Singleton")
+    annotation("jakarta.inject.Named")
+    annotation("io.micronaut.http.annotation.Controller")
+    annotation("io.micronaut.http.client.annotation.Client")
+    annotation("io.micronaut.context.annotation.Factory")
+    annotation("io.micronaut.aop.Around")
+}
+
+sourceSets.named("main") {
+    java.srcDir(layout.buildDirectory.dir("generated/ksp/main/kotlin"))
+}
+sourceSets.named("test") {
+    java.srcDir(layout.buildDirectory.dir("generated/ksp/test/kotlin"))
+}
+
+tasks.withType<KotlinJvmCompile>().configureEach {
+    compilerOptions.jvmTarget.set(JvmTarget.fromTarget("25"))
+    compilerOptions.freeCompilerArgs.addAll(
+        "-Xjsr305=strict",
+        "-Xemit-jvm-type-annotations",
+        "-java-parameters",
+    )
+}
 
 fun FileCollection.withCoverageExclusions() = map { classes ->
     fileTree(classes) {
@@ -225,10 +258,22 @@ plugins.withId("application") {
     configureCoverage(enforceGeneralThresholds = true)
 }
 afterEvaluate {
+    val catalog = extensions.findByType<VersionCatalogsExtension>()?.find("libs")
+    fun addCatalogDependency(configuration: String, alias: String) {
+        catalog?.flatMap { it.findLibrary(alias) }?.ifPresent { dependency ->
+            dependencies.add(configuration, dependency)
+        }
+    }
+    addCatalogDependency("implementation", "coroutines-core")
+    addCatalogDependency("testImplementation", "coroutines-test")
+    if (hasKotlinSources) {
+        addCatalogDependency("implementation", "micronaut-serde-jackson")
+        addCatalogDependency("ksp", "micronaut-inject-kotlin")
+        addCatalogDependency("ksp", "micronaut-data-processor")
+        addCatalogDependency("ksp", "micronaut-serde-processor")
+    }
     if (plugins.hasPlugin("application")) {
-        extensions.findByType<VersionCatalogsExtension>()
-            ?.find("libs")
-            ?.flatMap { it.findLibrary("snakeyaml") }
+        catalog?.flatMap { it.findLibrary("snakeyaml") }
             ?.ifPresent { dependency -> dependencies.add("runtimeOnly", dependency) }
     }
     if (!plugins.hasPlugin("application") && hasMainSources) {
