@@ -15,7 +15,9 @@ dependencies {
     implementation(libs.micronaut.kafka)
     implementation(libs.micronaut.flyway)
     implementation(libs.micrometer.prometheus)
-    annotationProcessor(libs.micronaut.inject.java)
+    ksp(platform(libs.micronaut.bom))
+    ksp(libs.micronaut.inject.kotlin)
+    ksp(libs.micronaut.serde.processor)
     runtimeOnly(libs.micronaut.jdbc.hikari)
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
@@ -24,7 +26,6 @@ dependencies {
     testImplementation(libs.micronaut.test.junit5)
     testImplementation(libs.postgresql)
     testImplementation(libs.testcontainers.postgresql)
-    testAnnotationProcessor(libs.micronaut.inject.java)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
