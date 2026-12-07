@@ -1,0 +1,2 @@
+package com.subhrodip.placementportal.academics
+data class AttendancePolicy(val minimumAttendancePercent: Int, val windowDays: Int) { fun minimumAttendancePercent()=minimumAttendancePercent; fun windowDays()=windowDays; init { require(minimumAttendancePercent in 0..100 && windowDays >= 1) { "attendance policy is outside the supported bounds" } } companion object { @JvmStatic fun defaults() = AttendancePolicy(75, 30) } }

@@ -257,23 +257,36 @@ plugins.withId("application") {
     }
     configureCoverage(enforceGeneralThresholds = true)
 }
-afterEvaluate {
-    val catalog = extensions.findByType<VersionCatalogsExtension>()?.find("libs")
-    fun addCatalogDependency(configuration: String, alias: String) {
-        catalog?.flatMap { it.findLibrary(alias) }?.ifPresent { dependency ->
-            dependencies.add(configuration, dependency)
+fun addCatalogDependency(configuration: String, alias: String) {
+    val targetConfigs = when (configuration) {
+        "ksp" -> setOf("ksp", "kspKotlinProcessorClasspath")
+        "kspTest" -> setOf("kspTest", "kspTestKotlinProcessorClasspath")
+        else -> setOf(configuration)
+    }
+    configurations.matching { it.name in targetConfigs }.configureEach {
+        withDependencies {
+            val catalog = extensions.findByType<VersionCatalogsExtension>()?.find("libs")?.orElse(null)
+            catalog?.findLibrary(alias)?.ifPresent { provider ->
+                add(project.dependencies.create(provider.get()))
+            }
         }
     }
-    addCatalogDependency("implementation", "coroutines-core")
-    addCatalogDependency("testImplementation", "coroutines-test")
-    if (hasKotlinSources) {
-        addCatalogDependency("implementation", "micronaut-serde-jackson")
-        addCatalogDependency("ksp", "micronaut-inject-kotlin")
-        addCatalogDependency("ksp", "micronaut-data-processor")
-        addCatalogDependency("ksp", "micronaut-serde-processor")
-    }
+}
+addCatalogDependency("implementation", "coroutines-core")
+addCatalogDependency("testImplementation", "coroutines-test")
+if (hasKotlinSources) {
+    addCatalogDependency("implementation", "micronaut-serde-jackson")
+    addCatalogDependency("ksp", "micronaut-inject-kotlin")
+    addCatalogDependency("ksp", "micronaut-data-processor")
+    addCatalogDependency("ksp", "micronaut-serde-processor")
+    addCatalogDependency("kspTest", "micronaut-inject-kotlin")
+    addCatalogDependency("kspTest", "micronaut-data-processor")
+    addCatalogDependency("kspTest", "micronaut-serde-processor")
+}
+afterEvaluate {
+    val catalog = extensions.findByType<VersionCatalogsExtension>()?.find("libs")?.orElse(null)
     if (plugins.hasPlugin("application")) {
-        catalog?.flatMap { it.findLibrary("snakeyaml") }
+        catalog?.findLibrary("snakeyaml")
             ?.ifPresent { dependency -> dependencies.add("runtimeOnly", dependency) }
     }
     if (!plugins.hasPlugin("application") && hasMainSources) {
