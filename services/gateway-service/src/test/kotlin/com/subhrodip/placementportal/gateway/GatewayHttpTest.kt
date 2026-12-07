@@ -146,6 +146,37 @@ class GatewayHttpTest {
         assertTrue(problem.contains(correlationId), problem)
     }
 
+    @Test
+    @Throws(JOSEException::class)
+    fun authenticatedPrincipalsFromSameIpHaveIsolatedRateLimitBuckets() {
+        val principalAToken = token(TEST_ISSUER, Instant.now().plusSeconds(60), "rate-limit-principal-a")
+        val principalBToken = token(TEST_ISSUER, Instant.now().plusSeconds(60), "rate-limit-principal-b")
+
+        repeat(120) {
+            val failure = assertThrows(HttpClientResponseException::class.java) {
+                client.toBlocking().exchange<Any, Any>(
+                    HttpRequest.GET<Any>("/api/v1/topology/campuses").bearerAuth(principalAToken)
+                )
+            }
+            assertEquals(400, failure.status.code)
+        }
+
+        val limited = assertThrows(HttpClientResponseException::class.java) {
+            client.toBlocking().exchange<Any, Any>(
+                HttpRequest.GET<Any>("/api/v1/topology/campuses").bearerAuth(principalAToken)
+            )
+        }
+        assertEquals(429, limited.status.code)
+        assertTrue(limited.response.getBody(String::class.java).orElseThrow().contains("RATE_LIMIT_EXCEEDED"))
+
+        val principalBResponse = assertThrows(HttpClientResponseException::class.java) {
+            client.toBlocking().exchange<Any, Any>(
+                HttpRequest.GET<Any>("/api/v1/topology/campuses").bearerAuth(principalBToken)
+            )
+        }
+        assertEquals(400, principalBResponse.status.code)
+    }
+
     private fun assertInvalidToken(token: String) {
         val failure = assertThrows(HttpClientResponseException::class.java) {
             client.toBlocking().exchange<Any, Any>(
@@ -168,10 +199,10 @@ class GatewayHttpTest {
         private fun token(expiration: Instant): String = token(TEST_ISSUER, expiration)
 
         @Throws(JOSEException::class)
-        private fun token(issuer: String, expiration: Instant): String {
+        private fun token(issuer: String, expiration: Instant, subject: String = "gateway-test-subject"): String {
             val claims = JWTClaimsSet.Builder()
                 .issuer(issuer)
-                .subject("gateway-test-subject")
+                .subject(subject)
                 .audience(TEST_AUDIENCE)
                 .issueTime(Date.from(Instant.now()))
                 .notBeforeTime(Date.from(Instant.now().minusSeconds(1)))

@@ -308,7 +308,7 @@ internal class PrivacyRuntimePostgresTest {
                 "privacy export",
                 "export-key-1",
                 UUID.randomUUID(),
-            )!!
+            )
             val json = String(
                 service.download(
                     request.requestId,
@@ -329,7 +329,7 @@ internal class PrivacyRuntimePostgresTest {
                     "privacy export",
                     "export-key-2",
                     UUID.randomUUID(),
-                )!!.artifactId,
+                ).artifactId,
             )
             assertStatus(HttpStatus.NOT_FOUND) {
                 service.export(
@@ -436,7 +436,7 @@ internal class PrivacyRuntimePostgresTest {
                 "privacy export",
                 "csv-export",
                 UUID.randomUUID(),
-            )!!
+            )
             val csv = String(
                 service.download(
                     csvRequest.requestId,
@@ -519,14 +519,14 @@ internal class PrivacyRuntimePostgresTest {
                 "export",
                 "duplicate-artifact",
                 UUID.randomUUID(),
-            )!!
+            )
             dataSource.connection.use { connection ->
                 connection.prepareStatement("delete from privacy_artifacts where artifact_id = ?").use { statement ->
                     statement.setObject(1, duplicateArtifact.artifactId)
                     statement.executeUpdate()
                 }
             }
-            assertNull(
+            assertStatus(HttpStatus.CONFLICT) {
                 service.export(
                     request.requestId,
                     PrivacyDtos.ExportCommand(institution, "JSON"),
@@ -534,8 +534,8 @@ internal class PrivacyRuntimePostgresTest {
                     "export",
                     "duplicate-artifact",
                     UUID.randomUUID(),
-                ),
-            )
+                )
+            }
             dataSource.connection.use { connection ->
                 connection.prepareStatement("select count(*) from privacy_tombstones where request_id = ?").use { statement ->
                     statement.setObject(1, request.requestId)

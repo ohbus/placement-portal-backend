@@ -77,16 +77,19 @@ class AuditRetentionService(private val dataSource: DataSource) {
     @Scheduled(fixedDelay = "${'$'}{placementportal.audit.retention.poll-interval:1h}")
     fun scheduledSweep() {
         val cutoff = nowClock.instant().minus(Duration.ofDays(180))
+        val institutionIds = mutableListOf<UUID>()
         dataSource.connection.use { connection ->
             connection.prepareStatement("select distinct institution_id from audit_events").use { statement ->
                 statement.executeQuery().use { rows ->
                     while (rows.next()) {
-                        val institutionId = rows.getObject(1, UUID::class.java)
-                        while (evaluate(institutionId, cutoff, 1000) > 0) {
-                            // Drain all unevaluated batches for this institution.
-                        }
+                        institutionIds.add(rows.getObject(1, UUID::class.java))
                     }
                 }
+            }
+        }
+        for (institutionId in institutionIds) {
+            while (evaluate(institutionId, cutoff, 1000) > 0) {
+                // Drain all unevaluated batches for this institution.
             }
         }
     }

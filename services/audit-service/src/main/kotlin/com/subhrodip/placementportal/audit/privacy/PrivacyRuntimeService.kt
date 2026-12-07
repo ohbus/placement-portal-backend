@@ -368,7 +368,7 @@ class PrivacyRuntimeService internal constructor(
         reason: String?,
         idempotencyKey: String?,
         correlationId: UUID,
-    ): PrivacyDtos.ArtifactView? {
+    ): PrivacyDtos.ArtifactView {
         val principal = requireAdmin(authentication, reason, command?.institutionId)
         val validCommand = command!!
         val institutionId = validCommand.institutionId!!
@@ -405,6 +405,7 @@ class PrivacyRuntimeService internal constructor(
                 if (duplicate != null) {
                     connection.rollback()
                     return artifactByRequest(connection, requestId)
+                        ?: throw conflict("export artifact is unavailable")
                 }
                 connection.prepareStatement(
                     """

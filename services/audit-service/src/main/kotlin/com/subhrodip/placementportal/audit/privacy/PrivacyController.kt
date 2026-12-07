@@ -199,15 +199,16 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
         authentication: Authentication?,
     ): HttpResponse<*> =
         try {
-            val artifact = service.export(
-                requestId,
-                command,
-                authentication,
-                reason,
-                idempotencyKey,
-                correlationId ?: UUID.randomUUID(),
+            HttpResponse.created(
+                service.export(
+                    requestId,
+                    command,
+                    authentication,
+                    reason,
+                    idempotencyKey,
+                    correlationId ?: UUID.randomUUID(),
+                ),
             )
-            if (artifact == null) HttpResponse.status<Any>(HttpStatus.CREATED) else HttpResponse.created(artifact)
         } catch (exception: PrivacyRuntimeException) {
             problem(exception)
         }

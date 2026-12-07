@@ -2,14 +2,13 @@ package com.subhrodip.placementportal.gateway
 
 import com.subhrodip.placementportal.errors.ErrorCatalog
 import com.subhrodip.placementportal.errors.GovernedException
-import io.micronaut.core.annotation.Order
 import io.micronaut.core.async.publisher.Publishers
-import io.micronaut.core.order.Ordered
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MutableHttpResponse
 import io.micronaut.http.annotation.Filter
 import io.micronaut.http.filter.HttpServerFilter
 import io.micronaut.http.filter.ServerFilterChain
+import io.micronaut.http.filter.ServerFilterPhase
 import io.micronaut.security.authentication.Authentication
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
@@ -23,7 +22,6 @@ import java.util.concurrent.ConcurrentHashMap
 
 @Singleton
 @Filter("/api/v1/**")
-@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 class RateLimitFilter internal constructor(
     private val clock: Clock,
     private val maxTrackedKeys: Int
@@ -38,6 +36,8 @@ class RateLimitFilter internal constructor(
     constructor() : this(Clock.systemUTC(), MAX_TRACKED_KEYS)
 
     internal constructor(clock: Clock) : this(clock, MAX_TRACKED_KEYS)
+
+    override fun getOrder(): Int = ServerFilterPhase.SECURITY.after()
 
     override fun doFilter(request: HttpRequest<*>, chain: ServerFilterChain): Publisher<MutableHttpResponse<*>> {
         if (request.path == "/api/v1/health" ||

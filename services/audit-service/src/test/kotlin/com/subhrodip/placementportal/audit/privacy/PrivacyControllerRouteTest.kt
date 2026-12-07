@@ -6,7 +6,6 @@ import io.micronaut.http.annotation.Get
 import io.micronaut.http.annotation.Post
 import io.micronaut.security.authentication.Authentication
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Method
@@ -131,7 +130,7 @@ internal class PrivacyControllerRouteTest {
     }
 
     @Test
-    fun exportReturnsCreatedForArtifactAndMissingDuplicateArtifact() {
+    fun exportReturnsCreatedForArtifactAndConflictForMissingDuplicateArtifact() {
         val institutionId = UUID.randomUUID()
         val requestId = UUID.randomUUID()
         val artifactId = UUID.randomUUID()
@@ -169,8 +168,25 @@ internal class PrivacyControllerRouteTest {
             null,
             admin,
         )
-        assertEquals(HttpStatus.CREATED, missingResponse.status)
-        assertNull(missingResponse.body())
+        assertEquals(HttpStatus.CONFLICT, missingResponse.status)
+
+        val concurrentController = PrivacyController(
+            PrivacyRuntimeService(
+                exportDataSource(institutionId, requestId, artifactId, includeArtifact = false, includeArtifactOnSecondRead = true),
+                Clock.systemUTC(),
+                "keycloak",
+            ),
+        )
+        val concurrentResponse = concurrentController.export(
+            requestId,
+            PrivacyDtos.ExportCommand(institutionId, "JSON"),
+            "export-concurrent-key",
+            "review",
+            null,
+            admin,
+        )
+        assertEquals(HttpStatus.CREATED, concurrentResponse.status)
+        assertTrue(concurrentResponse.body() is PrivacyDtos.ArtifactView)
     }
 
     private companion object {
@@ -193,12 +209,14 @@ internal class PrivacyControllerRouteTest {
             requestId: UUID,
             artifactId: UUID,
             includeArtifact: Boolean,
+            includeArtifactOnSecondRead: Boolean = false,
         ): DataSource {
             val intentHash = HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256")
                     .digest("$requestId|$institutionId|JSON".toByteArray(StandardCharsets.UTF_8)),
             )
             val now = Timestamp.from(Instant.now().plusSeconds(600))
+            val artifactReads = AtomicInteger()
             val connection = Proxy.newProxyInstance(
                 Connection::class.java.classLoader,
                 arrayOf(Connection::class.java),
@@ -213,7 +231,8 @@ internal class PrivacyControllerRouteTest {
                     val reads = AtomicInteger()
                     val hasRow = when {
                         sql.contains("from privacy_requests") -> true
-                        sql.contains("from privacy_artifacts") -> includeArtifact
+                        sql.contains("from privacy_artifacts") ->
+                            includeArtifact || (includeArtifactOnSecondRead && artifactReads.getAndIncrement() > 0)
                         sql.contains("from privacy_idempotency") -> !includeArtifact
                         else -> false
                     }

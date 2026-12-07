@@ -49,13 +49,14 @@ class TopologyGatewayController(private val platformAccessClient: PlatformAccess
         if (command == null) {
             return malformedRequest(request)
         }
+        val resolvedReason = command.reason ?: request.headers["X-Access-Reason"]
         return platformAccessClient.createInstitution(
             request.headers["Authorization"],
             idempotencyKey,
             request.headers["X-Correlation-Id"].orEmpty(),
             request.headers["traceparent"].orEmpty(),
-            command.reason ?: request.headers["X-Access-Reason"],
-            command
+            resolvedReason,
+            command.copy(reason = resolvedReason)
         )
     }
 
@@ -95,7 +96,7 @@ class TopologyGatewayController(private val platformAccessClient: PlatformAccess
             idempotencyKey,
             request.headers["X-Correlation-Id"].orEmpty(),
             request.headers["traceparent"].orEmpty(),
-            command
+            command.copy(reason = command.reason ?: request.headers["X-Access-Reason"])
         )
     }
 
@@ -135,7 +136,7 @@ class TopologyGatewayController(private val platformAccessClient: PlatformAccess
             idempotencyKey,
             request.headers["X-Correlation-Id"].orEmpty(),
             request.headers["traceparent"].orEmpty(),
-            command
+            command.copy(reason = command.reason ?: request.headers["X-Access-Reason"])
         )
     }
 
@@ -175,7 +176,7 @@ class TopologyGatewayController(private val platformAccessClient: PlatformAccess
             idempotencyKey,
             request.headers["X-Correlation-Id"].orEmpty(),
             request.headers["traceparent"].orEmpty(),
-            command
+            command.copy(reason = command.reason ?: request.headers["X-Access-Reason"])
         )
     }
 

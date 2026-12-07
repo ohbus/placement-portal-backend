@@ -4,6 +4,7 @@ import io.micronaut.http.HttpStatus
 import io.micronaut.security.authentication.Authentication
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -146,6 +147,81 @@ internal class PrivacyRuntimeJdbcFailureTest {
             }
             assertEquals(HttpStatus.CONFLICT, exception.status())
         }
+    }
+
+    @Test
+    fun requestInsertConflictReturnsMatchingConcurrentIntent() {
+        val institution = UUID.randomUUID()
+        val requestId = UUID.randomUUID()
+        val createdAt = Instant.now()
+        val subject = Authentication.build(
+            "subject",
+            emptyList(),
+            mapOf("iss" to "issuer", "institution_id" to institution.toString()),
+        )
+        val requestReads = AtomicInteger()
+        var capturedHash: String? = null
+        var rolledBack = false
+        val connection = Proxy.newProxyInstance(
+            Connection::class.java.classLoader,
+            arrayOf(Connection::class.java),
+        ) { _, method, args ->
+            if (method.name == "rollback") {
+                rolledBack = true
+                return@newProxyInstance null
+            }
+            if (method.name != "prepareStatement") return@newProxyInstance null
+            val sql = args[0].toString()
+            Proxy.newProxyInstance(
+                PreparedStatement::class.java.classLoader,
+                arrayOf(PreparedStatement::class.java),
+            ) { _, operation, params ->
+                if (operation.name == "setString" && sql.contains("insert into privacy_requests") && params[0] == 5) {
+                    capturedHash = params[1] as String
+                    return@newProxyInstance null
+                }
+                if (operation.name == "executeUpdate") return@newProxyInstance 0
+                if (operation.name != "executeQuery") return@newProxyInstance null
+                val hasRow = !sql.contains("from privacy_requests where operation") ||
+                    requestReads.getAndIncrement() > 0
+                val reads = AtomicInteger()
+                Proxy.newProxyInstance(
+                    ResultSet::class.java.classLoader,
+                    arrayOf(ResultSet::class.java),
+                ) { _, getter, columns ->
+                    when (getter.name) {
+                        "next" -> reads.getAndIncrement() == 0 && hasRow
+                        "getObject" -> if (columns[0] == "request_id") requestId else institution
+                        "getString" -> when (columns[0]) {
+                            1 -> capturedHash
+                            "idempotency_key" -> "concurrent-key"
+                            "type" -> "ACCESS"
+                            "subject_ref" -> "subject"
+                            "verification" -> "SUBJECT_VERIFIED"
+                            "status" -> "PENDING_APPROVAL"
+                            else -> null
+                        }
+                        "getTimestamp" -> if ("completed_at" == columns[0]) null else Timestamp.from(createdAt)
+                        else -> null
+                    }
+                }
+            }
+        } as Connection
+        val source = Proxy.newProxyInstance(
+            DataSource::class.java.classLoader,
+            arrayOf(DataSource::class.java),
+        ) { _, _, _ -> connection } as DataSource
+        val runtime = PrivacyRuntimeService(source, Clock.systemUTC(), "keycloak")
+        val result = runtime.submit(
+            PrivacyOperations.RequestType.ACCESS,
+            PrivacyDtos.RequestCommand(institution, UUID.randomUUID()),
+            "concurrent-key",
+            subject,
+            UUID.randomUUID(),
+        )
+        assertTrue(rolledBack)
+        assertEquals(requestId, result.requestId)
+        assertEquals("concurrent-key", result.idempotencyKey)
     }
 
     private fun invoke(name: String, vararg args: Any?): Any? {
