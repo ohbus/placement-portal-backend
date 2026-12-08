@@ -19,7 +19,7 @@
 
 ## 4. Container initialization
 
-- [ ] 4.1 Migrate Postgres, Kafka and MinIO init paths and their Compose wiring. Verify fresh initialization, reuse of existing volumes, idempotent reruns where supported, dependency failure, and unchanged database privileges, topics, bucket policies and readiness.
+- [x] 4.1 Migrate Postgres, Kafka and MinIO init paths and their Compose wiring. Verify fresh initialization, reuse of existing volumes, idempotent reruns where supported, dependency failure, and unchanged database privileges, topics, bucket policies and readiness. (Verified: `postgres_init.py`, `kafka_init.py`, `minio_init.py`, `infra/docker/{postgres,kafka,minio}-init.Dockerfile`, and `infra/compose/docker-compose.yml` checked via `uv lock --check --project tools`, `ruff check .`, `pytest tools/tests/` [141 passed], `make compose-config`, live isolated Compose fresh init + volume reuse test, and Ponytail review `Ship.`)
 
 ## 5. Integration and cleanup
 

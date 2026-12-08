@@ -505,6 +505,69 @@ def test_docker_package_extracts_buildable_services() -> None:
     assert found == ["gateway-service"]
 
 
+@pytest.mark.parametrize(
+    ("service", "expected_script"),
+    [
+        ("postgres", "/opt/portal-infra/postgres_init.py"),
+        ("admin-db-init", "/opt/portal-infra/postgres_init.py"),
+        ("kafka-init", "/opt/portal-infra/kafka_init.py"),
+        ("minio-init", "/opt/portal-infra/minio_init.py"),
+    ],
+)
+def test_docker_package_checks_infra_init_services_with_python(
+    service: str, expected_script: str
+) -> None:
+    """Infra/init buildable services verify python3 and their /opt/portal-infra script."""
+    script = docker_package.check_script_for_service(service)
+    assert "python3 --version" in script
+    assert expected_script in script
+    assert "/app/bin/" not in script
+
+
+def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> None:
+    """verify_docker_package runs python3/script checks for infra/init services."""
+    compose_payload = {
+        "services": {
+            "postgres": {"build": {"context": "../.."}},
+            "admin-db-init": {"build": {"context": "../.."}},
+            "kafka-init": {"build": {"context": "../.."}},
+            "minio-init": {"build": {"context": "../.."}},
+            "gateway-service": {"build": {"context": "../.."}},
+            "audit-migration": {"build": {"context": "../.."}},
+        }
+    }
+    docker_scripts: dict[str, str] = {}
+
+    def fake_run_capture(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "config" in cmd:
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=json.dumps(compose_payload), stderr=""
+            )
+        if "images" in cmd:
+            svc = cmd[-1]
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=f"img-{svc}\n", stderr=""
+            )
+        if cmd[:2] == ["docker", "run"]:
+            image = cmd[cmd.index("--entrypoint") + 2]
+            docker_scripts[image] = cmd[-1]
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        raise AssertionError(f"unexpected command: {cmd}")
+
+    monkeypatch.setattr(docker_package, "run_capture", fake_run_capture)
+    monkeypatch.setattr(
+        docker_package, "require_compose_args", lambda **_kw: ["docker", "compose"]
+    )
+    docker_package.verify_docker_package()
+
+    assert "/opt/portal-infra/postgres_init.py" in docker_scripts["img-postgres"]
+    assert "/opt/portal-infra/postgres_init.py" in docker_scripts["img-admin-db-init"]
+    assert "/opt/portal-infra/kafka_init.py" in docker_scripts["img-kafka-init"]
+    assert "/opt/portal-infra/minio_init.py" in docker_scripts["img-minio-init"]
+    assert "/app/bin/gateway-service" in docker_scripts["img-gateway-service"]
+    assert "/app/migration-lib" in docker_scripts["img-audit-migration"]
+
+
 def test_docker_runtime_validates_hardened_container() -> None:
     """Valid hardened container payload passes and missing invariants fail closed."""
     valid_container: dict[str, Any] = {

@@ -538,12 +538,14 @@ services:
 
   admin-db-init:
     profiles: [app]
-    image: postgres:18.1
+    build:
+      context: ../..
+      dockerfile: infra/docker/postgres-init.Dockerfile
     user: postgres
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    entrypoint: [bash, /provision-database.sh, admin]
+    entrypoint: [python3, /opt/portal-infra/postgres_init.py, admin]
     environment:
       PGHOST: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:-example-only-change-me}
@@ -551,13 +553,13 @@ services:
       POSTGRES_DB: placement
       ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:-example-only-change-me}
       ADMIN_RUNTIME_DB_PASSWORD: ${ADMIN_RUNTIME_DB_PASSWORD:-example-only-change-me}
-    volumes:
-      - ../postgres/init/003-service-databases.sh:/provision-database.sh:ro
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"
 
   postgres:
-    image: postgres:18.1
+    build:
+      context: ../..
+      dockerfile: infra/docker/postgres-init.Dockerfile
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-placement}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-example-only-change-me}
@@ -615,10 +617,11 @@ services:
 
   kafka-init:
     # One-shot topic creation; make infra-health expects successful exit 0.
-    image: apache/kafka:4.4.0
+    build:
+      context: ../..
+      dockerfile: infra/docker/kafka-init.Dockerfile
     depends_on: { kafka: { condition: service_healthy } }
-    volumes: [../kafka/create-topics.sh:/create-topics.sh:ro]
-    entrypoint: ["/bin/bash", "/create-topics.sh"]
+    entrypoint: [python3, /opt/portal-infra/kafka_init.py]
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.2
@@ -649,13 +652,14 @@ services:
 
   minio-init:
     # One-shot private bucket creation; make infra-health expects successful exit 0.
-    image: bitnamilegacy/minio-client:2025.7.21-debian-12-r3
+    build:
+      context: ../..
+      dockerfile: infra/docker/minio-init.Dockerfile
     depends_on: { minio: { condition: service_healthy } }
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-example-only-change-me}
-    volumes: [../minio/create-buckets.sh:/create-buckets.sh:ro]
-    entrypoint: [/bin/sh, /create-buckets.sh]
+    entrypoint: [python3, /opt/portal-infra/minio_init.py]
 
   mailpit:
     image: axllent/mailpit:v1.27.8
