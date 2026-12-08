@@ -1,21 +1,23 @@
-#!/usr/bin/env python3
 """Run every named synthetic recovery test from the checked-in evidence catalog."""
+
 from __future__ import annotations
 
 import json
 import os
 import subprocess
-import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import NoReturn
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     raise SystemExit(f"recovery evidence run failed: {message}")
 
 
 def references(root: Path) -> dict[str, list[str]]:
-    fixture = json.loads((root / "contracts" / "fixtures" / "recovery-evidence.json").read_text())
+    fixture = json.loads(
+        (root / "contracts" / "fixtures" / "recovery-evidence.json").read_text(encoding="utf-8")
+    )
     grouped: dict[str, list[str]] = defaultdict(list)
     for scenario in fixture["scenarios"]:
         for reference in scenario["evidence"]:
@@ -37,12 +39,12 @@ def references(root: Path) -> dict[str, list[str]]:
     return grouped
 
 
-def main() -> None:
-    root = Path(__file__).resolve().parent.parent
-    grouped = references(root)
+def main(root: Path | None = None) -> None:
+    target_root = root if root is not None else Path(__file__).resolve().parents[4]
+    grouped = references(target_root)
     if os.environ.get("TESTCONTAINERS_ENABLED", "").lower() != "true":
         fail("set TESTCONTAINERS_ENABLED=true to run Docker-backed recovery evidence")
-    gradle = str(root / "gradlew")
+    gradle = str(target_root / "gradlew")
     for module, tests in sorted(grouped.items()):
         command = [gradle, f":services:{module}:test"]
         for test in tests:
@@ -51,9 +53,16 @@ def main() -> None:
         # module-wide JaCoCo gate is enforced by make ci; applying it here would
         # fail before the named recovery assertions run because unselected tests
         # are necessarily uncovered.
-        command.extend(["-DTESTCONTAINERS_ENABLED=true", "--no-daemon", "-x", "jacocoTestCoverageVerification"])
+        command.extend(
+            ["-DTESTCONTAINERS_ENABLED=true", "--no-daemon", "-x", "jacocoTestCoverageVerification"]
+        )
         print("running:", " ".join(command), flush=True)
-        subprocess.run(command, cwd=root, check=True, env={**os.environ, "TESTCONTAINERS_ENABLED": "true"})
+        subprocess.run(
+            command,
+            cwd=target_root,
+            check=True,
+            env={**os.environ, "TESTCONTAINERS_ENABLED": "true"},
+        )
     print(f"recovery evidence run passed: {sum(len(tests) for tests in grouped.values())} named tests")
 
 

@@ -4,9 +4,9 @@
   "scripts": {
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build --configuration production",
-    "generate:client": "node scripts/generate-admin-client.mjs",
-    "check:material": "node scripts/check-admin-material.mjs",
-    "check:runtime": "node scripts/check-admin-runtime.mjs"
+    "generate:client": "uv run --project ../../../tools --locked python -m portal_tools.frontend.generate_client",
+    "check:material": "uv run --project ../../../tools --locked python -m portal_tools.frontend.check_material",
+    "check:runtime": "uv run --project ../../../tools --locked python -m portal_tools.frontend.check_runtime"
   },
   "dependencies": {
     "@angular/animations": "^22.0.0",

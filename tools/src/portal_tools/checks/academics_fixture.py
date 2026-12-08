@@ -1,34 +1,71 @@
-#!/usr/bin/env python3
 """Validate the synthetic university/college academic aggregate fixture."""
+
 from __future__ import annotations
 
 import json
 import re
 import sys
 from pathlib import Path
-
+from typing import NoReturn
 
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-FORBIDDEN = re.compile(r"email|phone|aadhaar|apaar|password|secret|token|document[-_ ]?content", re.I)
+FORBIDDEN = re.compile(
+    r"email|phone|aadhaar|apaar|password|secret|token|document[-_ ]?content",
+    re.IGNORECASE,
+)
 EXPECTED_AGGREGATES = [
-    "academic-year", "term", "programme", "curriculum", "course", "offering",
-    "registration", "attendance-session", "attendance-mark",
+    "academic-year",
+    "term",
+    "programme",
+    "curriculum",
+    "course",
+    "offering",
+    "registration",
+    "attendance-session",
+    "attendance-mark",
 ]
 EXPECTED_EVENTS = [
-    "academic.year.created", "academic.term.created", "academic.programme.created",
-    "academic.curriculum.created", "academic.course.created", "academic.offering.created",
-    "academic.registration.created", "attendance.session.created", "attendance.marked",
+    "academic.year.created",
+    "academic.term.created",
+    "academic.programme.created",
+    "academic.curriculum.created",
+    "academic.course.created",
+    "academic.offering.created",
+    "academic.registration.created",
+    "attendance.session.created",
+    "attendance.marked",
 ]
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     raise SystemExit(f"academics fixture check failed: {message}")
+
+
+def resolve_source_path(repo_root: Path, rel_path: str) -> Path | None:
+    if not rel_path:
+        return None
+    candidates = [repo_root / rel_path]
+    if rel_path.endswith(".java"):
+        candidates.append(repo_root / (rel_path.removesuffix(".java") + ".kt"))
+        for java_dir, kotlin_dir in (
+            ("/src/main/java/", "/src/main/kotlin/"),
+            ("/src/test/java/", "/src/test/kotlin/"),
+        ):
+            if java_dir in rel_path:
+                candidates.append(
+                    repo_root
+                    / (rel_path.replace(java_dir, kotlin_dir).removesuffix(".java") + ".kt")
+                )
+    return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
 def main(root: Path) -> None:
     fixture_path = root / "fixtures" / "academics-setup.json"
     fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
-    if fixture.get("synthetic") is not True or fixture.get("expected", {}).get("syntheticOnly") is not True:
+    if (
+        fixture.get("synthetic") is not True
+        or fixture.get("expected", {}).get("syntheticOnly") is not True
+    ):
         fail("fixture must be explicitly synthetic")
 
     awarding = fixture.get("awardingInstitution", {})
@@ -62,7 +99,11 @@ def main(root: Path) -> None:
     if [event.get("afterAggregate") for event in events] != EXPECTED_AGGREGATES:
         fail("events do not follow aggregate command order")
 
-    expected_scope = {"inactive-curriculum", "cross-institution-curriculum", "cross-institution-registration"}
+    expected_scope = {
+        "inactive-curriculum",
+        "cross-institution-curriculum",
+        "cross-institution-registration",
+    }
     assertions = fixture.get("scopeAssertions", [])
     if {assertion.get("name") for assertion in assertions} != expected_scope:
         fail("institution-scope assertions are incomplete")
@@ -71,18 +112,30 @@ def main(root: Path) -> None:
 
     for reference in fixture.get("evidence", []):
         path, separator, symbol = reference.partition("#")
-        evidence_path = root.parent / path
-        if not separator or not evidence_path.is_file() or symbol not in evidence_path.read_text(encoding="utf-8"):
+        evidence_path = resolve_source_path(root.parent, path)
+        if (
+            not separator
+            or evidence_path is None
+            or symbol not in evidence_path.read_text(encoding="utf-8")
+        ):
             fail(f"missing named evidence: {reference}")
 
     if FORBIDDEN.search(json.dumps(fixture, sort_keys=True)):
         fail("fixture contains a prohibited personal-data or secret field")
     expected = fixture.get("expected", {})
-    if (not expected.get("aggregateOrder") or not expected.get("eventOrder")
-            or not expected.get("institutionScope") or not expected.get("universityWithTwoColleges")):
+    if (
+        not expected.get("aggregateOrder")
+        or not expected.get("eventOrder")
+        or not expected.get("institutionScope")
+        or not expected.get("universityWithTwoColleges")
+    ):
         fail("fixture expectations are incomplete")
-    print("academics fixture passed: university, two colleges, ordered aggregates/events, and scope assertions")
+    print(
+        "academics fixture passed: university, two colleges, ordered aggregates/events, "
+        "and scope assertions"
+    )
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent.parent / "contracts"))
+    default_root = Path(__file__).resolve().parents[4] / "contracts"
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else default_root)

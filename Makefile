@@ -13,7 +13,6 @@ OPENSPEC ?= openspec
 NODE ?= node
 PYTHON ?= python3
 UV ?= uv
-RUBY ?= ruby
 TAIL ?= 100
 HEALTH_ATTEMPTS ?= 20
 HEALTH_WAIT ?= 10
@@ -45,9 +44,9 @@ endef
 help: ## Show the canonical workflow targets.
 	awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## / {printf "%-24s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# `doctor` is read-only, needs Bash, ripgrep, Node, Python, uv, Ruby, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
+# `doctor` is read-only, needs Bash, ripgrep, Node, Python, uv, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
 doctor: ## Check the supported local toolchain without changing repository or Docker state.
-	for tool in bash awk find curl rg "$(NODE)" "$(PYTHON)" "$(UV)" "$(RUBY)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
+	for tool in bash awk find curl rg "$(NODE)" "$(PYTHON)" "$(UV)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
 		command -v "$$tool" >/dev/null || { echo "missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	test -x "$(GRADLE)" || { echo "Gradle wrapper is not executable: $(GRADLE)" >&2; exit 1; }
@@ -56,54 +55,54 @@ doctor: ## Check the supported local toolchain without changing repository or Do
 	"$(firstword $(COMPOSE))" version >/dev/null
 	"$(UV)" --version >/dev/null
 	"$(OPENSPEC)" --version >/dev/null
-	echo "doctor passed: Java 25+, Gradle wrapper, Docker Compose, OpenSpec, Node, Python, uv, and Ruby"
+	echo "doctor passed: Java 25+, Gradle wrapper, Docker Compose, OpenSpec, Node, Python, and uv"
 
-# `contracts` is read-only, needs Node/Python/Ruby, is safe for CI, and proves JSON/YAML syntax, refs, schemas, fixtures, and ownership.
+# `contracts` is read-only, needs Python/uv, is safe for CI, and proves JSON/YAML syntax, refs, schemas, fixtures, and ownership.
 contracts: ## Validate contracts, schemas, fixtures, references, and ownership.
-	bash scripts/verify-contracts.sh
+	$(UV) run --project tools --locked python -m portal_tools.checks.verify_contracts
 
 # `errors` is read-only and validates the governed error catalog before code or contract checks consume it.
 errors: ## Validate the governed error catalog and reporting policy.
-	$(RUBY) scripts/check-error-catalog.rb contracts
+	$(UV) run --project tools --locked python -m portal_tools.checks.error_catalog contracts
 
 # `imports` is read-only and checks Java/Kotlin source for fully qualified references outside package/import declarations.
 imports: ## Enforce imported package references in JVM source.
-	$(RUBY) scripts/check-package-references.rb
+	$(UV) run --project tools --locked python -m portal_tools.checks.package_references
 
 security-config: ## Verify JWT trust configuration fails closed outside the local profile.
-	$(RUBY) scripts/check-security-config.rb
+	$(UV) run --project tools --locked python -m portal_tools.checks.security_config
 
 security-matrix: ## Verify the checked-in tenant, MFA, privacy, expiry, immutability, and redaction matrix.
-	bash scripts/check-security-matrix.sh
+	$(UV) run --project tools --locked python -m portal_tools.checks.security_matrix
 
-# `privacy` is read-only, needs Node and Ruby, is safe for CI, and proves the privacy inventory and synthetic acceptance fixture remain coherent.
+# `privacy` is read-only, needs Python/uv, is safe for CI, and proves the privacy inventory and synthetic acceptance fixture remain coherent.
 privacy: ## Validate privacy contracts and synthetic privacy acceptance evidence.
-	bash scripts/verify-privacy.sh
+	$(UV) run --project tools --locked python -m portal_tools.checks.privacy
 
-# `architecture` is read-only, needs ripgrep, is safe for CI, and proves service persistence and dependency boundaries.
+# `architecture` is read-only, needs Python/uv, is safe for CI, and proves service persistence and dependency boundaries.
 architecture: ## Check service ownership and cross-service dependency boundaries.
-	bash scripts/verify-architecture.sh
+	$(UV) run --project tools --locked python -m portal_tools.checks.architecture
 
 # `telemetry` is read-only, needs ripgrep and Node, is safe for CI, and proves the privacy-safe telemetry defaults and smoke fixture.
 telemetry: ## Validate telemetry defaults and the PII-free smoke fixture.
 	bash scripts/verify-telemetry.sh
 
-# `format` is read-only, needs ripgrep, is safe for CI, and proves the repository has no trailing whitespace.
+# `format` is read-only, needs Python/uv, is safe for CI, and proves the repository has no trailing whitespace.
 format: ## Check repository formatting invariants.
-	bash scripts/verify-format.sh
+	$(UV) run --project tools --locked python -m portal_tools.checks.format
 
 # `openspec` is read-only, needs the OpenSpec CLI, is safe for CI, and proves all OpenSpec artifacts pass strict validation.
 openspec: ## Run strict OpenSpec validation.
 	"$(OPENSPEC)" validate --all --strict --no-interactive
 
 kotlin-migration-baseline: ## Verify the frozen pre-migration inventory and contract fixture hashes.
-	$(PYTHON) scripts/check-kotlin-migration-boundary.py --mode baseline
+	$(UV) run --project tools --locked python -m portal_tools.checks.kotlin_migration_boundary --mode baseline
 
 kotlin-runtime-contracts: ## Verify Kotlin package, coroutine, and telemetry safety boundaries.
-	$(PYTHON) scripts/check-kotlin-runtime-contracts.py
+	$(UV) run --project tools --locked python -m portal_tools.checks.kotlin_runtime_contracts
 
 kotlin-migration-strict: ## Fail if any in-scope Java source remains after the Kotlin cutover.
-	$(PYTHON) scripts/check-kotlin-migration-boundary.py --mode strict
+	$(UV) run --project tools --locked python -m portal_tools.checks.kotlin_migration_boundary --mode strict
 
 native-image-capability: ## Report whether a real native-image toolchain is available.
 	bash scripts/check-native-image-capability.sh
@@ -119,7 +118,7 @@ integration-test: ## Run PostgreSQL migration and reliability integration tests.
 
 # `recovery-evidence` requires Docker and runs every named synthetic failure/recovery test in the catalog.
 recovery-evidence: ## Run the checked-in recovery evidence matrix.
-	TESTCONTAINERS_ENABLED=true $(PYTHON) scripts/run-recovery-evidence.py
+	TESTCONTAINERS_ENABLED=true $(UV) run --project tools --locked python -m portal_tools.checks.run_recovery_evidence
 
 # `build` writes only ignored Gradle output, needs Java 25+, is safe for CI, and proves the complete Gradle build succeeds.
 build: ## Build all services and artifacts.

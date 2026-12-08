@@ -8,9 +8,9 @@
 
 ## 2. Host-side gates and frontend tooling
 
-- [ ] 2.1 Port the Ruby and shell validators and move existing Python checks by caller group. Update Make, hooks where needed, fixture references and docs. Verify `make imports` and affected Make targets, including invalid YAML, missing evidence, and rejected security configuration.
-- [ ] 2.2 Switch existing CI calls in the same commit as each migrated command and retire repository Ruby setup when its last caller is gone. Verify the delivery matrix check, lock validation and each affected CI entry point.
-- [ ] 2.3 Port admin generators and checks behind the existing npm names. Verify generated TypeScript parity after the provenance path update, the three npm commands and the production frontend build.
+- [x] 2.1 Port the Ruby and shell validators and move existing Python checks by caller group. Update Make, hooks where needed, fixture references and docs. Verify `make imports` and affected Make targets, including invalid YAML, missing evidence, and rejected security configuration. Evidence: ported 4 Ruby, 7 Shell, and 8 Python validators into `tools/src/portal_tools/checks/`; `make imports`, `make check`, `make kotlin-migration-strict`, `ruff check .`, and `53` pytest tests (including negative YAML alias/duplicate-key, missing evidence, and security config cases) passed.
+- [x] 2.2 Switch existing CI calls in the same commit as each migrated command and retire repository Ruby setup when its last caller is gone. Verify the delivery matrix check, lock validation and each affected CI entry point. Evidence: `Makefile` and `.github/workflows/ci.yml` switched to `uv run --project tools --locked python -m portal_tools.checks.*`, `ruby/setup-ruby` and `ruby` in `make doctor` retired, 19 superseded `scripts/*.{rb,sh,py}` deleted; `actionlint`, `uv lock --check`, and `ci_delivery_matrix` passed.
+- [x] 2.3 Port admin generators and checks behind the existing npm names. Verify generated TypeScript parity after the provenance path update, the three npm commands and the production frontend build. Evidence: ported `generate-admin-client.mjs`, `check-admin-material.mjs`, `check-admin-runtime.mjs` to `tools/src/portal_tools/frontend/` and deleted `.mjs` files; `npm run generate:client`, `npm run check:material`, `npm run check:runtime`, `npm run build`, and `test_frontend_tooling.py` passed.
 
 ## 3. Delivery flows
 
