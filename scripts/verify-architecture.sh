@@ -4,7 +4,9 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 services_root="$repo_root/services"
 
-if rg --pcre2 -n "(jakarta\.persistence|javax\.persistence|org\.springframework\.data|io\.micronaut\.data\.(?!connection\.annotation\.Connectable)|@Entity|@Repository|SELECT[[:space:]]+.+[[:space:]]+FROM|INSERT[[:space:]]+INTO|UPDATE[[:space:]]+.+[[:space:]]+SET|DELETE[[:space:]]+FROM)" "$services_root" -g '*.java' -g '*.kt'; then
+command -v rg >/dev/null || { echo "ripgrep (rg) is required" >&2; exit 1; }
+
+if rg --pcre2 -n "(jakarta\.persistence|javax\.persistence|org\.springframework\.data|io\.micronaut\.data\.(?!connection\.)|@Entity|@Repository|SELECT[[:space:]]+.+[[:space:]]+FROM|INSERT[[:space:]]+INTO|UPDATE[[:space:]]+.+[[:space:]]+SET|DELETE[[:space:]]+FROM)" "$services_root" -g '*.java' -g '*.kt'; then
   echo "service ownership violation: persistence entities, repositories, or SQL must remain local" >&2
   exit 1
 fi

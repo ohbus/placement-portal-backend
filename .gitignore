@@ -1,6 +1,7 @@
 .gradle/
 build/
 **/build/
+services/*/bin/
 .gradle-output.lock/
 .idea/
 *.iml

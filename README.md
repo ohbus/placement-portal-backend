@@ -37,3 +37,9 @@ checksum and CycloneDX evidence.
 
 The OpenSpec change remains the source of truth for domain and UI acceptance;
 the Compose core/full modes cover every implemented application service.
+
+The Kotlin/Micronaut migration is complete (tracked in
+[`openspec/changes/migrate-java-to-kotlin-micronaut/`](openspec/changes/migrate-java-to-kotlin-micronaut/)).
+All in-scope services, libraries, tests, and the migration runner are Kotlin
+targeting JVM 25 under `com.subhrodip.placementportal.<service>`, with zero Java
+sources permitted in scope under `make kotlin-migration-strict`.

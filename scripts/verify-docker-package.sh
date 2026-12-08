@@ -13,8 +13,13 @@ while IFS= read -r service; do
   if [[ "$service" == *-migration ]]; then
     docker run --rm --entrypoint /bin/sh "$image" -c '
       set -eu
-      test -s /app/migration-runner.jar
-      sha256sum /app/migration-runner.jar | awk "match(\$1, /^[a-f0-9]{64}$/) && \$2 == \"/app/migration-runner.jar\" { found=1 } END { exit(found ? 0 : 1) }"
+      jar=$(find /app/migration-lib -maxdepth 1 -type f -name "migration-runner*.jar" -print -quit)
+      test -n "$jar"
+      test -s "$jar"
+      lib_jar=$(find /app/lib -maxdepth 1 -type f -name "*.jar" -print -quit)
+      test -n "$lib_jar"
+      test -s "$lib_jar"
+      sha256sum /app/migration-lib/*.jar | awk "match(\$1, /^[a-f0-9]{64}$/) { found=1 } !match(\$1, /^[a-f0-9]{64}$/) { bad=1 } END { exit((found && !bad) ? 0 : 1) }"
     '
   else
     docker run --rm --entrypoint /bin/sh "$image" -c "

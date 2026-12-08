@@ -17,6 +17,18 @@ def fail(message: str) -> None:
     raise SystemExit(f"synthetic journey check failed: {message}")
 
 
+def resolve_source_path(repo_root: Path, rel_path: str) -> Path | None:
+    if not rel_path:
+        return None
+    candidates = [repo_root / rel_path]
+    if rel_path.endswith(".java"):
+        candidates.append(repo_root / (rel_path.removesuffix(".java") + ".kt"))
+        for java_dir, kotlin_dir in (("/src/main/java/", "/src/main/kotlin/"), ("/src/test/java/", "/src/test/kotlin/")):
+            if java_dir in rel_path:
+                candidates.append(repo_root / (rel_path.replace(java_dir, kotlin_dir).removesuffix(".java") + ".kt"))
+    return next((candidate for candidate in candidates if candidate.is_file()), None)
+
+
 def main(root: Path) -> None:
     path = root / "fixtures" / "synthetic-journey.json"
     fixture = json.loads(path.read_text(encoding="utf-8"))
@@ -40,9 +52,10 @@ def main(root: Path) -> None:
             fail(f"stage id is missing or duplicated: {stage.get('name')}")
         ids.add(stage["id"])
         evidence = stage.get("evidence", "").split("#", 1)
-        if len(evidence) != 2 or not (root.parent / evidence[0]).is_file():
+        evidence_path = resolve_source_path(root.parent, evidence[0]) if len(evidence) == 2 else None
+        if evidence_path is None:
             fail(f"missing evidence file for {stage.get('name')}")
-        if evidence[1] not in (root.parent / evidence[0]).read_text(encoding="utf-8"):
+        if evidence[1] not in evidence_path.read_text(encoding="utf-8"):
             fail(f"missing named evidence for {stage.get('name')}")
         endpoint = stage.get("endpoint", "")
         controller = {
@@ -51,7 +64,10 @@ def main(root: Path) -> None:
             "finance-service": "services/finance-service/src/main/java/com/subhrodip/placementportal/finance/FinanceController.java",
             "assessment-result-service": "services/assessment-result-service/src/main/java/com/subhrodip/placementportal/assessment/AssessmentController.java",
         }[stage["service"]]
-        source = (root.parent / controller).read_text(encoding="utf-8")
+        controller_path = resolve_source_path(root.parent, controller)
+        if controller_path is None:
+            fail(f"missing controller source for {stage['service']}")
+        source = controller_path.read_text(encoding="utf-8")
         method, route = endpoint.split(" ", 1)
         base_match = re.search(r'@Controller\("([^"]+)"\)', source)
         if not base_match:
@@ -62,9 +78,10 @@ def main(root: Path) -> None:
             fail(f"endpoint is not declared by its owner: {endpoint}")
     for assertion in fixture.get("securityAssertions", []):
         evidence = assertion.get("evidence", "").split("#", 1)
-        if not (root.parent / evidence[0]).is_file():
+        evidence_path = resolve_source_path(root.parent, evidence[0])
+        if evidence_path is None:
             fail(f"missing security evidence for {assertion.get('name')}")
-        if len(evidence) == 2 and evidence[1] not in (root.parent / evidence[0]).read_text(encoding="utf-8"):
+        if len(evidence) == 2 and evidence[1] not in evidence_path.read_text(encoding="utf-8"):
             fail(f"missing named security evidence for {assertion.get('name')}")
     encoded = json.dumps(fixture, sort_keys=True)
     if FORBIDDEN.search(encoded):

@@ -40,16 +40,20 @@ enabled and a live telemetry assertion. It also checks every built application
 and migration image contains its packaged runtime entrypoint inside Docker;
 `make package-smoke` remains a separate host-built checksum/SBOM artifact gate.
 
-New Java code must use the `com.subhrodip.placementportal` base package and
-the Gradle group `com.subhrodip`; this applies to service code, tests, and
-generated application entry points.
+All Kotlin code must use the `com.subhrodip.placementportal.<service>` package
+and the Gradle group `com.subhrodip`; this applies to service code, tests, and
+generated application entry points. The Kotlin/Micronaut migration is complete:
+all in-scope services, libraries, tests, and the migration runner are Kotlin
+targeting JVM 25, with zero Java sources permitted in scope under
+`make kotlin-migration-strict`.
 
 Use imports for every referenced package or type. Fully qualified package names
 are allowed only in `package` and `import` declarations; the `make imports`
 check enforces this for Java and Kotlin source.
 
-The configured Java toolchain is 25. Install or configure a Java 25 toolchain
-before compiling service code; the internal wrapper resolves Gradle 9.9.1.
+The configured Java toolchain is 25 and the Kotlin compiler targets JVM 25.
+Install or configure a Java 25 toolchain before compiling service code; the
+internal wrapper resolves Gradle 9.9.1.
 
 `make check` remains Docker-free for ordinary local validation. `make ci` is
 the complete CI-equivalent gate and includes the build, self-checks, and

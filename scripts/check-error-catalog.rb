@@ -41,17 +41,28 @@ raise "transportDefaults are missing" unless transport_defaults.is_a?(Array) && 
 raise "unsupported default transport" unless transport_defaults.all? { |transport| allowed_transports.include?(transport) }
 repository_root = File.expand_path("..", root)
 
-runtime_path = File.join(repository_root, "libs", "errors", "src", "main", "java",
-                         "com", "subhrodip", "placementportal", "errors", "ErrorCatalog.java")
+java_runtime_path = File.join(repository_root, "libs", "errors", "src", "main", "java",
+                              "com", "subhrodip", "placementportal", "errors", "ErrorCatalog.java")
+kotlin_runtime_path = File.join(repository_root, "libs", "errors", "src", "main", "kotlin",
+                                "com", "subhrodip", "placementportal", "errors", "ErrorCatalog.kt")
+runtime_path = File.file?(kotlin_runtime_path) ? kotlin_runtime_path : java_runtime_path
 runtime_source = File.read(runtime_path)
-default_metadata = runtime_source.match(
-  /return define\(code,\s*numericCode,\s*errorName,\s*title,\s*safeDetail,\s*messageKey,\s*httpStatus,\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",/m
-)
+default_metadata = if runtime_path.end_with?(".kt")
+                     runtime_source.match(
+                       /private fun define\(.*?= define\(.*?,\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*severity,/m
+                     )
+                   else
+                     runtime_source.match(
+                       /return define\(code,\s*numericCode,\s*errorName,\s*title,\s*safeDetail,\s*messageKey,\s*httpStatus,\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",/m
+                     )
+                   end
 raise "runtime catalog defaults are missing" unless default_metadata
 runtime_defaults = default_metadata.captures
 
-runtime_definitions = runtime_source.scan(
+definition_pattern = runtime_path.end_with?(".kt") ?
+  /@JvmField\s+val\s+\w+\s*=\s*define\((.*?)\)\n/m :
   /public static final ErrorDefinition \w+ = define\((.*?)\);/m
+runtime_definitions = runtime_source.scan(definition_pattern
 ).map do |(body)|
   fields = body.gsub(/\s+/, " ").match(
     /"([^"]+)",\s*(\d+),\s*"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*(\d+),\s*(?:"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*)?ErrorSeverity\.([A-Z]+),\s*RetryPolicy\.([A-Z_]+),\s*DisclosurePolicy\.([A-Z_]+),\s*ErrorLayer\.([A-Z_]+),\s*ErrorCategory\.([A-Z_]+)\s*\z/

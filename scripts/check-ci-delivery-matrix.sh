@@ -54,8 +54,14 @@ if '--build-arg NATIVE_BINARY="native-staging/${{ matrix.service }}/${{ matrix.s
     raise SystemExit("native OCI build must receive the staged executable path")
 if 'run: rm -rf "native-staging/${{ matrix.service }}"' not in workflow_text:
     raise SystemExit("native CI matrix must always remove temporary executable staging")
+if 'sha256sum' not in workflow_text or 'native-checksum-${{ matrix.service }}-${{ matrix.arch }}.sha256' not in workflow_text:
+    raise SystemExit("native CI matrix is missing executable checksum evidence")
 if "ARG NATIVE_BINARY" not in native_dockerfile_text or 'COPY "${NATIVE_BINARY}" "/app/bin/${SERVICE}"' not in native_dockerfile_text:
     raise SystemExit("native OCI Dockerfile must copy the CI-provided staged executable")
+if "needs: [contract-and-structure, delivery-evidence, native-evidence]" not in workflow_text:
+    raise SystemExit("recovery evidence must wait for delivery and native matrices")
+if "needs: [contract-and-structure, delivery-evidence, native-evidence, recovery-evidence]" not in workflow_text:
+    raise SystemExit("full verification must wait for recovery evidence")
 
 matrix = re.search(r"artifact:\n(?P<body>(?:\s+- .+\n)+)", workflow_text)
 if not matrix:

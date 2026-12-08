@@ -11,6 +11,13 @@ def fail(message: str) -> None:
     raise SystemExit(f"recovery evidence check failed: {message}")
 
 
+def resolve_evidence_path(repo_root: Path, source: str) -> Path:
+    source_path = repo_root / source
+    if not source_path.is_file() and "/src/test/java/" in source and source.endswith(".java"):
+        return repo_root / (source.replace("/src/test/java/", "/src/test/kotlin/").removesuffix(".java") + ".kt")
+    return source_path
+
+
 def main(root: Path) -> None:
     path = root / "fixtures" / "recovery-evidence.json"
     fixture = json.loads(path.read_text(encoding="utf-8"))
@@ -37,7 +44,7 @@ def main(root: Path) -> None:
             source, separator, method = reference.partition("#")
             if not separator or not method:
                 fail(f"evidence must name a test method: {reference}")
-            source_path = root.parent / source
+            source_path = resolve_evidence_path(root.parent, source)
             if not source_path.is_file():
                 fail(f"missing evidence file: {source}")
             if method not in source_path.read_text(encoding="utf-8"):

@@ -22,10 +22,15 @@ def references(root: Path) -> dict[str, list[str]]:
             source, method = reference.split("#", 1)
             source_path = root / source
             marker = "/src/test/java/"
+            if not source_path.is_file() and marker in source:
+                source = source.replace(marker, "/src/test/kotlin/").removesuffix(".java") + ".kt"
+                source_path = root / source
+                marker = "/src/test/kotlin/"
             if marker not in source:
-                fail(f"test source is not under src/test/java: {source}")
+                fail(f"test source is not under src/test/java or src/test/kotlin: {source}")
             module = source.split("/", 2)[1]
-            qualified = source.split(marker, 1)[1].removesuffix(".java").replace("/", ".")
+            suffix = ".java" if source.endswith(".java") else ".kt"
+            qualified = source.split(marker, 1)[1].removesuffix(suffix).replace("/", ".")
             grouped[module].append(f"{qualified}.{method}")
             if not source_path.is_file() or method not in source_path.read_text(encoding="utf-8"):
                 fail(f"missing named evidence method: {reference}")

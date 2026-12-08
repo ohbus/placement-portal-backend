@@ -24,7 +24,7 @@ INIT_SERVICES := kafka-init minio-init
 MIGRATION_SERVICES := platform-access-migration admissions-student-migration academics-attendance-migration finance-migration assessment-result-migration communication-migration document-migration audit-migration analytics-migration admin-db-init admin-migration
 TELEMETRY_SERVICES := prometheus grafana tempo loki alloy alertmanager postgres-exporter
 
-.PHONY: help doctor contracts errors imports security-config security-matrix privacy architecture telemetry format openspec test integration-test recovery-evidence build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke
+.PHONY: help doctor contracts errors imports security-config security-matrix privacy architecture telemetry format openspec kotlin-runtime-contracts kotlin-migration-baseline kotlin-migration-strict test integration-test recovery-evidence build clean projects self-checks check ci compose-config infra-up infra-up-telemetry infra-health infra-logs infra-down stack-up stack-health stack-e2e stack-logs stack-down core-up full-up full-down core-verification full-verification docker-runtime-evidence package package-smoke
 
 # Serialize only commands that can mutate this checkout's shared Gradle output.
 # `mkdir` is the portable atomic lock primitive; EXIT cleanup also runs on the
@@ -94,6 +94,15 @@ format: ## Check repository formatting invariants.
 openspec: ## Run strict OpenSpec validation.
 	"$(OPENSPEC)" validate --all --strict --no-interactive
 
+kotlin-migration-baseline: ## Verify the frozen pre-migration inventory and contract fixture hashes.
+	$(PYTHON) scripts/check-kotlin-migration-boundary.py --mode baseline
+
+kotlin-runtime-contracts: ## Verify Kotlin package, coroutine, and telemetry safety boundaries.
+	$(PYTHON) scripts/check-kotlin-runtime-contracts.py
+
+kotlin-migration-strict: ## Fail if any in-scope Java source remains after the Kotlin cutover.
+	$(PYTHON) scripts/check-kotlin-migration-boundary.py --mode strict
+
 native-image-capability: ## Report whether a real native-image toolchain is available.
 	bash scripts/check-native-image-capability.sh
 
@@ -127,7 +136,7 @@ self-checks: ## Run foundation reliability and audit privacy self-checks.
 	$(call run-gradle-locked,"$(GRADLE)" :services:platform-runtime:foundationSelfCheck :services:audit-service:privacySelfCheck)
 
 # `check` is Docker-free and read-only apart from ignored Gradle output; it needs the validation toolchain plus Java 25+, is safe for CI, and is the repository validation gate.
-check: format errors imports security-config security-matrix contracts privacy architecture telemetry openspec test ## Run the Docker-free repository validation gate.
+check: format errors imports security-config security-matrix contracts privacy architecture telemetry kotlin-runtime-contracts openspec test ## Run the Docker-free repository validation gate.
 	@echo "repository check passed"
 
 # `ci` writes only ignored Gradle output; it needs the full validation toolchain, Java 25+, and Docker for the required Testcontainers reliability proof.

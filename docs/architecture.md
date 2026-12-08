@@ -2,9 +2,12 @@
 
 The backend is a Gradle monorepo of coarse-grained Micronaut services. Each service owns its database, migrations, repositories, authorization decisions, tests, and operational documentation. Services communicate through versioned REST or Kafka contracts; they never query another service's database.
 
-The canonical Gradle group is `com.subhrodip`; Java implementation and test
-packages use `com.subhrodip.placementportal.<service>`. Do not introduce the
-any pre-canonical namespace.
+The canonical Gradle group is `com.subhrodip`; Kotlin implementation and test
+packages use `com.subhrodip.placementportal.<service>`. Do not introduce any
+pre-canonical namespace. The Kotlin/Micronaut migration is complete: all
+in-scope services, libraries, tests, and the migration runner are Kotlin
+targeting JVM 25, with zero Java sources permitted in scope under
+`make kotlin-migration-strict`.
 
 ## Service boundaries
 

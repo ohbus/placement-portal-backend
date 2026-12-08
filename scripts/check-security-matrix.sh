@@ -75,7 +75,12 @@ evidence = {
     ),
 }
 for relative, needles in evidence.items():
-    _, text = load(relative)
+    path = root / relative
+    if not path.is_file() and "/src/test/java/" in relative:
+        kotlin_relative = relative.replace("/src/test/java/", "/src/test/kotlin/").removesuffix(".java") + ".kt"
+        path = root / kotlin_relative
+        relative = kotlin_relative
+    _, text = load(str(path.relative_to(root)))
     for needle in needles:
         require(text, needle, relative)
 
