@@ -44,7 +44,7 @@ university and two colleges. It also records inactive/cross-institution
 rejection expectations. Validate its scope and ordering evidence with:
 
 ```shell
-python3 scripts/check-academics-fixture.py contracts
+uv run --project tools --locked python -m portal_tools.checks.academics_fixture contracts
 ```
 
 Successful mutations write an audit row and a non-PII outbox event in the same
