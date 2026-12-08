@@ -24,8 +24,8 @@ import java.util.UUID
 class PrivacyController(private val service: PrivacyRuntimeService) {
     @Post("/privacy/verifications")
     fun verify(
-        @Body command: PrivacyDtos.VerificationCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.VerificationCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -39,48 +39,48 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
 
     @Post("/privacy/requests/access")
     fun access(
-        @Body command: PrivacyDtos.RequestCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.RequestCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = submit("ACCESS", command, idempotencyKey, correlationId, authentication)
 
     @Post("/privacy/requests/portability")
     fun portability(
-        @Body command: PrivacyDtos.RequestCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.RequestCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = submit("PORTABILITY", command, idempotencyKey, correlationId, authentication)
 
     @Post("/privacy/requests/rectification")
     fun rectification(
-        @Body command: PrivacyDtos.RequestCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.RequestCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = submit("RECTIFICATION", command, idempotencyKey, correlationId, authentication)
 
     @Post("/privacy/requests/restriction")
     fun restriction(
-        @Body command: PrivacyDtos.RequestCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.RequestCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = submit("RESTRICTION", command, idempotencyKey, correlationId, authentication)
 
     @Post("/privacy/requests/objection")
     fun objection(
-        @Body command: PrivacyDtos.RequestCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.RequestCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = submit("OBJECTION", command, idempotencyKey, correlationId, authentication)
 
     @Post("/privacy/requests/erasure-anonymization")
     fun erasure(
-        @Body command: PrivacyDtos.RequestCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.RequestCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = submit("ERASURE", command, idempotencyKey, correlationId, authentication)
@@ -119,8 +119,8 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
 
     @Post("/privacy/consents/withdraw")
     fun withdrawConsent(
-        @Body command: PrivacyDtos.ConsentWithdrawalCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
+        @Body @Nullable command: PrivacyDtos.ConsentWithdrawalCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -147,9 +147,9 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
     @Post("/admin/privacy/requests/{requestId}/approve")
     fun approve(
         @PathVariable requestId: UUID,
-        @Body command: PrivacyDtos.AdminCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.AdminCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = decide(requestId, true, command, idempotencyKey, reason, correlationId, authentication)
@@ -157,9 +157,9 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
     @Post("/admin/privacy/requests/{requestId}/reject")
     fun reject(
         @PathVariable requestId: UUID,
-        @Body command: PrivacyDtos.AdminCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.AdminCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = decide(requestId, false, command, idempotencyKey, reason, correlationId, authentication)
@@ -192,9 +192,9 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
     @Post("/admin/privacy/requests/{requestId}/export")
     fun export(
         @PathVariable requestId: UUID,
-        @Body command: PrivacyDtos.ExportCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.ExportCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -217,7 +217,7 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
     fun download(
         @PathVariable requestId: UUID,
         @PathVariable artifactId: UUID,
-        @Header("X-Download-Capability") capability: String?,
+        @Header("X-Download-Capability") @Nullable capability: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -231,27 +231,27 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
 
     @Post("/admin/privacy/notices")
     fun notices(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = governance("privacy-notices", command, idempotencyKey, reason, correlationId, authentication)
 
     @Post("/admin/privacy/policies")
     fun policies(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = governance("privacy-policies", command, idempotencyKey, reason, correlationId, authentication)
 
     @Post("/admin/privacy/retention-policies")
     fun retentionPolicies(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -259,27 +259,27 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
 
     @Post("/admin/privacy/holds")
     fun holds(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = governance("privacy-holds", command, idempotencyKey, reason, correlationId, authentication)
 
     @Post("/admin/privacy/transfers")
     fun transfers(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = governance("privacy-transfers", command, idempotencyKey, reason, correlationId, authentication)
 
     @Post("/admin/privacy/processing-activities")
     fun processingActivities(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -287,27 +287,27 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
 
     @Post("/admin/privacy/dpias")
     fun dpias(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = governance("privacy-dpias", command, idempotencyKey, reason, correlationId, authentication)
 
     @Post("/admin/privacy/breaches")
     fun breaches(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> = governance("privacy-breaches", command, idempotencyKey, reason, correlationId, authentication)
 
     @Post("/admin/privacy/data-inventory")
     fun dataInventory(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =
@@ -315,9 +315,9 @@ class PrivacyController(private val service: PrivacyRuntimeService) {
 
     @Post("/admin/privacy/consent-records")
     fun consentRecords(
-        @Body command: PrivacyDtos.GovernanceCommand?,
-        @Header("Idempotency-Key") idempotencyKey: String?,
-        @Header("X-Access-Reason") reason: String?,
+        @Body @Nullable command: PrivacyDtos.GovernanceCommand?,
+        @Header("Idempotency-Key") @Nullable idempotencyKey: String?,
+        @Header("X-Access-Reason") @Nullable reason: String?,
         @Header("X-Correlation-Id") @Nullable correlationId: UUID?,
         authentication: Authentication?,
     ): HttpResponse<*> =

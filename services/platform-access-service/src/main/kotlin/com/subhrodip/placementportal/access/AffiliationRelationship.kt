@@ -2,8 +2,10 @@ package com.subhrodip.placementportal.access
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
+import io.micronaut.serde.annotation.Serdeable
 import java.util.UUID
 
+@Serdeable
 data class AffiliationRelationship @JsonCreator constructor(
     @param:JsonProperty("relationshipId") val relationshipId: UUID,
     @param:JsonProperty("institutionId") val institutionId: UUID,

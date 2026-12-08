@@ -1,5 +1,8 @@
 package com.subhrodip.placementportal.access
 
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
 data class CampusPage(
     val items: List<Campus>,
     val limit: Int,

@@ -1,5 +1,6 @@
 package com.subhrodip.placementportal.audit
 
+import io.micronaut.serde.annotation.Serdeable
 import jakarta.inject.Singleton
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -271,6 +272,7 @@ open class AuditIngestionService(private val dataSource: DataSource) {
 
     data class IngestResult(val status: IngestStatus, val eventId: UUID)
 
+    @Serdeable
     data class AuditEvent(
         val eventId: UUID?,
         val actorId: String?,

@@ -1,5 +1,8 @@
 package com.subhrodip.placementportal.access
 
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
 data class RelationshipPage(
     val items: List<AffiliationRelationship>,
     val limit: Int,

@@ -3,9 +3,11 @@ package com.subhrodip.placementportal.academics
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
 import io.micronaut.core.annotation.Introspected
+import io.micronaut.serde.annotation.Serdeable
 import java.time.Instant
 import java.util.UUID
 
+@Serdeable
 @Introspected
 data class AcademicResult @JsonCreator constructor(
     @param:JsonProperty("id") val id: UUID,

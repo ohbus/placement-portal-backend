@@ -1,8 +1,10 @@
 package com.subhrodip.placementportal.access
 
+import io.micronaut.serde.annotation.Serdeable
 import java.time.Instant
 import java.util.UUID
 
+@Serdeable
 data class AuditRecord(
     val auditId: UUID,
     val actorIssuer: String?,
