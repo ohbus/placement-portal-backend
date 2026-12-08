@@ -26,3 +26,5 @@ tools/.venv/
 tools/.ruff_cache/
 tools/.pytest_cache/
 **/__pycache__/
+
+services/admin-service/frontend/.angular/
