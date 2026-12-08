@@ -6,22 +6,9 @@ import re
 from pathlib import Path
 
 from portal_tools.checks._common import default_repo_root, dig, load_yaml_strict
+from portal_tools.delivery._common import APP_SERVICES
 
-EXPECTED_SERVICES = frozenset(
-    {
-        "gateway-service",
-        "platform-access-service",
-        "admissions-student-service",
-        "academics-attendance-service",
-        "finance-service",
-        "assessment-result-service",
-        "communication-service",
-        "document-service",
-        "audit-service",
-        "analytics-service",
-        "admin-service",
-    }
-)
+EXPECTED_SERVICES = frozenset(APP_SERVICES)
 
 
 def _require_non_empty(path: Path) -> str:
@@ -50,8 +37,6 @@ def run(repo_root: Path) -> None:
         workflow_text,
     ):
         raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
-    if workflow_text.count("sudo apt-get install --no-install-recommends -y ripgrep") < 2:
-        raise SystemExit("CI jobs running repository checks must install ripgrep")
     if (
         workflow_text.count(
             "GRADLE_OPTS: -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1 "
@@ -70,7 +55,7 @@ def run(repo_root: Path) -> None:
         raise SystemExit("native CI matrix must cover amd64 and arm64 runners")
     if "infra/docker/native-service.Dockerfile" not in workflow_text:
         raise SystemExit("native CI matrix is missing native OCI image packaging")
-    if "verify-native-container.sh" not in workflow_text:
+    if "portal_tools.delivery.native_container" not in workflow_text:
         raise SystemExit("native CI matrix is missing bounded container startup verification")
     if (
         "HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD kill -0 1"
@@ -80,7 +65,7 @@ def run(repo_root: Path) -> None:
             "native OCI Dockerfile must use a portable bounded liveness healthcheck"
         )
     if (
-        'verify-native-artifact.sh "${{ matrix.service }}" '
+        'portal_tools.delivery.native_artifact "${{ matrix.service }}" '
         '"services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" '
         '"${{ matrix.arch }}"'
     ) not in workflow_text:

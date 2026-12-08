@@ -30,8 +30,6 @@ jobs:
           node-version: '22'
       - name: Install OpenSpec CLI
         run: npm install --global --no-fund --no-audit @fission-ai/openspec@1.15.0
-      - name: Install ripgrep
-        run: sudo apt-get update -qq && sudo apt-get install --no-install-recommends -y ripgrep
       - run: uv run --project tools --locked python -m portal_tools.checks.ci_delivery_matrix
       - name: Verify uv lockfile
         run: uv lock --check --project tools
@@ -105,7 +103,7 @@ jobs:
       - run: docker compose -p ci-oci -f compose.yaml --profile app build "${{ matrix.artifact }}"
         if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
       - name: Verify OCI runtime and startup package
-        run: bash scripts/verify-oci-artifact.sh "ci-oci-${{ matrix.artifact }}" "${{ matrix.artifact }}"
+        run: uv run --project tools --locked python -m portal_tools.delivery.oci_artifact "ci-oci-${{ matrix.artifact }}" "${{ matrix.artifact }}"
         if: matrix.artifact != 'jvm' && matrix.artifact != 'admin-ui'
 
   native-evidence:
@@ -152,7 +150,7 @@ jobs:
       - name: Build native executable
         run: ./gradlew ":services:${{ matrix.service }}:nativeCompile" --no-daemon
       - name: Verify native executable artifact
-        run: bash scripts/verify-native-artifact.sh "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" "${{ matrix.arch }}"
+        run: uv run --project tools --locked python -m portal_tools.delivery.native_artifact "${{ matrix.service }}" "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" "${{ matrix.arch }}"
       - name: Stage native executable for Docker context
         run: |
           mkdir -p "native-staging/${{ matrix.service }}"
@@ -183,7 +181,7 @@ jobs:
           > "native-checksum-${{ matrix.service }}-${{ matrix.arch }}.sha256"
       - name: Verify native container process startup
         run: >-
-          bash scripts/verify-native-container.sh
+          uv run --project tools --locked python -m portal_tools.delivery.native_container
           "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
           "ci-native-${{ matrix.service }}-${{ matrix.arch }}"
       - name: Upload native executable and image metadata
@@ -219,8 +217,6 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: gradle
-      - name: Install ripgrep
-        run: sudo apt-get update -qq && sudo apt-get install --no-install-recommends -y ripgrep
       - run: make full-verification
       - name: Verify checkout remains clean after Docker verification
         run: test -z "$(git status --porcelain --untracked-files=all)"

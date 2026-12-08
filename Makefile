@@ -44,9 +44,9 @@ endef
 help: ## Show the canonical workflow targets.
 	awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## / {printf "%-24s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# `doctor` is read-only, needs Bash, ripgrep, Node, Python, uv, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
+# `doctor` is read-only, needs Bash, Node, Python, uv, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
 doctor: ## Check the supported local toolchain without changing repository or Docker state.
-	for tool in bash awk find curl rg "$(NODE)" "$(PYTHON)" "$(UV)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
+	for tool in bash awk find curl "$(NODE)" "$(PYTHON)" "$(UV)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
 		command -v "$$tool" >/dev/null || { echo "missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	test -x "$(GRADLE)" || { echo "Gradle wrapper is not executable: $(GRADLE)" >&2; exit 1; }
@@ -83,9 +83,9 @@ privacy: ## Validate privacy contracts and synthetic privacy acceptance evidence
 architecture: ## Check service ownership and cross-service dependency boundaries.
 	$(UV) run --project tools --locked python -m portal_tools.checks.architecture
 
-# `telemetry` is read-only, needs ripgrep and Node, is safe for CI, and proves the privacy-safe telemetry defaults and smoke fixture.
+# `telemetry` is read-only, needs Python/uv, is safe for CI, and proves the privacy-safe telemetry defaults and smoke fixture.
 telemetry: ## Validate telemetry defaults and the PII-free smoke fixture.
-	bash scripts/verify-telemetry.sh
+	$(UV) run --project tools --locked python -m portal_tools.delivery.telemetry
 
 # `format` is read-only, needs Python/uv, is safe for CI, and proves the repository has no trailing whitespace.
 format: ## Check repository formatting invariants.
@@ -105,7 +105,7 @@ kotlin-migration-strict: ## Fail if any in-scope Java source remains after the K
 	$(UV) run --project tools --locked python -m portal_tools.checks.kotlin_migration_boundary --mode strict
 
 native-image-capability: ## Report whether a real native-image toolchain is available.
-	bash scripts/check-native-image-capability.sh
+	$(UV) run --project tools --locked python -m portal_tools.delivery.native_capability
 
 # `test` is read-only apart from ignored Gradle cache/build output, needs Java 25+, is safe for CI, and proves all configured service tests pass.
 test: ## Run all Gradle service tests.
@@ -144,11 +144,9 @@ check: format errors imports security-config security-matrix contracts privacy a
 ci: doctor check build self-checks integration-test ## Run the authoritative CI-equivalent gate.
 	@echo "CI gate passed"
 
-# `compose-config` is read-only, needs Docker Compose and Python, is safe for CI, and proves the core, application, and telemetry Compose configuration resolves with health-gated topology.
+# `compose-config` is read-only, needs Docker Compose and Python/uv, is safe for CI, and proves the core, application, and telemetry Compose configuration resolves with health-gated topology.
 compose-config: ## Validate the local Compose configuration.
-	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry config --format json | \
-	$(PYTHON) -c 'import json, sys; services = json.load(sys.stdin)["services"]; long_running = "$(CORE_SERVICES) $(APP_SERVICES) $(TELEMETRY_SERVICES)".split(); migrations = "$(MIGRATION_SERVICES)".split(); missing = [service for service in long_running if service not in services or "healthcheck" not in services[service]]; missing_migrations = [service for service in migrations if service not in services or services[service].get("restart") != "no"]; implicit = [(service, dependency) for service, definition in services.items() for dependency, condition in definition.get("depends_on", {}).items() if not isinstance(condition, dict) or condition.get("condition", "service_started") == "service_started"]; invalid_tmpfs = [(service, mount) for service, definition in services.items() for mount in definition.get("tmpfs", []) if not mount.startswith("/")]; errors = ([f"invalid tmpfs mount: {service} -> {mount}" for service, mount in invalid_tmpfs] + [f"missing healthcheck: {service}" for service in missing] + [f"migration is not one-shot: {service}" for service in missing_migrations] + [f"implicit service_started dependency: {service} -> {dependency}" for service, dependency in implicit]); print("\n".join(errors), file=sys.stderr) if errors else None; raise SystemExit(1 if errors else 0)'
-	echo "compose configuration passed"
+	COMPOSE_PROJECT_NAME="$(COMPOSE_PROJECT_NAME)" COMPOSE_FILE="$(COMPOSE_FILE)" $(UV) run --project tools --locked python -m portal_tools.delivery.compose_config
 
 # `infra-up` mutates local Docker containers and named volumes but not repository files; it needs Docker Compose and is not a CI validation target. Success means the core stack was requested.
 infra-up: ## Start the core local infrastructure stack.
@@ -217,7 +215,7 @@ stack-health: ## Verify the local application services are reachable.
 	done
 
 stack-e2e: stack-up stack-health ## Run the authenticated synthetic gateway-to-Kafka application journey.
-	bash scripts/stack-e2e.sh
+	$(UV) run --project tools --locked python -m portal_tools.delivery.stack_e2e
 
 stack-logs: ## Show recent application service logs.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app logs --tail="$(TAIL)" gateway-service platform-access-service
@@ -235,19 +233,16 @@ full-down: ## Remove only this project's full stack and named volumes.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry down --volumes --remove-orphans
 
 core-verification: ## Rebuild, verify, exercise, and tear down an isolated core stack.
-	FULL_TELEMETRY=false bash scripts/full-verification.sh
+	FULL_TELEMETRY=false $(UV) run --project tools --locked python -m portal_tools.delivery.full_verification
 
 package: ## Build JVM artifacts and emit checksums plus a CycloneDX evidence file.
-	$(call run-gradle-locked,bash scripts/package-artifacts.sh)
+	$(UV) run --project tools --locked python -m portal_tools.delivery.package_artifacts
 
 package-smoke: package ## Verify a packaged application artifact has checksum and SBOM evidence.
-	test -s build/package-evidence/checksums.sha256
-	test -s build/package-evidence/bom.json
-	$(NODE) -e 'const b=require("./build/package-evidence/bom.json"); if (b.bomFormat !== "CycloneDX" || !Array.isArray(b.components) || !b.components.some(c => c.type === "library" && c.purl && c.hashes?.some(h => h.alg === "SHA-256" && /^[a-f0-9]{64}$$/.test(h.content)))) process.exit(1)'
-	echo "package smoke passed"
+	$(UV) run --project tools --locked python -m portal_tools.delivery.package_artifacts --smoke
 
 full-verification: ## Rebuild, verify, exercise, and tear down an isolated full stack.
-	bash scripts/full-verification.sh
+	$(UV) run --project tools --locked python -m portal_tools.delivery.full_verification
 
 docker-runtime-evidence: ## Verify the running application containers are hardened Docker runtimes.
-	bash scripts/verify-docker-runtime.sh
+	COMPOSE_PROJECT_NAME="$(COMPOSE_PROJECT_NAME)" COMPOSE_FILE="$(COMPOSE_FILE)" $(UV) run --project tools --locked python -m portal_tools.delivery.docker_runtime

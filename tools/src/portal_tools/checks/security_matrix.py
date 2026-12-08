@@ -14,13 +14,13 @@ REQUIRED_PRIVACY_SCENARIOS = {
 }
 
 EVIDENCE: dict[str, tuple[str, ...]] = {
-    "scripts/stack-e2e.sh": (
+    "tools/src/portal_tools/delivery/stack_e2e.py": (
         "REASON_REQUIRED",
         "assert_domain_authentication_boundaries",
         "MFA_RECENT",
     ),
     "tools/src/portal_tools/checks/contracts.py": ("FORBIDDEN", "institution", "MFA"),
-    "scripts/verify-telemetry.sh": ("query_text", "forbidden", "piiFree"),
+    "tools/src/portal_tools/delivery/telemetry.py": ("query_text", "forbidden", "piiFree"),
     "services/audit-service/src/test/java/com/subhrodip/placementportal/audit/AuditIngestionServiceTest.java": (
         "audit_events_append_only",
         "disable trigger",

@@ -188,6 +188,35 @@ def test_ci_delivery_matrix_fails_on_missing_artifact(tmp_path: Path) -> None:
         ci_delivery_matrix.run(tmp_path)
 
 
+def test_ci_delivery_matrix_rejects_missing_native_verification_steps(tmp_path: Path) -> None:
+    """Verify ci_delivery_matrix rejects missing native container or artifact verification."""
+    _copy_files(
+        REPO_ROOT,
+        tmp_path,
+        [
+            ".github/workflows/ci.yml",
+            "infra/compose/docker-compose.yml",
+            "infra/docker/native-service.Dockerfile",
+        ],
+    )
+    ci_yml = tmp_path / ".github/workflows/ci.yml"
+    original = ci_yml.read_text(encoding="utf-8")
+
+    ci_yml.write_text(
+        original.replace("portal_tools.delivery.native_container", "removed_container_check"),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="missing bounded container startup verification"):
+        ci_delivery_matrix.run(tmp_path)
+
+    ci_yml.write_text(
+        original.replace("portal_tools.delivery.native_artifact", "removed_artifact_check"),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="missing architecture-specific executable verification"):
+        ci_delivery_matrix.run(tmp_path)
+
+
 def test_error_catalog_rejects_mismatch_duplicate_and_missing_runbook(tmp_path: Path) -> None:
     """Verify error_catalog fails closed on runtime mismatch, duplicates, and missing runbooks."""
     _copy_files(

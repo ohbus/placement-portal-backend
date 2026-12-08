@@ -73,17 +73,17 @@
     {
       "name": "missing-reason",
       "expected": "ACCESS_REASON_REQUIRED",
-      "evidence": "scripts/stack-e2e.sh"
+      "evidence": "tools/src/portal_tools/delivery/stack_e2e.py"
     },
     {
       "name": "invalid-bearer",
       "expected": "HTTP_401",
-      "evidence": "scripts/stack-e2e.sh"
+      "evidence": "tools/src/portal_tools/delivery/stack_e2e.py"
     },
     {
       "name": "domain-service-unauthenticated",
       "expected": "HTTP_401",
-      "evidence": "scripts/stack-e2e.sh#assert_domain_authentication_boundaries"
+      "evidence": "tools/src/portal_tools/delivery/stack_e2e.py#assert_domain_authentication_boundaries"
     },
     {
       "name": "cross-tenant-transcript",
@@ -95,7 +95,7 @@
     "gatewayExposed": ["/api/v1/health", "/api/v1/topology"],
     "domainStages": "direct-service-integration-evidence",
     "gatewayDomainJourney": "not-claimed",
-    "composeDomainJourney": "scripts/stack-e2e.sh#assert_full_domain_journey"
+    "composeDomainJourney": "tools/src/portal_tools/delivery/stack_e2e.py#assert_full_domain_journey"
   },
   "expected": {
     "oneInstitution": true,
