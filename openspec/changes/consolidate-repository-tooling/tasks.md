@@ -2,10 +2,9 @@
 
 ## 1. Baseline and tooling
 
-- [ ] 1.1 Inventory tracked executables and inline CLI bodies across Make, hooks, CI, Gradle, npm, Compose, images, contracts and docs. Record callers, supported inputs, evidence and intentional native launchers. Reconcile this inventory against the Kotlin migration and capture current gate results and representative failure outputs.
-- [ ] 1.2 Add the locked uv project and Ruff under `tools/`. Document the pinned toolchain and verify clean macOS and Linux setups, a stale-lock failure, and no new root environment or cache paths.
-
-- [ ] 1.3 Provision pinned uv in each consuming CI job before its first migrated caller lands. Verify the contract, delivery, native, recovery and full-verification jobs have uv before direct or Make-driven invocation.
+- [x] 1.1 Inventory tracked executables and inline CLI bodies across Make, hooks, CI, Gradle, npm, Compose, images, contracts and docs. Record callers, supported inputs, evidence and intentional native launchers. Reconcile this inventory against the Kotlin migration and capture current gate results and representative failure outputs. Evidence: reconciled inventory covers all `100755` executables, Ruby/Node/Python/Shell helpers, inline CLI bodies, and intentional native launchers (`gradlew`, `openspec`, `ng`, `001-extensions.sql`, healthchecks); `make doctor`, `make check`, `make compose-config`, `scripts/check-ci-delivery-matrix.sh`, and `check-kotlin-runtime-contracts.py` passed while representative negative fixtures (`--mode baseline`, bad runtime contract, nonexistent Compose project) failed closed.
+- [x] 1.2 Add the locked uv project and Ruff under `tools/`. Document the pinned toolchain and verify clean macOS and Linux setups, a stale-lock failure, and no new root environment or cache paths. Evidence: `tools/` (`pyproject.toml`, `uv.lock`, `.python-version`, `.gitignore`, `portal_tools/`, `tests/test_smoke.py`), `Makefile` `doctor`, `.gitignore`, `.dockerignore`, and `docs/development.md` updated; `uv lock --check --project tools`, `uv run --directory tools --locked ruff check .`, `uv run --project tools --locked pytest tools/tests/` (3 passed), and temp stale-lock rejection passed with zero root caches/venvs.
+- [x] 1.3 Provision pinned uv in each consuming CI job before its first migrated caller lands. Verify the contract, delivery, native, recovery and full-verification jobs have uv before direct or Make-driven invocation. Evidence: `.github/workflows/ci.yml` pins `astral-sh/setup-uv@v5` (`0.12.17`, `tools/uv.lock` cache) in all 5 jobs plus `uv lock --check`, `ruff`, and `pytest` in `contract-and-structure`; `actionlint` and `scripts/check-ci-delivery-matrix.sh` passed.
 
 ## 2. Host-side gates and frontend tooling
 

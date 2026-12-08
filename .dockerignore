@@ -7,3 +7,7 @@
 **/dist
 .DS_Store
 *.iml
+tools/.venv/
+tools/.ruff_cache/
+tools/.pytest_cache/
+**/__pycache__/

@@ -15,6 +15,11 @@ jobs:
       GRADLE_OPTS: -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1 -Djunit.jupiter.execution.parallel.enabled=false
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,6 +36,12 @@ jobs:
         with:
           ruby-version: '3.3'
       - run: bash scripts/check-ci-delivery-matrix.sh
+      - name: Verify uv lockfile
+        run: uv lock --check --project tools
+      - name: Lint Python tooling
+        run: uv run --directory tools --locked ruff check .
+      - name: Test Python tooling
+        run: uv run --project tools --locked pytest tools/tests/
       - run: make ci
 
   delivery-evidence:
@@ -64,6 +75,11 @@ jobs:
           - analytics-migration
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -128,6 +144,11 @@ jobs:
             platform: linux/arm64
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
       - uses: graalvm/setup-graalvm@v1
         with:
           java-version: '25'
@@ -194,6 +215,11 @@ jobs:
       GRADLE_OPTS: -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1 -Djunit.jupiter.execution.parallel.enabled=false
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -216,6 +242,11 @@ jobs:
       GRADLE_OPTS: -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1 -Djunit.jupiter.execution.parallel.enabled=false
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

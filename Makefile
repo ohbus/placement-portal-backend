@@ -12,6 +12,7 @@ COMPOSE_ARGS ?= -p $(COMPOSE_PROJECT_NAME) -f $(COMPOSE_FILE)
 OPENSPEC ?= openspec
 NODE ?= node
 PYTHON ?= python3
+UV ?= uv
 RUBY ?= ruby
 TAIL ?= 100
 HEALTH_ATTEMPTS ?= 20
@@ -44,17 +45,18 @@ endef
 help: ## Show the canonical workflow targets.
 	awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## / {printf "%-24s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-# `doctor` is read-only, needs Bash, ripgrep, Node, Python, Ruby, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
+# `doctor` is read-only, needs Bash, ripgrep, Node, Python, uv, Ruby, Java 25+, Docker Compose, and OpenSpec, and is safe for CI. Success prints the detected toolchain.
 doctor: ## Check the supported local toolchain without changing repository or Docker state.
-	for tool in bash awk find curl rg "$(NODE)" "$(PYTHON)" "$(RUBY)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
+	for tool in bash awk find curl rg "$(NODE)" "$(PYTHON)" "$(UV)" "$(RUBY)" java "$(firstword $(COMPOSE))" "$(firstword $(OPENSPEC))"; do \
 		command -v "$$tool" >/dev/null || { echo "missing required tool: $$tool" >&2; exit 1; }; \
 	done
 	test -x "$(GRADLE)" || { echo "Gradle wrapper is not executable: $(GRADLE)" >&2; exit 1; }
 	java_major="$$(java -version 2>&1 | awk -F '"' '/version/ { print $$2 + 0; exit }')"; \
 	test "$${java_major:-0}" -ge 25 || { echo "Java 25+ is required; found $${java_major:-unknown}" >&2; exit 1; }
 	"$(firstword $(COMPOSE))" version >/dev/null
+	"$(UV)" --version >/dev/null
 	"$(OPENSPEC)" --version >/dev/null
-	echo "doctor passed: Java 25+, Gradle wrapper, Docker Compose, OpenSpec, Node, Python, and Ruby"
+	echo "doctor passed: Java 25+, Gradle wrapper, Docker Compose, OpenSpec, Node, Python, uv, and Ruby"
 
 # `contracts` is read-only, needs Node/Python/Ruby, is safe for CI, and proves JSON/YAML syntax, refs, schemas, fixtures, and ownership.
 contracts: ## Validate contracts, schemas, fixtures, references, and ownership.

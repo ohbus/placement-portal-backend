@@ -55,6 +55,17 @@ The configured Java toolchain is 25 and the Kotlin compiler targets JVM 25.
 Install or configure a Java 25 toolchain before compiling service code; the
 internal wrapper resolves Gradle 9.9.1.
 
+Repository Python tooling lives in `tools/` (`portal-tools`) using Python 3.13
+(pinned in `tools/.python-version`) and `uv` (`0.12.17`). All Python virtualenvs
+and caches stay under `tools/` rather than the repository root. Verify and run
+the locked tooling environment with:
+
+```bash
+uv lock --check --project tools
+uv run --directory tools --locked ruff check .
+uv run --project tools --locked pytest tools/tests/
+```
+
 `make check` remains Docker-free for ordinary local validation. `make ci` is
 the complete CI-equivalent gate and includes the build, self-checks, and
 Docker-backed integration proof.
@@ -89,4 +100,5 @@ Keep detailed execution state in the OpenSpec task tracker; do not create a seco
 - `contracts/` — shared contracts only.
 - `build-logic/` — Gradle conventions.
 - `infra/` — local and delivery support.
+- `tools/` — locked Python 3.13 repository tooling (`portal-tools`).
 - `docs/` — detailed documentation and orchestration.

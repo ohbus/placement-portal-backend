@@ -20,3 +20,9 @@ infra/**/data/
 infra/**/secrets/
 *.p12
 *.jks
+
+# Python tooling caches and virtualenv
+tools/.venv/
+tools/.ruff_cache/
+tools/.pytest_cache/
+**/__pycache__/
