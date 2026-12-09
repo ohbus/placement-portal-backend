@@ -288,6 +288,9 @@ afterEvaluate {
     if (plugins.hasPlugin("application")) {
         catalog?.findLibrary("snakeyaml")
             ?.ifPresent { dependency -> dependencies.add("runtimeOnly", dependency) }
+        if (project.path.startsWith(":services:")) {
+            dependencies.add("implementation", project(":libs:healthcheck"))
+        }
     }
     if (!plugins.hasPlugin("application") && hasMainSources) {
         configureCoverage(enforceGeneralThresholds = false)

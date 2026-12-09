@@ -6,6 +6,7 @@ rootProject.name = "placement-portal-backend"
 
 include(
     ":libs:errors",
+    ":libs:healthcheck",
     ":infra:migration-runner",
     ":services:platform-runtime",
     ":services:gateway-service",

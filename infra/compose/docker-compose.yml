@@ -33,7 +33,7 @@ services:
       keycloak: { condition: service_healthy }
     ports: ["8080:8080"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8080"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -70,7 +70,7 @@ services:
       platform-access-migration: { condition: service_completed_successfully }
     ports: ["8081:8081"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8081"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -118,7 +118,7 @@ services:
       kafka-init: { condition: service_completed_successfully }
     ports: ["8082:8082"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8082"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -166,7 +166,7 @@ services:
       kafka-init: { condition: service_completed_successfully }
     ports: ["8083:8083"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8083"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -216,7 +216,7 @@ services:
       keycloak: { condition: service_healthy }
     ports: ["8084:8084"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8084"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -265,7 +265,7 @@ services:
       keycloak: { condition: service_healthy }
     ports: ["8085:8085"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8085; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8085"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -317,7 +317,7 @@ services:
       mailpit: { condition: service_healthy }
     ports: ["8086:8086"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8086; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8086"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -366,7 +366,7 @@ services:
       clamav: { condition: service_healthy }
     ports: ["8087:8087"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8087; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8087"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -420,7 +420,7 @@ services:
       minio-init: { condition: service_completed_successfully }
     ports: ["8088:8088"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8088; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8088"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -470,7 +470,7 @@ services:
       keycloak: { condition: service_healthy }
     ports: ["8089:8089"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8089; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8089"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -517,7 +517,7 @@ services:
       admin-migration: { condition: service_completed_successfully }
     ports: ["8090:8090"]
     healthcheck:
-      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090; printf \"GET /api/v1/health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \" 200 \" <&3'"]
+      test: ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*", "com.subhrodip.placementportal.health.Healthcheck", "8090"]
       interval: 10s
       timeout: 5s
       retries: 20

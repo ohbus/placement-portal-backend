@@ -1,5 +1,8 @@
 package com.subhrodip.placementportal.gateway
 
+import com.subhrodip.placementportal.health.Healthcheck
+import kotlin.system.exitProcess
+
 import com.subhrodip.placementportal.errors.ProblemDetails
 import io.micronaut.runtime.Micronaut
 import io.micronaut.serde.annotation.SerdeImport
@@ -9,6 +12,9 @@ import io.micronaut.serde.annotation.SerdeImport
 object Application {
     @JvmStatic
     fun main(args: Array<String>) {
+        if (args.contains("--healthcheck")) {
+            exitProcess(Healthcheck.probe(defaultPort = 8080))
+        }
         Micronaut.run(Application::class.java, *args)
     }
 }
