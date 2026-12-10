@@ -21,7 +21,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name != github.repository
     steps:
       - name: Checkout trusted master only
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: master
           fetch-depth: 0
