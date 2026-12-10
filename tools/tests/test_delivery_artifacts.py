@@ -530,7 +530,9 @@ def test_docker_package_checks_infra_init_services_with_python(
 
 
 def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> None:
-    """verify_docker_package runs python3/script checks for infra/init services."""
+    """verify_docker_package: shell checks for infra/init, tar inspection for Distroless."""
+    from portal_tools.delivery._common import TarMember
+
     compose_payload = {
         "services": {
             "postgres": {"build": {"context": "../.."}},
@@ -542,6 +544,24 @@ def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> 
         }
     }
     docker_scripts: dict[str, str] = {}
+    tar_inspected: list[str] = []
+
+    def fake_inspect_tar(image: str) -> list[TarMember]:
+        tar_inspected.append(image)
+        if "gateway-service" in image:
+            return [
+                TarMember("opt/java/bin/java", 0o755, 100, "a" * 64),
+                TarMember("app/main-class", 0o444, 50, "b" * 64),
+                TarMember("app/lib/healthcheck-0.1.0.jar", 0o644, 100, "d" * 64),
+                TarMember("app/lib/gateway-service-0.1.0.jar", 0o644, 500, "c" * 64),
+            ]
+        if "audit-migration" in image:
+            return [
+                TarMember("opt/java/bin/java", 0o755, 100, "a" * 64),
+                TarMember("app/migration-lib/migration-runner-0.1.0.jar", 0o644, 500, "e" * 64),
+                TarMember("app/lib/audit-service-0.1.0.jar", 0o644, 500, "f" * 64),
+            ]
+        return []
 
     def fake_run_capture(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         if "config" in cmd:
@@ -560,17 +580,112 @@ def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> 
         raise AssertionError(f"unexpected command: {cmd}")
 
     monkeypatch.setattr(docker_package, "run_capture", fake_run_capture)
+    monkeypatch.setattr(docker_package, "inspect_image_tar_members", fake_inspect_tar)
     monkeypatch.setattr(
         docker_package, "require_compose_args", lambda **_kw: ["docker", "compose"]
     )
     docker_package.verify_docker_package()
 
+    # infra/init services use shell checks
     assert "/opt/portal-infra/postgres_init.py" in docker_scripts["img-postgres"]
     assert "/opt/portal-infra/postgres_init.py" in docker_scripts["img-admin-db-init"]
     assert "/opt/portal-infra/kafka_init.py" in docker_scripts["img-kafka-init"]
     assert "/opt/portal-infra/minio_init.py" in docker_scripts["img-minio-init"]
-    assert "/app/bin/gateway-service" in docker_scripts["img-gateway-service"]
-    assert "/app/migration-lib" in docker_scripts["img-audit-migration"]
+    # Distroless services must NOT use /bin/sh — use tar inspection only
+    assert "img-gateway-service" not in docker_scripts, "gateway-service must not use /bin/sh"
+    assert "img-audit-migration" not in docker_scripts, "audit-migration must not use /bin/sh"
+    assert "img-gateway-service" in tar_inspected
+    assert "img-audit-migration" in tar_inspected
+
+
+def test_docker_package_verify_distroless_rejects_missing_healthcheck_jar(
+    monkeypatch: Any,
+) -> None:
+    """verify_distroless_package fails closed when healthcheck jar is absent."""
+    from portal_tools.delivery._common import TarMember
+    members = [
+        TarMember("opt/java/bin/java", 0o755, 100, "a" * 64),
+        TarMember("app/main-class", 0o444, 50, "b" * 64),
+        TarMember("app/lib/gateway-service-0.1.0.jar", 0o644, 500, "c" * 64),
+        # healthcheck jar intentionally absent
+    ]
+    monkeypatch.setattr(docker_package, "inspect_image_tar_members", lambda _img: members)
+    with pytest.raises(SystemExit) as exc:
+        docker_package.verify_distroless_package("img-gateway-service", "gateway-service")
+    assert exc.value.code != 0
+
+
+def test_docker_package_verify_distroless_rejects_missing_main_class(
+    monkeypatch: Any,
+) -> None:
+    """verify_distroless_package fails closed when app/main-class is absent."""
+    from portal_tools.delivery._common import TarMember
+    members = [
+        TarMember("opt/java/bin/java", 0o755, 100, "a" * 64),
+        TarMember("app/lib/healthcheck-0.1.0.jar", 0o644, 100, "d" * 64),
+        TarMember("app/lib/gateway-service-0.1.0.jar", 0o644, 500, "c" * 64),
+        # app/main-class intentionally absent
+    ]
+    monkeypatch.setattr(docker_package, "inspect_image_tar_members", lambda _img: members)
+    with pytest.raises(SystemExit) as exc:
+        docker_package.verify_distroless_package("img-gateway-service", "gateway-service")
+    assert exc.value.code != 0
+
+
+def test_docker_package_verify_distroless_passes_valid_jvm_image(
+    monkeypatch: Any,
+) -> None:
+    """verify_distroless_package passes for a fully compliant JVM app image."""
+    from portal_tools.delivery._common import TarMember
+    members = [
+        TarMember("opt/java/bin/java", 0o755, 100, "a" * 64),
+        TarMember("app/main-class", 0o444, 50, "b" * 64),
+        TarMember("app/lib/healthcheck-0.1.0.jar", 0o644, 100, "d" * 64),
+        TarMember("app/lib/gateway-service-0.1.0.jar", 0o644, 500, "c" * 64),
+    ]
+    monkeypatch.setattr(docker_package, "inspect_image_tar_members", lambda _img: members)
+    docker_package.verify_distroless_package("img-gateway-service", "gateway-service")  # must not raise
+
+
+def test_inspect_image_tar_members_rejects_shell_in_distroless(
+    monkeypatch: Any,
+) -> None:
+    """inspect_image_tar_members fails closed when bin/sh is found in the image."""
+    import io
+    import subprocess as sp
+    import tarfile as tf_mod
+
+    from portal_tools.delivery._common import inspect_image_tar_members
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> sp.CompletedProcess[str]:
+        if cmd[:2] == ["docker", "create"]:
+            r: sp.CompletedProcess[str] = sp.CompletedProcess(cmd, 0, "fake-ctr\n", "")
+            return r
+        if cmd[:2] == ["docker", "rm"]:
+            return sp.CompletedProcess(cmd, 0, "", "")
+        raise AssertionError(f"unexpected: {cmd}")
+
+    buf = io.BytesIO()
+    with tf_mod.open(fileobj=buf, mode="w") as tf:
+        for name in ["opt/java/bin/java", "bin/sh", "app/main-class"]:
+            data = b"x" * 10
+            info = tf_mod.TarInfo(name=name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    buf.seek(0)
+
+    class _FakePopen:
+        stdout = buf
+        returncode = 0
+        def wait(self) -> int:
+            return 0
+
+    monkeypatch.setattr(sp, "run", fake_run)
+    monkeypatch.setattr(sp, "Popen", lambda *_a, **_kw: _FakePopen())
+
+    with pytest.raises(SystemExit) as exc:
+        inspect_image_tar_members("img-gateway-service")
+    assert exc.value.code != 0
 
 
 def test_docker_runtime_validates_hardened_container() -> None:

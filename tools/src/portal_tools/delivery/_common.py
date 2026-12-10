@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 from typing import NoReturn
 
@@ -92,3 +94,76 @@ def run_capture(
         message = f"{error_prefix}: {detail}" if error_prefix else detail
         fail(message)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Distroless image tar inspection
+# ---------------------------------------------------------------------------
+
+class TarMember:
+    """Lightweight record for a single entry in a docker export tar stream."""
+
+    __slots__ = ("mode", "name", "sha256", "size")
+
+    def __init__(self, name: str, mode: int, size: int, sha256: str | None) -> None:
+        self.name = name
+        self.mode = mode
+        self.size = size
+        self.sha256 = sha256
+
+
+_SHELL_PATHS: frozenset[str] = frozenset({
+    "bin/sh", "bin/bash", "usr/bin/bash", "usr/bin/sh",
+})
+
+
+def inspect_image_tar_members(image: str) -> list[TarMember]:
+    """Export a container filesystem as a tar stream and return all member records.
+
+    Uses docker create + docker export (streamed), then docker rm -f in finally.
+    Fails closed if any shell binary (bin/sh, bin/bash) is found in a Distroless image.
+    """
+    create_res = subprocess.run(
+        ["docker", "create", image],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if create_res.returncode != 0:
+        fail(f"{image}: docker create failed: {create_res.stderr.strip()}")
+    container_id = create_res.stdout.strip()
+
+    members: list[TarMember] = []
+    try:
+        export_proc = subprocess.Popen(
+            ["docker", "export", container_id],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        assert export_proc.stdout is not None
+        with tarfile.open(fileobj=export_proc.stdout, mode="r|") as tf:
+            for member in tf:
+                sha: str | None = None
+                if member.isfile() and member.size > 0:
+                    f_obj = tf.extractfile(member)
+                    if f_obj is not None:
+                        sha = hashlib.sha256(f_obj.read()).hexdigest()
+                members.append(TarMember(
+                    name=member.name.lstrip("./"),
+                    mode=member.mode,
+                    size=member.size,
+                    sha256=sha,
+                ))
+        export_proc.wait()
+    finally:
+        subprocess.run(
+            ["docker", "rm", "-f", container_id],
+            capture_output=True,
+            check=False,
+        )
+
+    shell_found = [m.name for m in members if m.name in _SHELL_PATHS]
+    if shell_found:
+        fail(f"{image}: Distroless image must not contain shell binaries: {shell_found}")
+
+    return members

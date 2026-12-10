@@ -1,13 +1,19 @@
-"""Verify Docker Compose packaged service and migration images."""
+"""Verify Distroless application and migration image contents via tar inspection."""
 
 from __future__ import annotations
 
 import argparse
 import json
 from collections.abc import Sequence
+from fnmatch import fnmatch
 from typing import Any
 
-from portal_tools.delivery._common import fail, require_compose_args, run_capture
+from portal_tools.delivery._common import (
+    fail,
+    inspect_image_tar_members,
+    require_compose_args,
+    run_capture,
+)
 
 INFRA_INIT_SCRIPTS: dict[str, str] = {
     "postgres": "/opt/portal-infra/postgres_init.py",
@@ -16,31 +22,61 @@ INFRA_INIT_SCRIPTS: dict[str, str] = {
     "minio-init": "/opt/portal-infra/minio_init.py",
 }
 
+_INFRA_SERVICES = frozenset(INFRA_INIT_SCRIPTS)
+
 
 def check_script_for_service(service: str) -> str:
-    """Return the `/bin/sh -c` verification script for a buildable Compose service."""
-    if service in INFRA_INIT_SCRIPTS:
-        script_path = INFRA_INIT_SCRIPTS[service]
-        return f"set -eu; python3 --version >/dev/null; test -f {script_path}; test -s {script_path}"
-    if service.endswith("-migration"):
-        return (
-            "set -eu; "
-            'jar=$(find /app/migration-lib -maxdepth 1 -type f -name "migration-runner*.jar" '
-            "-print -quit); "
-            'test -n "$jar"; test -s "$jar"; '
-            'lib_jar=$(find /app/lib -maxdepth 1 -type f -name "*.jar" -print -quit); '
-            'test -n "$lib_jar"; test -s "$lib_jar"; '
-            'sha256sum /app/migration-lib/*.jar | awk "match(\\$1, /^[a-f0-9]{64}$/) '
-            '{ found=1 } !match(\\$1, /^[a-f0-9]{64}$/) { bad=1 } END { exit((found && !bad) ? 0 : 1) }"'
+    """Return the shell verification script for infra/init services only.
+
+    App and migration services use tar inspection (verify_distroless_package); this
+    function is kept for infra/init services that run python3 images with a real shell.
+    """
+    if service not in _INFRA_SERVICES:
+        raise ValueError(
+            f"check_script_for_service only applies to infra/init services, not: {service}"
         )
-    return (
-        "set -eu; "
-        f"test -x /app/bin/{service}; "
-        "jar=$(find /app/lib -maxdepth 1 -type f -name '*.jar' -print -quit); "
-        'test -n "$jar"; test -s "$jar"; '
-        "sha256sum /app/lib/*.jar | awk 'match($1, /^[a-f0-9]{64}$/) { found=1 } "
-        "END { exit(found ? 0 : 1) }'"
-    )
+    script_path = INFRA_INIT_SCRIPTS[service]
+    return f"set -eu; python3 --version >/dev/null; test -f {script_path}; test -s {script_path}"
+
+
+def verify_distroless_package(image: str, service: str) -> None:
+    """Verify a Distroless app or migration image via docker create+export tar inspection."""
+    members = inspect_image_tar_members(image)
+    names = {m.name for m in members}
+    by_name = {m.name: m for m in members}
+
+    if service.endswith("-migration"):
+        # migration-runner jar must exist
+        if not any(fnmatch(n, "app/migration-lib/migration-runner*.jar") for n in names):
+            fail(f"{image}: missing app/migration-lib/migration-runner*.jar")
+        # at least one lib jar
+        if not any(fnmatch(n, "app/lib/*.jar") for n in names):
+            fail(f"{image}: missing app/lib/*.jar")
+        # all migration-lib jars must have non-empty sha256
+        for name, member in by_name.items():
+            if fnmatch(name, "app/migration-lib/*.jar") and (not member.sha256 or member.size == 0):
+                fail(f"{image}: {name} is empty or unreadable")
+        # jlink java binary must be present
+        if "opt/java/bin/java" not in names:
+            fail(f"{image}: missing opt/java/bin/java")
+    else:
+        # JVM app service
+        if "opt/java/bin/java" not in names:
+            fail(f"{image}: missing opt/java/bin/java")
+        if "app/main-class" not in names:
+            fail(f"{image}: missing app/main-class")
+        # healthcheck jar must be bundled
+        if not any(fnmatch(n, "app/lib/healthcheck-*.jar") for n in names):
+            fail(f"{image}: missing app/lib/healthcheck-*.jar")
+        # at least one lib jar with valid sha256
+        lib_jars = [m for n, m in by_name.items() if fnmatch(n, "app/lib/*.jar")]
+        if not lib_jars:
+            fail(f"{image}: missing app/lib/*.jar")
+        for member in lib_jars:
+            if not member.sha256 or member.size == 0:
+                fail(f"{image}: {member.name} is empty or unreadable")
+
+    print(f"Package check passed: {image}")
 
 
 def extract_build_services(config: Any) -> list[str]:
@@ -62,7 +98,7 @@ def verify_docker_package(
     project: str | None = None,
     compose_file: str | None = None,
 ) -> None:
-    """Verify every buildable Compose service has a packaged image with valid artifacts."""
+    """Verify every buildable Compose service has a valid packaged image."""
     compose_cmd = require_compose_args(project=project, compose_file=compose_file)
     config_res = run_capture(
         [*compose_cmd, "--profile", "app", "--profile", "telemetry", "config", "--format", "json"],
@@ -84,13 +120,17 @@ def verify_docker_package(
         if not image:
             fail(f"Docker package evidence missing image: {service}")
 
-        check_script = check_script_for_service(service)
-
-        run_capture(
-            ["docker", "run", "--rm", "--entrypoint", "/bin/sh", image, "-c", check_script],
-            error_prefix=f"Docker package evidence failed for {service}",
-        )
-        print(f"Docker package evidence passed: {service}")
+        if service in _INFRA_SERVICES:
+            # infra/init services have a real shell — use shell script verification
+            check_script = check_script_for_service(service)
+            run_capture(
+                ["docker", "run", "--rm", "--entrypoint", "/bin/sh", image, "-c", check_script],
+                error_prefix=f"Docker package evidence failed for {service}",
+            )
+            print(f"Docker package evidence passed: {service}")
+        else:
+            # Distroless app and migration services — use tar inspection (no shell)
+            verify_distroless_package(image, service)
 
     print("Docker-only packaged runtime evidence passed")
 
