@@ -1,6 +1,9 @@
 .git
 .gradle
 **/build
+# Allow pre-built installDist outputs for Distroless Docker builds
+!**/build/install/**/lib
+!infra/migration-runner/build/install/migration-runner/lib
 **/.idea
 **/.run
 **/node_modules
