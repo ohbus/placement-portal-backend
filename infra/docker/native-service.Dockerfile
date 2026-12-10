@@ -1,6 +1,4 @@
-# shortcut: distroless digests are placeholders; replace with live sha256 from
-#   docker buildx imagetools inspect gcr.io/distroless/cc-debian12:nonroot
-FROM gcr.io/distroless/cc-debian12:nonroot@sha256:c1b4f9d3e7c8a2b5f6e4d8c9a1b3f7e5d2c4a6b8e1f3d5c7a9b2e4f6d8c0a1
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 ARG SERVICE
 ARG PORT
 ARG NATIVE_BINARY

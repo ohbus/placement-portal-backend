@@ -1,6 +1,4 @@
-# shortcut: distroless digests are placeholders; replace with live sha256 from
-#   docker buildx imagetools inspect gcr.io/distroless/java-base-debian12:nonroot
-ARG JAVA_BASE_DISTROLESS=gcr.io/distroless/java-base-debian12:nonroot@sha256:a8e5290c5b66c0c4b04b2399e2cbeb0b8e3f83e8d45e70d7ac3c1bfbf5a6f3a2
+ARG JAVA_BASE_DISTROLESS=gcr.io/distroless/java-base-debian12:nonroot@sha256:a9930cad62d02853d7f3dede7281c4b916cbf74493c2d8d38564121aad92bf6c
 
 # ── Stage 1: build ────────────────────────────────────────────────────────────
 FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS build
