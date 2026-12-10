@@ -57,7 +57,7 @@ Every implementation task is completed in order: code, unit tests, documentation
 ## 7. End-to-End Integration & Full Stack Verification
 
 - [x] 7.1 Build local Distroless JVM service images, migration images, and at least one native Distroless image (`gateway-service` or `platform-access-service`) and run `portal_tools.delivery.oci_artifact`, `portal_tools.delivery.docker_package`, and `portal_tools.delivery.native_container` (`--network none`), verifying shell absence (`docker run --rm --entrypoint /bin/sh ...` fails), `65532:65532` ownership, and healthy HTTP `200` probe startup.
-- [ ] 7.2 Execute the full repository validation suite after all changes: `make ci`, `TESTCONTAINERS_ENABLED=true make recovery-evidence`, `make full-verification`, `make package-smoke`, `uv run --project tools --locked ruff check .`, `uv run --project tools --locked pytest tools/tests/`, `actionlint`, and `openspec validate --all --strict --no-interactive`, confirming zero untracked/dirty generated artifact drift via `git status`.
+- [x] 7.2 Execute the full repository validation suite after all changes: `make ci`, `TESTCONTAINERS_ENABLED=true make recovery-evidence`, `make full-verification`, `make package-smoke`, `uv run --project tools --locked ruff check .`, `uv run --project tools --locked pytest tools/tests/`, `actionlint`, and `openspec validate --all --strict --no-interactive`, confirming zero untracked/dirty generated artifact drift via `git status`.
 
 ## Workflow follow-up
 
