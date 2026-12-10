@@ -58,7 +58,7 @@ def run(repo_root: Path) -> None:
     if "portal_tools.delivery.native_container" not in workflow_text:
         raise SystemExit("native CI matrix is missing bounded container startup verification")
     if (
-        "HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD kill -0 1"
+        'HEALTHCHECK --interval=5s --timeout=3s --retries=6 CMD ["/app/service", "--healthcheck"]'
         not in native_dockerfile_text
     ):
         raise SystemExit(
@@ -93,7 +93,7 @@ def run(repo_root: Path) -> None:
         raise SystemExit("native CI matrix is missing executable checksum evidence")
     if (
         "ARG NATIVE_BINARY" not in native_dockerfile_text
-        or 'COPY "${NATIVE_BINARY}" "/app/bin/${SERVICE}"' not in native_dockerfile_text
+        or 'COPY --chown=65532:65532 --chmod=0555 "${NATIVE_BINARY}" /app/service' not in native_dockerfile_text
     ):
         raise SystemExit("native OCI Dockerfile must copy the CI-provided staged executable")
     if "needs: [contract-and-structure, delivery-evidence, native-evidence]" not in workflow_text:
