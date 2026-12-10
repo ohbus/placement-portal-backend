@@ -30,17 +30,17 @@ jobs:
   contract-and-structure:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.17"
           enable-cache: true
           cache-dependency-glob: "tools/uv.lock"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -66,19 +66,19 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.17"
           enable-cache: true
           cache-dependency-glob: "tools/uv.lock"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Cache SonarCloud packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.sonar/cache
           key: sonar-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -92,14 +92,14 @@ jobs:
       - name: Smoke test packaged artifacts
         run: make package-smoke
       - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: "."
           format: sarif
           output: trivy-fs.sarif
       - name: Upload Trivy SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: inputs.enable_attestations == true
         with:
           sarif_file: trivy-fs.sarif
@@ -128,18 +128,18 @@ jobs:
           echo "${{ github.event.pull_request.head.sha || github.sha }}" > sonar-fork-artifacts/head_sha.txt
       - name: Upload sonar-fork-artifacts
         if: inputs.pr_number != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sonar-fork-artifacts
           path: sonar-fork-artifacts/
           if-no-files-found: warn
       - name: Attest JARs
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "**/build/libs/*.jar"
       - name: Upload JARs and SBOMs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gradle-build-artifacts
           path: |
@@ -159,24 +159,24 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.17"
           enable-cache: true
           cache-dependency-glob: "tools/uv.lock"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
           driver-opts: |
             image=moby/buildkit:latest
       - name: Set up GHA Docker cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/.buildx-cache
           key: buildx-jvm-${{ runner.os }}-${{ github.sha }}
@@ -219,14 +219,14 @@ jobs:
       - name: Verify Docker package artifacts
         run: uv run --project tools --locked python -m portal_tools.delivery.docker_package
       - name: Trivy OCI scan
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
           image-ref: "ci-oci-gateway-service"
           format: sarif
           output: trivy-jvm-oci.sarif
       - name: Upload Trivy OCI SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: inputs.enable_attestations == true
         with:
           sarif_file: trivy-jvm-oci.sarif
@@ -245,11 +245,11 @@ jobs:
           done
       - name: Attest JVM OCI images
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "oci-archives/*.tar.zst"
       - name: Upload OCI archives
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jvm-distroless-oci-archives
           path: |
@@ -293,13 +293,13 @@ jobs:
             platform: linux/arm64
             port: 8080
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.17"
           enable-cache: true
           cache-dependency-glob: "tools/uv.lock"
-      - uses: graalvm/setup-graalvm@v1
+      - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           java-version: "25"
           distribution: graalvm-community
@@ -337,7 +337,7 @@ jobs:
           "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
           "ci-native-${{ matrix.service }}-${{ matrix.arch }}"
       - name: Trivy native OCI scan
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
           image-ref: "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
@@ -355,7 +355,7 @@ jobs:
             > "native-archives/native-checksum-${{ matrix.service }}-${{ matrix.arch }}.sha256"
       - name: Login to GHCR
         if: inputs.publish_ghcr
-        uses: docker/login-action@v3
+        uses: docker/login-action@74a5d142397b4f367a81961aabc4f9e59f47e5e1 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -370,18 +370,18 @@ jobs:
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
       - name: Upload ghcr-digest artifact
         if: inputs.publish_ghcr
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ghcr-digest-${{ matrix.service }}-${{ matrix.arch }}
           path: native-archives/${{ matrix.service }}-${{ matrix.arch }}-inspect.json
           if-no-files-found: error
       - name: Attest native OCI image
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "native-archives/${{ matrix.service }}-${{ matrix.arch }}.tar.zst"
       - name: Upload native run artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.service }}-${{ matrix.arch }}
           path: |
@@ -399,17 +399,17 @@ jobs:
     timeout-minutes: 30
     needs: [jvm-distroless-oci, native-distroless-oci]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.17"
           enable-cache: true
           cache-dependency-glob: "tools/uv.lock"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Run recovery evidence
         run: TESTCONTAINERS_ENABLED=true make recovery-evidence
 
@@ -417,17 +417,17 @@ jobs:
     runs-on: ubuntu-latest
     needs: [contract-and-structure, jvm-distroless-oci, native-distroless-oci, recovery-evidence]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.17"
           enable-cache: true
           cache-dependency-glob: "tools/uv.lock"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Run full verification
         run: make full-verification
       - name: Verify clean checkout
