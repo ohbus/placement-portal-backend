@@ -9,7 +9,7 @@ repositories {
 
 dependencies {
     implementation("org.graalvm.buildtools:native-gradle-plugin:0.11.1")
-    implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
+    implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
     implementation("org.jetbrains.kotlin:kotlin-allopen:2.4.21")
     implementation("org.jetbrains.kotlin:kotlin-serialization:2.4.21")
     implementation("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.15")
