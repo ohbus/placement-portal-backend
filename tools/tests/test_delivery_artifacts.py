@@ -275,19 +275,21 @@ def test_oci_artifact_validate_config_passes_for_service_and_migration() -> None
         "ci-oci-gateway-service",
         "gateway-service",
         {
-            "User": "10001:10001",
+            "User": "65532:65532",
             "Env": ["JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0"],
-            "Entrypoint": ["/bin/sh", "-c", "exec /app/bin/$SERVICE"],
-            "Healthcheck": {"Test": ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health"]},
+            "Entrypoint": ["/opt/java/bin/java", "@/app/main-class"],
+            "Healthcheck": {"Test": ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*",
+                                     "com.subhrodip.placementportal.health.Healthcheck"]},
         },
     )
     oci_artifact.validate_oci_config(
         "ci-oci-finance-migration",
         "finance-migration",
         {
-            "User": "10001:10001",
+            "User": "65532:65532",
             "Env": ["JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0"],
-            "Entrypoint": ["java", "com.subhrodip.placementportal.MigrationRunner"],
+            "Entrypoint": ["/opt/java/bin/java", "-cp", "/app/migration-lib/*:/app/lib/*",
+                           "com.subhrodip.placementportal.migration.MigrationRunner"],
         },
     )
 
@@ -296,18 +298,21 @@ def test_oci_artifact_validate_config_passes_for_service_and_migration() -> None
     "mutator",
     [
         lambda c: c.update({"User": "0:0"}),
+        lambda c: c.update({"User": "10001:10001"}),
         lambda c: c.update({"Env": ["PATH=/usr/bin"]}),
         lambda c: c.update({"Entrypoint": ["/bin/sh", "-c", "sleep 1"]}),
+        lambda c: c.update({"Healthcheck": {"Test": ["CMD-SHELL", "curl -f http://localhost:8080/health"]}}),
         lambda c: c.update({"Healthcheck": {"Test": ["NONE"]}}),
     ],
 )
 def test_oci_artifact_validate_config_fails_closed(mutator: Any) -> None:
     """Invalid user, env, entrypoint, or healthcheck fails closed."""
     config: dict[str, Any] = {
-        "User": "10001:10001",
+        "User": "65532:65532",
         "Env": ["JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0"],
-        "Entrypoint": ["/bin/sh", "-c", "exec /app/bin/$SERVICE"],
-        "Healthcheck": {"Test": ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health"]},
+        "Entrypoint": ["/opt/java/bin/java", "@/app/main-class"],
+        "Healthcheck": {"Test": ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*",
+                                 "com.subhrodip.placementportal.health.Healthcheck"]},
     }
     mutator(config)
     with pytest.raises(SystemExit) as exc:
@@ -573,8 +578,9 @@ def test_docker_runtime_validates_hardened_container() -> None:
     valid_container: dict[str, Any] = {
         "State": {"Running": True, "Health": {"Status": "healthy"}},
         "Config": {
-            "User": "10001:10001",
-            "Healthcheck": {"Test": ["CMD-SHELL", "curl -f http://localhost:8080/health"]},
+            "User": "65532:65532",
+            "Healthcheck": {"Test": ["CMD", "/opt/java/bin/java", "-cp", "/app/lib/*",
+                                     "com.subhrodip.placementportal.health.Healthcheck"]},
             "Env": ["JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0"],
         },
         "HostConfig": {

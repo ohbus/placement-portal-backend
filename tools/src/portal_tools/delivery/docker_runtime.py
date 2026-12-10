@@ -21,16 +21,19 @@ def validate_runtime_container(service: str, container: Any) -> None:
 
     if not state.get("Running") or (state.get("Health") or {}).get("Status") != "healthy":
         fail(f"{service}: container is not healthy")
-    if config.get("User") != "10001:10001":
-        fail(f"{service}: expected non-root runtime user")
+    if config.get("User") != "65532:65532":
+        fail(f"{service}: expected non-root user 65532:65532")
     if host.get("ReadonlyRootfs") is not True:
         fail(f"{service}: root filesystem is writable")
     if "ALL" not in (host.get("CapDrop") or []):
         fail(f"{service}: Linux capabilities are not fully dropped")
     if "no-new-privileges:true" not in (host.get("SecurityOpt") or []):
         fail(f"{service}: no-new-privileges is not enabled")
-    if not (config.get("Healthcheck") or {}).get("Test"):
+    hc_test = (config.get("Healthcheck") or {}).get("Test")
+    if not hc_test:
         fail(f"{service}: explicit healthcheck is missing")
+    if isinstance(hc_test, list) and hc_test and hc_test[0] == "CMD-SHELL":
+        fail(f"{service}: healthcheck must use exec-form CMD, not CMD-SHELL")
     if not any(
         isinstance(value, str) and value.startswith("JAVA_TOOL_OPTIONS=")
         for value in (config.get("Env") or [])
