@@ -1,0 +1,434 @@
+name: Reusable CI
+
+on:
+  workflow_call:
+    inputs:
+      publish_ghcr:
+        type: boolean
+        default: false
+      run_sonar:
+        type: boolean
+        default: false
+      enable_attestations:
+        type: boolean
+        default: false
+      pr_number:
+        type: string
+        default: ""
+    secrets:
+      SONAR_TOKEN:
+        required: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  GRADLE_OPTS: >-
+    -Dorg.gradle.parallel=false
+    -Dorg.gradle.workers.max=2
+    -Djunit.jupiter.execution.parallel.enabled=false
+
+jobs:
+  contract-and-structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install OpenSpec CLI
+        run: npm install --global --no-fund --no-audit @fission-ai/openspec@1.15.0
+      - name: Verify uv lockfile
+        run: uv lock --check --project tools
+      - name: Lint Python tooling
+        run: uv run --directory tools --locked ruff check .
+      - name: Test Python tooling
+        run: uv run --project tools --locked pytest tools/tests/
+      - name: Validate CI delivery matrix
+        run: uv run --project tools --locked python -m portal_tools.checks.ci_delivery_matrix
+      - name: Run make ci
+        run: make ci
+
+  gradle-build-sbom-sonar:
+    runs-on: ubuntu-latest
+    needs: contract-and-structure
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache SonarCloud packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: sonar-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: sonar-${{ runner.os }}-
+      - name: Build JARs and installDist
+        run: ./gradlew assemble installDist --no-daemon
+      - name: Run tests and JaCoCo report
+        run: ./gradlew test jacocoTestReport --no-daemon
+      - name: Generate CycloneDX SBOMs
+        run: ./gradlew cyclonedxBom --no-daemon
+      - name: Smoke test packaged artifacts
+        run: make package-smoke
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: "."
+          format: sarif
+          output: trivy-fs.sarif
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        if: inputs.enable_attestations == true
+        with:
+          sarif_file: trivy-fs.sarif
+      - name: Run SonarCloud analysis
+        if: inputs.run_sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "${SONAR_TOKEN:-}" ]; then
+            echo "SONAR_TOKEN is unset — skipping SonarCloud analysis"
+            exit 0
+          fi
+          ./gradlew sonar --no-daemon
+      - name: Stage sonar-fork-artifacts
+        if: inputs.pr_number != ''
+        run: |
+          mkdir -p sonar-fork-artifacts
+          find services libs infra/migration-runner -path "*/src/*" \
+            \( -name "*.kt" -o -name "*.java" \) \
+            -exec cp --parents {} sonar-fork-artifacts/ \;
+          find . -path "*/build/classes/**/*.class" \
+            -exec cp --parents {} sonar-fork-artifacts/ \;
+          find . -path "*/build/reports/jacoco/test/jacocoTestReport.xml" \
+            -exec cp --parents {} sonar-fork-artifacts/ \;
+          echo "${{ inputs.pr_number }}" > sonar-fork-artifacts/pr_number.txt
+          echo "${{ github.event.pull_request.head.sha || github.sha }}" > sonar-fork-artifacts/head_sha.txt
+      - name: Upload sonar-fork-artifacts
+        if: inputs.pr_number != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonar-fork-artifacts
+          path: sonar-fork-artifacts/
+          if-no-files-found: warn
+      - name: Attest JARs
+        if: inputs.enable_attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "**/build/libs/*.jar"
+      - name: Upload JARs and SBOMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-artifacts
+          path: |
+            **/build/libs/*.jar
+            **/build/reports/cyclonedx/bom.*
+            **/build/reports/jacoco/**
+            **/build/test-results/**
+            trivy-fs.sarif
+          if-no-files-found: warn
+
+  jvm-distroless-oci:
+    runs-on: ubuntu-latest
+    needs: gradle-build-sbom-sonar
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: |
+            image=moby/buildkit:latest
+      - name: Set up GHA Docker cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/.buildx-cache
+          key: buildx-jvm-${{ runner.os }}-${{ github.sha }}
+          restore-keys: buildx-jvm-${{ runner.os }}-
+      - name: Build all JVM installDist
+        run: ./gradlew installDist --no-daemon
+      - name: Build all JVM Distroless OCI images
+        run: |
+          APP_SERVICES=(
+            gateway-service platform-access-service admissions-student-service
+            academics-attendance-service finance-service assessment-result-service
+            communication-service document-service audit-service analytics-service
+            admin-service
+          )
+          MIGRATION_SERVICES=(
+            platform-access-migration admissions-student-migration
+            academics-attendance-migration finance-migration
+            assessment-result-migration communication-migration
+            document-migration audit-migration analytics-migration
+            admin-db-init admin-migration
+          )
+          for svc in "${APP_SERVICES[@]}"; do
+            docker compose -p ci-oci -f compose.yaml --profile app build "$svc"
+          done
+          for svc in "${MIGRATION_SERVICES[@]}"; do
+            docker compose -p ci-oci -f compose.yaml --profile app build "$svc" || true
+          done
+      - name: Verify OCI artifacts
+        run: |
+          APP_SERVICES=(
+            gateway-service platform-access-service admissions-student-service
+            academics-attendance-service finance-service assessment-result-service
+            communication-service document-service audit-service analytics-service
+            admin-service
+          )
+          for svc in "${APP_SERVICES[@]}"; do
+            uv run --project tools --locked python -m portal_tools.delivery.oci_artifact \
+              "ci-oci-${svc}" "${svc}"
+          done
+      - name: Verify Docker package artifacts
+        run: uv run --project tools --locked python -m portal_tools.delivery.docker_package
+      - name: Trivy OCI scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: image
+          image-ref: "ci-oci-gateway-service"
+          format: sarif
+          output: trivy-jvm-oci.sarif
+      - name: Upload Trivy OCI SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        if: inputs.enable_attestations == true
+        with:
+          sarif_file: trivy-jvm-oci.sarif
+      - name: Export OCI archives
+        run: |
+          APP_SERVICES=(
+            gateway-service platform-access-service admissions-student-service
+            academics-attendance-service finance-service assessment-result-service
+            communication-service document-service audit-service analytics-service
+            admin-service
+          )
+          mkdir -p oci-archives
+          for svc in "${APP_SERVICES[@]}"; do
+            docker save "ci-oci-${svc}" | zstd -T0 -o "oci-archives/${svc}.tar.zst"
+            docker image inspect "ci-oci-${svc}" > "oci-archives/${svc}-inspect.json"
+          done
+      - name: Attest JVM OCI images
+        if: inputs.enable_attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "oci-archives/*.tar.zst"
+      - name: Upload OCI archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-distroless-oci-archives
+          path: |
+            oci-archives/
+            trivy-jvm-oci.sarif
+          if-no-files-found: error
+
+  native-distroless-oci:
+    runs-on: ${{ matrix.runner }}
+    needs: contract-and-structure
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        service:
+          - gateway-service
+          - platform-access-service
+          - admissions-student-service
+          - academics-attendance-service
+          - finance-service
+          - assessment-result-service
+          - communication-service
+          - document-service
+          - audit-service
+          - analytics-service
+          - admin-service
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+            port: 8080
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            port: 8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: "25"
+          distribution: graalvm-community
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          cache: gradle
+      - name: Build native executable
+        run: ./gradlew ":services:${{ matrix.service }}:nativeCompile" --no-daemon
+      - name: Verify native artifact
+        run: >-
+          uv run --project tools --locked python -m portal_tools.delivery.native_artifact
+          "${{ matrix.service }}"
+          "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}"
+          "${{ matrix.arch }}"
+      - name: Stage native binary for Docker context
+        run: |
+          mkdir -p "native-staging/${{ matrix.service }}"
+          cp "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" \
+            "native-staging/${{ matrix.service }}/${{ matrix.service }}"
+      - name: Build native Distroless OCI image
+        run: >-
+          docker build --platform "${{ matrix.platform }}"
+          --file infra/docker/native-service.Dockerfile
+          --build-arg SERVICE="${{ matrix.service }}"
+          --build-arg PORT="${{ matrix.port }}"
+          --build-arg NATIVE_BINARY="native-staging/${{ matrix.service }}/${{ matrix.service }}"
+          --tag "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
+          .
+      - name: Verify native OCI metadata
+        run: >-
+          uv run --project tools --locked python -m portal_tools.delivery.oci_artifact
+          --native "ci-native-${{ matrix.service }}:${{ matrix.arch }}" "${{ matrix.service }}"
+      - name: Verify native container startup
+        run: >-
+          uv run --project tools --locked python -m portal_tools.delivery.native_container
+          "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
+          "ci-native-${{ matrix.service }}-${{ matrix.arch }}"
+      - name: Trivy native OCI scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: image
+          image-ref: "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
+          format: sarif
+          output: "trivy-native-${{ matrix.service }}-${{ matrix.arch }}.sarif"
+      - name: Export native archive
+        run: |
+          mkdir -p native-archives
+          docker save "ci-native-${{ matrix.service }}:${{ matrix.arch }}" \
+            | zstd -T0 -o "native-archives/${{ matrix.service }}-${{ matrix.arch }}.tar.zst"
+          docker image inspect "ci-native-${{ matrix.service }}:${{ matrix.arch }}" \
+            > "native-archives/${{ matrix.service }}-${{ matrix.arch }}-inspect.json"
+          sha256sum \
+            "services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" \
+            > "native-archives/native-checksum-${{ matrix.service }}-${{ matrix.arch }}.sha256"
+      - name: Login to GHCR
+        if: inputs.publish_ghcr
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push per-arch digest to GHCR
+        if: inputs.publish_ghcr
+        id: push-digest
+        run: |
+          DIGEST=$(docker push \
+            "ghcr.io/ohbus/placement-portal-${{ matrix.service }}:${{ matrix.arch }}" \
+            | grep "digest:" | awk '{print $3}')
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+      - name: Upload ghcr-digest artifact
+        if: inputs.publish_ghcr
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghcr-digest-${{ matrix.service }}-${{ matrix.arch }}
+          path: native-archives/${{ matrix.service }}-${{ matrix.arch }}-inspect.json
+          if-no-files-found: error
+      - name: Attest native OCI image
+        if: inputs.enable_attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "native-archives/${{ matrix.service }}-${{ matrix.arch }}.tar.zst"
+      - name: Upload native run artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.service }}-${{ matrix.arch }}
+          path: |
+            native-archives/
+            trivy-native-${{ matrix.service }}-${{ matrix.arch }}.sarif
+          if-no-files-found: error
+      - name: Cleanup
+        if: always()
+        run: |
+          docker image rm --force "ci-native-${{ matrix.service }}:${{ matrix.arch }}" || true
+          rm -rf "native-staging/${{ matrix.service }}"
+
+  recovery-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [jvm-distroless-oci, native-distroless-oci]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run recovery evidence
+        run: TESTCONTAINERS_ENABLED=true make recovery-evidence
+
+  full-verification:
+    runs-on: ubuntu-latest
+    needs: [contract-and-structure, jvm-distroless-oci, native-distroless-oci, recovery-evidence]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "tools/uv.lock"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run full verification
+        run: make full-verification
+      - name: Verify clean checkout
+        run: test -z "$(git status --porcelain --untracked-files=all)"

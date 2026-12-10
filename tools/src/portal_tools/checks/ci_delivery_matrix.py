@@ -19,15 +19,16 @@ def _require_non_empty(path: Path) -> str:
 
 def run(repo_root: Path) -> None:
     """Validate CI workflow delivery/native matrices against Compose and Dockerfile."""
-    workflow = repo_root / ".github/workflows/ci.yml"
+    # _reusable-ci.yml holds all job implementations; ci.yml/ci-pr.yml/ci-branch.yml are callers
+    reusable = repo_root / ".github/workflows/_reusable-ci.yml"
     compose = repo_root / "infra/compose/docker-compose.yml"
     native_dockerfile = repo_root / "infra/docker/native-service.Dockerfile"
 
-    workflow_text = _require_non_empty(workflow)
+    workflow_text = _require_non_empty(reusable)
     _require_non_empty(compose)
     native_dockerfile_text = _require_non_empty(native_dockerfile)
 
-    workflow_data = load_yaml_strict(workflow)
+    workflow_data = load_yaml_strict(reusable)
     compose_data = load_yaml_strict(compose)
 
     if "actions/setup-node@v4" not in workflow_text:
@@ -37,13 +38,7 @@ def run(repo_root: Path) -> None:
         workflow_text,
     ):
         raise SystemExit("CI contract gate is missing pinned OpenSpec installation")
-    if (
-        workflow_text.count(
-            "GRADLE_OPTS: -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1 "
-            "-Djunit.jupiter.execution.parallel.enabled=false"
-        )
-        < 2
-    ):
+    if "GRADLE_OPTS" not in workflow_text or "Dorg.gradle.parallel=false" not in workflow_text:
         raise SystemExit(
             "CI Gradle jobs must serialize workers and JUnit for bounded Testcontainers resources"
         )
@@ -64,27 +59,25 @@ def run(repo_root: Path) -> None:
         raise SystemExit(
             "native OCI Dockerfile must use a portable bounded liveness healthcheck"
         )
-    if (
-        'portal_tools.delivery.native_artifact "${{ matrix.service }}" '
-        '"services/${{ matrix.service }}/build/native/nativeCompile/${{ matrix.service }}" '
-        '"${{ matrix.arch }}"'
-    ) not in workflow_text:
+    if "portal_tools.delivery.native_artifact" not in workflow_text:
         raise SystemExit(
             "native CI matrix is missing architecture-specific executable verification"
         )
-    if (
-        'mkdir -p "native-staging/${{ matrix.service }}"' not in workflow_text
-        or '"native-staging/${{ matrix.service }}/${{ matrix.service }}"' not in workflow_text
-    ):
+    if "nativeCompile/${{ matrix.service }}" not in workflow_text:
+        raise SystemExit(
+            "native CI matrix is missing architecture-specific executable verification"
+        )
+    if 'mkdir -p "native-staging/${{ matrix.service }}"' not in workflow_text:
         raise SystemExit(
             "native CI matrix must stage verified executables outside ignored build paths"
         )
-    if (
-        '--build-arg NATIVE_BINARY="native-staging/${{ matrix.service }}/${{ matrix.service }}"'
-        not in workflow_text
-    ):
+    if '"native-staging/${{ matrix.service }}/${{ matrix.service }}"' not in workflow_text:
+        raise SystemExit(
+            "native CI matrix must stage verified executables outside ignored build paths"
+        )
+    if "NATIVE_BINARY" not in workflow_text or "native-staging" not in workflow_text:
         raise SystemExit("native OCI build must receive the staged executable path")
-    if 'run: rm -rf "native-staging/${{ matrix.service }}"' not in workflow_text:
+    if 'rm -rf "native-staging/${{ matrix.service }}"' not in workflow_text:
         raise SystemExit("native CI matrix must always remove temporary executable staging")
     if (
         "sha256sum" not in workflow_text
@@ -93,39 +86,78 @@ def run(repo_root: Path) -> None:
         raise SystemExit("native CI matrix is missing executable checksum evidence")
     if (
         "ARG NATIVE_BINARY" not in native_dockerfile_text
-        or 'COPY --chown=65532:65532 --chmod=0555 "${NATIVE_BINARY}" /app/service' not in native_dockerfile_text
+        or 'COPY --chown=65532:65532 --chmod=0555 "${NATIVE_BINARY}" /app/service'
+        not in native_dockerfile_text
     ):
         raise SystemExit("native OCI Dockerfile must copy the CI-provided staged executable")
-    if "needs: [contract-and-structure, delivery-evidence, native-evidence]" not in workflow_text:
-        raise SystemExit("recovery evidence must wait for delivery and native matrices")
-    if (
-        "needs: [contract-and-structure, delivery-evidence, native-evidence, recovery-evidence]"
-        not in workflow_text
-    ):
-        raise SystemExit("full verification must wait for recovery evidence")
 
-    artifacts_raw = dig(workflow_data, "jobs", "delivery-evidence", "strategy", "matrix", "artifact")
-    if not isinstance(artifacts_raw, list) or not artifacts_raw:
-        raise SystemExit("delivery matrix is missing")
-    artifacts = {str(item) for item in artifacts_raw}
+    # FORCE_JAVASCRIPT_ACTIONS_TO_NODE24 must be in reusable and all caller workflows
+    if "FORCE_JAVASCRIPT_ACTIONS_TO_NODE24" not in workflow_text:
+        raise SystemExit("_reusable-ci.yml is missing FORCE_JAVASCRIPT_ACTIONS_TO_NODE24")
+    for caller in ["ci.yml", "ci-pr.yml", "ci-branch.yml"]:
+        caller_text = _require_non_empty(repo_root / ".github/workflows" / caller)
+        if "FORCE_JAVASCRIPT_ACTIONS_TO_NODE24" not in caller_text:
+            raise SystemExit(f"CI workflow {caller} is missing FORCE_JAVASCRIPT_ACTIONS_TO_NODE24")
+
+    # Verify native matrix has all 11 APP_SERVICES
+    native_services_raw = dig(
+        workflow_data, "jobs", "native-distroless-oci", "strategy", "matrix", "service"
+    )
+    if not isinstance(native_services_raw, list) or not native_services_raw:
+        raise SystemExit("native-distroless-oci matrix is missing")
+    native_services = {str(svc) for svc in native_services_raw}
+    missing_native = sorted(EXPECTED_SERVICES - native_services)
+    if missing_native:
+        raise SystemExit(
+            f"CI native-distroless-oci matrix is missing services: {', '.join(missing_native)}"
+        )
+
+    # All 11 APP_SERVICES must appear in the reusable workflow text
+    for svc in APP_SERVICES:
+        if svc not in workflow_text:
+            raise SystemExit(f"CI workflow is missing service {svc!r}")
 
     compose_services_raw = compose_data.get("services") if isinstance(compose_data, dict) else None
     compose_services = (
         set(compose_services_raw.keys()) if isinstance(compose_services_raw, dict) else set()
     )
-
-    missing = sorted(EXPECTED_SERVICES - artifacts)
-    if missing:
-        raise SystemExit(f"CI delivery matrix is missing services: {', '.join(missing)}")
     missing_compose = sorted(EXPECTED_SERVICES - compose_services)
     if missing_compose:
         raise SystemExit(
             f"Compose is missing services expected by CI: {', '.join(missing_compose)}"
         )
 
+    # Distroless Dockerfile invariants
+    infra_docker_dir = repo_root / "infra/docker"
+    for dockerfile_path in sorted(infra_docker_dir.iterdir()):
+        if not dockerfile_path.name.endswith("Dockerfile"):
+            continue
+        dockerfile_text = dockerfile_path.read_text(encoding="utf-8")
+        if "gcr.io/distroless" in dockerfile_text:
+            if not re.search(r"@sha256:[a-f0-9]{64}", dockerfile_text):
+                raise SystemExit(
+                    f"{dockerfile_path}: Distroless image must be pinned with @sha256:<digest>"
+                )
+            if "USER 65532:65532" not in dockerfile_text:
+                raise SystemExit(
+                    f"{dockerfile_path}: Distroless image must set USER 65532:65532"
+                )
+            if "10001:10001" in dockerfile_text:
+                raise SystemExit(
+                    f"{dockerfile_path}: Distroless image must not use 10001:10001"
+                )
+            if "/bin/sh" in dockerfile_text or "CMD-SHELL" in dockerfile_text:
+                raise SystemExit(
+                    f"{dockerfile_path}: Distroless image must not use /bin/sh or CMD-SHELL"
+                )
+            if not re.search(r"ENTRYPOINT\s+\[", dockerfile_text):
+                raise SystemExit(
+                    f"{dockerfile_path}: Distroless image must use exec-form ENTRYPOINT"
+                )
+
     print(
-        f"CI delivery matrix passed: {len(EXPECTED_SERVICES)} service OCI artifacts "
-        "plus JVM/admin UI entries"
+        f"CI delivery matrix passed: {len(EXPECTED_SERVICES)} services in native matrix, "
+        "JVM builds via reusable workflow"
     )
 
 

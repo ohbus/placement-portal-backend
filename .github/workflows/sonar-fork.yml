@@ -1,0 +1,147 @@
+name: "SonarCloud Fork PR Analysis"
+
+on:
+  workflow_run:
+    workflows: ["CI Pull Request"]
+    types: [completed]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sonar-fork:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name != github.repository
+    steps:
+      - name: Checkout trusted master only
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Validate SONAR_TOKEN
+        run: |
+          if [ -z "${SONAR_TOKEN:-}" ]; then
+            echo "FAIL: SONAR_TOKEN is unset — aborting fork SonarCloud analysis"
+            exit 1
+          fi
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      - name: Get PR metadata via GitHub API
+        id: pr-meta
+        run: |
+          RUN_ID="${{ github.event.workflow_run.id }}"
+          # Retrieve PR number from workflow_run artifacts metadata
+          PR_NUMBER=$(gh api \
+            "/repos/${{ github.repository }}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name == "sonar-fork-artifacts") | .id' | head -1)
+          if [ -z "$PR_NUMBER" ]; then
+            echo "FAIL: sonar-fork-artifacts not found for workflow run ${RUN_ID}"
+            exit 1
+          fi
+          HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
+          PR_DATA=$(gh api \
+            "/repos/${{ github.repository }}/commits/${HEAD_SHA}/pulls" \
+            --jq '.[0]')
+          PR_NUM=$(echo "$PR_DATA" | python3 -c "import json,sys; print(json.load(sys.stdin)['number'])")
+          PR_BRANCH=$(echo "$PR_DATA" | python3 -c "import json,sys; print(json.load(sys.stdin)['head']['ref'])")
+          {
+            echo "artifact_id=${PR_NUMBER}"
+            echo "pr_number=${PR_NUM}"
+            echo "pr_branch=${PR_BRANCH}"
+            echo "head_sha=${HEAD_SHA}"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download sonar-fork-artifacts
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          name: sonar-fork-artifacts
+          path: sonar-fork-artifacts-raw/
+
+      - name: Validate and extract sonar-fork-artifacts
+        run: |
+          # Fail closed on any unsafe tar entries before extraction
+          python3 - << 'PYEOF'
+          import os, pathlib, sys
+
+          base = pathlib.Path("sonar-fork-artifacts-raw")
+          bad = []
+          for root, dirs, files in os.walk(base):
+              for name in files + dirs:
+                  full = pathlib.Path(root) / name
+                  rel = full.relative_to(base)
+                  parts = rel.parts
+                  # Reject absolute paths, .. traversal, symlinks, special files
+                  if any(p == ".." for p in parts):
+                      bad.append(f"path traversal: {rel}")
+                  elif full.is_symlink():
+                      bad.append(f"symlink: {rel}")
+                  elif not full.is_file() and not full.is_dir():
+                      bad.append(f"special file: {rel}")
+          if bad:
+              for b in bad:
+                  print(f"FAIL: disallowed entry: {b}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Archive validation passed: {sum(1 for _ in base.rglob('*'))} entries")
+          PYEOF
+
+          # Overlay onto clean master checkout (never execute fork code)
+          rsync -a --include="*.kt" --include="*.java" --include="*.xml" \
+            --include="*.class" --include="pr_number.txt" --include="head_sha.txt" \
+            --include="*/" --exclude="*" \
+            sonar-fork-artifacts-raw/ .
+
+      - name: Cache SonarCloud packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: sonar-fork-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: sonar-fork-${{ runner.os }}-
+
+      - name: Resolve explicit SonarCloud source paths
+        id: sonar-paths
+        run: |
+          SOURCES=$(find services libs infra/migration-runner -path "*/src/main/*" \
+            \( -name "*.kt" -o -name "*.java" \) -printf '%h\n' | sort -u | tr '\n' ',')
+          TESTS=$(find services libs -path "*/src/test/*" \
+            \( -name "*.kt" -o -name "*.java" \) -printf '%h\n' | sort -u | tr '\n' ',')
+          BINARIES=$(find . -path "*/build/classes/kotlin/main" -o -path "*/build/classes/java/main" \
+            | sort -u | tr '\n' ',')
+          JACOCO=$(find . -path "*/build/reports/jacoco/test/jacocoTestReport.xml" \
+            | sort -u | tr '\n' ',')
+          {
+            echo "sources=${SOURCES%,}"
+            echo "tests=${TESTS%,}"
+            echo "binaries=${BINARIES%,}"
+            echo "jacoco=${JACOCO%,}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run SonarCloud analysis (fork-safe, no Gradle)
+        run: |
+          sonar-scanner \
+            -Dsonar.projectKey=ohbus_placement-portal-backend \
+            -Dsonar.organization=ohbus \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.sources="${{ steps.sonar-paths.outputs.sources }}" \
+            -Dsonar.tests="${{ steps.sonar-paths.outputs.tests }}" \
+            -Dsonar.java.binaries="${{ steps.sonar-paths.outputs.binaries }}" \
+            -Dsonar.coverage.jacoco.xmlReportPaths="${{ steps.sonar-paths.outputs.jacoco }}" \
+            -Dsonar.exclusions="**/generated/**,**/*_Factory*,**/Application.kt,**/Application.class,**/*Generated*,**/dto/**" \
+            -Dsonar.coverage.exclusions="**/generated/**,**/*_Factory*,**/Application.kt,**/*Dto.kt,**/*DTO.kt,**/*Request.kt,**/*Response.kt,**/*Event.kt,**/*Record.kt" \
+            -Dsonar.pullrequest.key="${{ steps.pr-meta.outputs.pr_number }}" \
+            -Dsonar.pullrequest.branch="${{ steps.pr-meta.outputs.pr_branch }}" \
+            -Dsonar.pullrequest.base=master \
+            -Dsonar.scm.revision="${{ steps.pr-meta.outputs.head_sha }}"
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

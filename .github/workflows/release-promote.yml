@@ -1,0 +1,159 @@
+name: "Release Promote"
+
+on:
+  release:
+    types: [published]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+permissions:
+  contents: write
+  packages: write
+  attestations: read
+  id-token: write
+
+jobs:
+  promote-digests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate SemVer release tag
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! echo "$TAG" | grep -qE '^v([0-9]+)\.([0-9]+)\.([0-9]+)$'; then
+            echo "FAIL: release tag '${TAG}' does not match strict SemVer ^v[0-9]+\.[0-9]+\.[0-9]+$"
+            exit 1
+          fi
+          MAJOR=$(echo "$TAG" | cut -d. -f1)
+          MINOR="${MAJOR}.$(echo "$TAG" | cut -d. -f2)"
+          {
+            echo "TAG=${TAG}"
+            echo "MAJOR=${MAJOR}"
+            echo "MINOR=${MINOR}"
+          } >> "$GITHUB_ENV"
+      - name: Resolve COMMIT_SHA and SHORT_SHA
+        run: |
+          COMMIT_SHA=$(git rev-list -n 1 "${GITHUB_REF_NAME}")
+          SHORT_SHA="${COMMIT_SHA:0:12}"
+          {
+            echo "COMMIT_SHA=${COMMIT_SHA}"
+            echo "SHORT_SHA=${SHORT_SHA}"
+          } >> "$GITHUB_ENV"
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Verify all 11 multi-arch indexes and provenance attestations
+        run: |
+          APP_SERVICES=(
+            gateway-service platform-access-service admissions-student-service
+            academics-attendance-service finance-service assessment-result-service
+            communication-service document-service audit-service analytics-service
+            admin-service
+          )
+          for svc in "${APP_SERVICES[@]}"; do
+            IMAGE="ghcr.io/ohbus/placement-portal-${svc}:sha-${SHORT_SHA}"
+            echo "Verifying multi-arch index: ${IMAGE}"
+            # Verify linux/amd64 and linux/arm64 platform descriptors exist
+            PLATFORMS=$(docker buildx imagetools inspect "${IMAGE}" \
+              --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}')
+            if ! echo "$PLATFORMS" | grep -q "linux/amd64"; then
+              echo "FAIL: ${IMAGE} missing linux/amd64 platform"
+              exit 1
+            fi
+            if ! echo "$PLATFORMS" | grep -q "linux/arm64"; then
+              echo "FAIL: ${IMAGE} missing linux/arm64 platform"
+              exit 1
+            fi
+            # Verify provenance attestation
+            gh attestation verify \
+              "oci://ghcr.io/ohbus/placement-portal-${svc}:sha-${SHORT_SHA}" \
+              --owner ohbus || {
+              echo "FAIL: attestation verification failed for ${svc}"
+              exit 1
+            }
+          done
+          echo "All 11 services verified"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote digests to release tags
+        run: |
+          APP_SERVICES=(
+            gateway-service platform-access-service admissions-student-service
+            academics-attendance-service finance-service assessment-result-service
+            communication-service document-service audit-service analytics-service
+            admin-service
+          )
+          for svc in "${APP_SERVICES[@]}"; do
+            SRC="ghcr.io/ohbus/placement-portal-${svc}:sha-${SHORT_SHA}"
+            docker buildx imagetools create \
+              --tag "ghcr.io/ohbus/placement-portal-${svc}:${TAG}" \
+              --tag "ghcr.io/ohbus/placement-portal-${svc}:${MINOR}" \
+              --tag "ghcr.io/ohbus/placement-portal-${svc}:latest" \
+              "${SRC}"
+          done
+      - name: Download originating CycloneDX SBOMs
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          commit: ${{ env.COMMIT_SHA }}
+          name: gradle-build-artifacts
+          path: release-sboms/
+      - name: Generate release manifest and checksums
+        run: |
+          APP_SERVICES=(
+            gateway-service platform-access-service admissions-student-service
+            academics-attendance-service finance-service assessment-result-service
+            communication-service document-service audit-service analytics-service
+            admin-service
+          )
+          MANIFEST="{\"tag\":\"${TAG}\",\"commit\":\"${COMMIT_SHA}\",\"short_sha\":\"${SHORT_SHA}\",\"services\":{}}"
+          for svc in "${APP_SERVICES[@]}"; do
+            DIGEST=$(docker buildx imagetools inspect \
+              "ghcr.io/ohbus/placement-portal-${svc}:${TAG}" \
+              --format '{{json .Manifest.Digest}}' | tr -d '"')
+            MANIFEST=$(echo "$MANIFEST" | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)
+          d['services']['${svc}'] = '${DIGEST}'
+          print(json.dumps(d, indent=2))
+          ")
+          done
+          echo "$MANIFEST" > "release-manifest-${TAG}.json"
+          sha256sum "release-manifest-${TAG}.json" > "release-checksums-${TAG}.sha256"
+      - name: Upload release assets
+        run: |
+          gh release upload "${TAG}" \
+            "release-manifest-${TAG}.json" \
+            "release-checksums-${TAG}.sha256" \
+            release-sboms/ \
+            --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy-production:
+    runs-on: ubuntu-latest
+    needs: promote-digests
+    environment: production
+    if: vars.PROD_DEPLOY_ENABLED == 'true'
+    steps:
+      - name: Deploy to production
+        run: |
+          if [ -z "${PROD_DEPLOY_TARGET:-}" ]; then
+            echo "PROD_DEPLOY_TARGET is unset — failing closed"
+            exit 1
+          fi
+          if [ -z "${PROD_DEPLOY_CREDENTIALS:-}" ]; then
+            echo "PROD_DEPLOY_CREDENTIALS is unset — failing closed"
+            exit 1
+          fi
+          echo "Production deploy target: ${PROD_DEPLOY_TARGET}"
+        env:
+          PROD_DEPLOY_TARGET: ${{ vars.PROD_DEPLOY_TARGET }}
+          PROD_DEPLOY_CREDENTIALS: ${{ secrets.PROD_DEPLOY_CREDENTIALS }}

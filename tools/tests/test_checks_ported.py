@@ -171,20 +171,23 @@ def test_architecture_rejects_violations(tmp_path: Path) -> None:
 
 
 def test_ci_delivery_matrix_fails_on_missing_artifact(tmp_path: Path) -> None:
-    """Verify ci_delivery_matrix fails when an expected service is missing from the matrix."""
+    """Verify ci_delivery_matrix fails when an expected service is missing from the native matrix."""
     _copy_files(
         REPO_ROOT,
         tmp_path,
         [
+            ".github/workflows/_reusable-ci.yml",
             ".github/workflows/ci.yml",
+            ".github/workflows/ci-pr.yml",
+            ".github/workflows/ci-branch.yml",
             "infra/compose/docker-compose.yml",
             "infra/docker/native-service.Dockerfile",
         ],
     )
-    ci_yml = tmp_path / ".github/workflows/ci.yml"
-    text = ci_yml.read_text(encoding="utf-8")
-    ci_yml.write_text(text.replace("          - admin-service\n", ""), encoding="utf-8")
-    with pytest.raises(SystemExit, match="CI delivery matrix is missing services: admin-service"):
+    reusable = tmp_path / ".github/workflows/_reusable-ci.yml"
+    text = reusable.read_text(encoding="utf-8")
+    reusable.write_text(text.replace("          - admin-service\n", ""), encoding="utf-8")
+    with pytest.raises(SystemExit, match="admin-service"):
         ci_delivery_matrix.run(tmp_path)
 
 
@@ -194,22 +197,25 @@ def test_ci_delivery_matrix_rejects_missing_native_verification_steps(tmp_path: 
         REPO_ROOT,
         tmp_path,
         [
+            ".github/workflows/_reusable-ci.yml",
             ".github/workflows/ci.yml",
+            ".github/workflows/ci-pr.yml",
+            ".github/workflows/ci-branch.yml",
             "infra/compose/docker-compose.yml",
             "infra/docker/native-service.Dockerfile",
         ],
     )
-    ci_yml = tmp_path / ".github/workflows/ci.yml"
-    original = ci_yml.read_text(encoding="utf-8")
+    reusable = tmp_path / ".github/workflows/_reusable-ci.yml"
+    original = reusable.read_text(encoding="utf-8")
 
-    ci_yml.write_text(
+    reusable.write_text(
         original.replace("portal_tools.delivery.native_container", "removed_container_check"),
         encoding="utf-8",
     )
     with pytest.raises(SystemExit, match="missing bounded container startup verification"):
         ci_delivery_matrix.run(tmp_path)
 
-    ci_yml.write_text(
+    reusable.write_text(
         original.replace("portal_tools.delivery.native_artifact", "removed_artifact_check"),
         encoding="utf-8",
     )
