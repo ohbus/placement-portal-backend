@@ -1,4 +1,6 @@
 [versions]
+cyclonedx-bom = "2.3.0"
+sonarqube = "6.2.0.5505"
 gradle = "9.9.1"
 java = "25"
 kotlin = "2.4.21"
@@ -57,3 +59,6 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+cyclonedx-bom = { id = "org.cyclonedx.bom", version.ref = "cyclonedx-bom" }
+sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
+

@@ -14,6 +14,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.xml.sax.InputSource
 
+import org.cyclonedx.gradle.CycloneDxTask
+
 plugins {
     `java-library`
     id("jacoco")
@@ -309,4 +311,14 @@ tasks.withType<Jar>().configureEach {
 
 configurations.configureEach {
     resolutionStrategy.cacheChangingModulesFor(0, "seconds")
+}
+
+// CycloneDX SBOM generation for every subproject
+apply(plugin = "org.cyclonedx.bom")
+tasks.withType<CycloneDxTask>().configureEach {
+    includeConfigs.set(listOf("runtimeClasspath"))
+    outputName.set("bom")
+    outputFormat.set("all")
+    destination.set(project.file("build/reports/cyclonedx"))
+    includeLicenseText.set(false)
 }
