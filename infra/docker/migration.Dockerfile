@@ -4,9 +4,19 @@ ARG JAVA_BASE_DISTROLESS=gcr.io/distroless/java-base-debian12:nonroot@sha256:a99
 FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS build
 ARG SERVICE
 # shortcut: pre-built on host; run ./gradlew installDist before docker build
-COPY services /build/services
+COPY services/academics-attendance-service/build/install/academics-attendance-service/lib /build/libs/academics-attendance-service
+COPY services/admin-service/build/install/admin-service/lib /build/libs/admin-service
+COPY services/admissions-student-service/build/install/admissions-student-service/lib /build/libs/admissions-student-service
+COPY services/analytics-service/build/install/analytics-service/lib /build/libs/analytics-service
+COPY services/assessment-result-service/build/install/assessment-result-service/lib /build/libs/assessment-result-service
+COPY services/audit-service/build/install/audit-service/lib /build/libs/audit-service
+COPY services/communication-service/build/install/communication-service/lib /build/libs/communication-service
+COPY services/document-service/build/install/document-service/lib /build/libs/document-service
+COPY services/finance-service/build/install/finance-service/lib /build/libs/finance-service
+COPY services/gateway-service/build/install/gateway-service/lib /build/libs/gateway-service
+COPY services/platform-access-service/build/install/platform-access-service/lib /build/libs/platform-access-service
 COPY infra/migration-runner/build/install/migration-runner/lib /app/migration-lib
-RUN cp -r "/build/services/${SERVICE}/build/install/${SERVICE}/lib" /app/lib
+RUN mkdir -p /app/lib && cp -r "/build/libs/${SERVICE}/." /app/lib
 
 # ── Stage 2: jlink ────────────────────────────────────────────────────────────
 FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS jlink
