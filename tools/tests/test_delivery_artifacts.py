@@ -510,6 +510,29 @@ def test_docker_package_extracts_buildable_services() -> None:
     assert found == ["gateway-service"]
 
 
+def test_docker_package_resolves_project_scoped_build_image() -> None:
+    """Build-only services use Compose's project-scoped default image name."""
+    config = {"services": {"gateway-service": {"build": {"context": "."}}}}
+    assert docker_package.resolve_image_reference(config, "ci-oci", "gateway-service") == (
+        "ci-oci-gateway-service"
+    )
+
+
+def test_docker_package_preserves_explicit_image_reference() -> None:
+    """Explicit Compose image names remain unchanged."""
+    config = {
+        "services": {
+            "gateway-service": {
+                "build": {"context": "."},
+                "image": "registry.example/gateway:ci",
+            }
+        }
+    }
+    assert docker_package.resolve_image_reference(config, "ci-oci", "gateway-service") == (
+        "registry.example/gateway:ci"
+    )
+
+
 @pytest.mark.parametrize(
     ("service", "expected_script"),
     [
@@ -544,6 +567,7 @@ def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> 
         }
     }
     docker_scripts: dict[str, str] = {}
+    inspected_images: list[str] = []
     tar_inspected: list[str] = []
 
     def fake_inspect_tar(image: str) -> list[TarMember]:
@@ -568,10 +592,11 @@ def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> 
             return subprocess.CompletedProcess(
                 args=cmd, returncode=0, stdout=json.dumps(compose_payload), stderr=""
             )
-        if "images" in cmd:
-            svc = cmd[-1]
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            image = cmd[3]
+            inspected_images.append(image)
             return subprocess.CompletedProcess(
-                args=cmd, returncode=0, stdout=f"img-{svc}\n", stderr=""
+                args=cmd, returncode=0, stdout=f"sha256:{image}\n", stderr=""
             )
         if cmd[:2] == ["docker", "run"]:
             image = cmd[cmd.index("--entrypoint") + 2]
@@ -581,21 +606,26 @@ def test_docker_package_verify_handles_infra_init_services(monkeypatch: Any) -> 
 
     monkeypatch.setattr(docker_package, "run_capture", fake_run_capture)
     monkeypatch.setattr(docker_package, "inspect_image_tar_members", fake_inspect_tar)
-    monkeypatch.setattr(
-        docker_package, "require_compose_args", lambda **_kw: ["docker", "compose"]
-    )
-    docker_package.verify_docker_package()
+    docker_package.verify_docker_package(project="ci-oci")
 
+    assert inspected_images == [
+        "ci-oci-postgres",
+        "ci-oci-admin-db-init",
+        "ci-oci-kafka-init",
+        "ci-oci-minio-init",
+        "ci-oci-gateway-service",
+        "ci-oci-audit-migration",
+    ]
     # infra/init services use shell checks
-    assert "/opt/portal-infra/postgres_init.py" in docker_scripts["img-postgres"]
-    assert "/opt/portal-infra/postgres_init.py" in docker_scripts["img-admin-db-init"]
-    assert "/opt/portal-infra/kafka_init.py" in docker_scripts["img-kafka-init"]
-    assert "/opt/portal-infra/minio_init.py" in docker_scripts["img-minio-init"]
+    assert "/opt/portal-infra/postgres_init.py" in docker_scripts["ci-oci-postgres"]
+    assert "/opt/portal-infra/postgres_init.py" in docker_scripts["ci-oci-admin-db-init"]
+    assert "/opt/portal-infra/kafka_init.py" in docker_scripts["ci-oci-kafka-init"]
+    assert "/opt/portal-infra/minio_init.py" in docker_scripts["ci-oci-minio-init"]
     # Distroless services must NOT use /bin/sh — use tar inspection only
-    assert "img-gateway-service" not in docker_scripts, "gateway-service must not use /bin/sh"
-    assert "img-audit-migration" not in docker_scripts, "audit-migration must not use /bin/sh"
-    assert "img-gateway-service" in tar_inspected
-    assert "img-audit-migration" in tar_inspected
+    assert "ci-oci-gateway-service" not in docker_scripts, "gateway-service must not use /bin/sh"
+    assert "ci-oci-audit-migration" not in docker_scripts, "audit-migration must not use /bin/sh"
+    assert "ci-oci-gateway-service" in tar_inspected
+    assert "ci-oci-audit-migration" in tar_inspected
 
 
 def test_docker_package_verify_distroless_rejects_missing_healthcheck_jar(

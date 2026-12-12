@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections.abc import Sequence
 from fnmatch import fnmatch
 from typing import Any
@@ -93,12 +94,22 @@ def extract_build_services(config: Any) -> list[str]:
     return services
 
 
+def resolve_image_reference(config: Any, project: str, service: str) -> str:
+    """Resolve Compose's image reference for a buildable service."""
+    definition = config["services"][service]
+    image = definition.get("image") if isinstance(definition, dict) else None
+    return image if isinstance(image, str) and image else f"{project}-{service}"
+
+
 def verify_docker_package(
     *,
     project: str | None = None,
     compose_file: str | None = None,
 ) -> None:
     """Verify every buildable Compose service has a valid packaged image."""
+    project_name = project or os.environ.get("COMPOSE_PROJECT_NAME", "")
+    if not project_name:
+        fail("COMPOSE_PROJECT_NAME is required")
     compose_cmd = require_compose_args(project=project, compose_file=compose_file)
     config_res = run_capture(
         [*compose_cmd, "--profile", "app", "--profile", "telemetry", "config", "--format", "json"],
@@ -112,13 +123,11 @@ def verify_docker_package(
     services = extract_build_services(config)
 
     for service in services:
-        image_res = run_capture(
-            [*compose_cmd, "--profile", "app", "--profile", "telemetry", "images", "-q", service],
+        image = resolve_image_reference(config, project_name, service)
+        run_capture(
+            ["docker", "image", "inspect", image, "--format", "{{.Id}}"],
             error_prefix=f"Docker package evidence missing image: {service}",
         )
-        image = image_res.stdout.strip()
-        if not image:
-            fail(f"Docker package evidence missing image: {service}")
 
         if service in _INFRA_SERVICES:
             # infra/init services have a real shell — use shell script verification
