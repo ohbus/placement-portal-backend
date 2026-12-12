@@ -36,7 +36,7 @@ jobs:
     env:
       SHORT_SHA: ""
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set SHORT_SHA
         run: echo "SHORT_SHA=${GITHUB_SHA:0:12}" >> "$GITHUB_ENV"
       - name: Login to GHCR
