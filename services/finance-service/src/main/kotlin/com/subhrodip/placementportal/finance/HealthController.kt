@@ -2,8 +2,11 @@ package com.subhrodip.placementportal.finance
 
 import io.micronaut.http.annotation.Controller
 import io.micronaut.http.annotation.Get
+import io.micronaut.security.annotation.Secured
+import io.micronaut.security.rules.SecurityRule
 
 @Controller("/api/v1")
+@Secured(SecurityRule.IS_ANONYMOUS)
 class HealthController {
     @Get("/health")
     fun health(): Map<String, String> = mapOf("status" to "UP")
