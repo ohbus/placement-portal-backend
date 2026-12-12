@@ -249,6 +249,8 @@ plugins.withId("application") {
         binaries.named("main") {
             sharedLibrary.set(false)
             fallback.set(false)
+            // Keep glibc dynamic for Distroless while statically linking zlib and other runtime libraries.
+            buildArgs.add("--static-nolibc")
             // Include service-owned reachability metadata; Graal does not scan the
             // application's own META-INF/native-image directory automatically.
             buildArgs.add(
