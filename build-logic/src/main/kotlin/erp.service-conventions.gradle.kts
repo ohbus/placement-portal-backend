@@ -14,7 +14,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.xml.sax.InputSource
 
-import org.cyclonedx.gradle.CycloneDxTask
+import org.cyclonedx.gradle.CyclonedxDirectTask
 
 plugins {
     `java-library`
@@ -315,10 +315,9 @@ configurations.configureEach {
 
 // CycloneDX SBOM generation for every subproject
 apply(plugin = "org.cyclonedx.bom")
-tasks.withType<CycloneDxTask>().configureEach {
+tasks.withType<CyclonedxDirectTask>().configureEach {
     includeConfigs.set(listOf("runtimeClasspath"))
-    outputName.set("bom")
-    outputFormat.set("all")
-    destination.set(project.file("build/reports/cyclonedx"))
+    xmlOutput.set(layout.buildDirectory.file("reports/cyclonedx/bom.xml"))
+    jsonOutput.set(layout.buildDirectory.file("reports/cyclonedx/bom.json"))
     includeLicenseText.set(false)
 }
