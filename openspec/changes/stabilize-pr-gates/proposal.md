@@ -17,4 +17,3 @@ failure. Shared CI also has packaging and teardown paths that can hide failures.
 ## Impact
 
 Build logic, CI workflows, delivery tooling, and OpenSpec verification records.
-

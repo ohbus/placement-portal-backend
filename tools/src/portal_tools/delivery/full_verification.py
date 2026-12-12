@@ -284,7 +284,9 @@ def run_full_verification(
             except RuntimeError as exc:
                 teardown_error = exc
             except (OSError, subprocess.SubprocessError) as exc:
-                print(f"teardown warning for project '{project}': {exc}", file=sys.stderr)
+                teardown_error = RuntimeError(
+                    f"teardown failed for project '{project}': {exc}"
+                )
         if lock_acquired:
             try:
                 lock_dir.rmdir()

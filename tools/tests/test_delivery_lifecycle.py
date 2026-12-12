@@ -316,6 +316,40 @@ def test_full_verification_reports_teardown_failure(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
+def test_full_verification_surfaces_teardown_oserror_and_releases_lock(tmp_path: Path) -> None:
+    """Verify an OSError during armed teardown is surfaced and the lock is released."""
+    calls: list[list[str]] = []
+    config_payload = json.dumps({"services": {"gateway-service": {"build": {}}}})
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        if cmd[:3] in (
+            ["docker", "ps", "-aq"],
+            ["docker", "volume", "ls"],
+            ["docker", "network", "ls"],
+        ):
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        if "config" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout=config_payload, stderr="")
+        if "down" in cmd:
+            raise OSError("teardown unavailable")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with pytest.raises(
+        RuntimeError,
+        match="teardown failed for project 'teardown-oserror-proj': teardown unavailable",
+    ):
+        full_verification.run_full_verification(
+            repo_root=REPO_ROOT,
+            lock_root=tmp_path,
+            run_fn=fake_run,
+            env={"COMPOSE_PROJECT_NAME": "teardown-oserror-proj", "FULL_TELEMETRY": "false"},
+        )
+
+    assert any("down" in cmd for cmd in calls)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_full_verification_tears_down_owned_project_on_sigterm(tmp_path: Path) -> None:
     """Verify SIGTERM tears down only the owned project and releases the lock."""
     calls: list[list[str]] = []
