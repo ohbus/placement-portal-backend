@@ -240,8 +240,14 @@ def test_ci_delivery_matrix_rejects_jvm_oci_build_set_drift(tmp_path: Path) -> N
     reusable = tmp_path / ".github/workflows/_reusable-ci.yml"
     original = reusable.read_text(encoding="utf-8")
 
-    reusable.write_text(original.replace("INFRA_SERVICES=(postgres kafka-init minio-init)", "INFRA_SERVICES=(kafka-init minio-init)"), encoding="utf-8")
-    with pytest.raises(SystemExit, match="postgres"):
+    reusable.write_text(
+        original.replace(
+            "INFRA_SERVICES=(postgres admin-db-init kafka-init minio-init)",
+            "INFRA_SERVICES=(postgres kafka-init minio-init)",
+        ).replace("            admin-db-init admin-migration\n", "            admin-migration\n"),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="admin-db-init"):
         ci_delivery_matrix.run(tmp_path)
 
     reusable.write_text(

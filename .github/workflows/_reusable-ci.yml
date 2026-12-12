@@ -198,7 +198,7 @@ jobs:
             document-migration audit-migration analytics-migration
             admin-db-init admin-migration
           )
-          INFRA_SERVICES=(postgres kafka-init minio-init)
+          INFRA_SERVICES=(postgres admin-db-init kafka-init minio-init)
           for svc in "${APP_SERVICES[@]}"; do
             docker compose -p ci-oci -f compose.yaml --profile app build "$svc"
           done
