@@ -270,6 +270,16 @@ def test_ci_delivery_matrix_rejects_jvm_oci_build_set_drift(tmp_path: Path) -> N
     with pytest.raises(SystemExit, match="COMPOSE_PROJECT_NAME=ci-oci"):
         ci_delivery_matrix.run(tmp_path)
 
+    reusable.write_text(
+        original.replace(
+            "      - name: Build JVM install distributions\n        run: ./gradlew installDist --no-daemon\n",
+            "",
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="full-verification job must build JVM install distributions"):
+        ci_delivery_matrix.run(tmp_path)
+
 
 def test_error_catalog_rejects_mismatch_duplicate_and_missing_runbook(tmp_path: Path) -> None:
     """Verify error_catalog fails closed on runtime mismatch, duplicates, and missing runbooks."""

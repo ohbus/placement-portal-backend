@@ -56,6 +56,22 @@ def run(repo_root: Path) -> None:
     if "COMPOSE_PROJECT_NAME: ci-oci" not in package_step:
         raise SystemExit("JVM OCI package verification must set COMPOSE_PROJECT_NAME=ci-oci")
 
+    full_verification_start = "  full-verification:\n"
+    try:
+        full_verification_step = workflow_text.split(full_verification_start, 1)[1]
+    except IndexError:
+        raise SystemExit("CI workflow is missing the full-verification job") from None
+    install_dist_marker = "      - name: Build JVM install distributions\n        run: ./gradlew installDist --no-daemon"
+    full_verification_marker = "      - name: Run full verification\n        run: make full-verification"
+    if (
+        install_dist_marker not in full_verification_step
+        or full_verification_step.index(install_dist_marker)
+        > full_verification_step.index(full_verification_marker)
+    ):
+        raise SystemExit(
+            "full-verification job must build JVM install distributions before make full-verification"
+        )
+
     if "actions/setup-node@v4" not in workflow_text:
         raise SystemExit("CI contract gate is missing Node setup for OpenSpec")
     if not re.search(

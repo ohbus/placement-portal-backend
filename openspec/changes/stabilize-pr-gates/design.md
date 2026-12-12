@@ -9,3 +9,7 @@ Native GraalVM application binaries use `--static-nolibc` so zlib and other
 non-libc runtime libraries are self-contained while glibc remains compatible
 with the pinned Debian Distroless image. The native OCI matrix must start both
 amd64 and arm64 images successfully.
+
+The full-verification job builds JVM `installDist` outputs immediately before
+running the Compose verification so its Dockerfiles have the required local
+artifacts after a clean checkout.

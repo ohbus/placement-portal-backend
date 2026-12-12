@@ -434,6 +434,8 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Build JVM install distributions
+        run: ./gradlew installDist --no-daemon
       - name: Run full verification
         run: make full-verification
       - name: Verify clean checkout
