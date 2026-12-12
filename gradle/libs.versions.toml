@@ -16,7 +16,7 @@ prometheus = "1.16.0"
 testcontainers = "1.21.3"
 micronaut-data = "5.2.5"
 flyway = "12.11.0"
-logback = "1.5.18"
+logback = "1.6.8"
 snakeyaml = "2.4"
 
 [libraries]
