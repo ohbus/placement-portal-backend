@@ -196,6 +196,30 @@ def test_full_verification_rejects_existing_volumes_without_teardown(tmp_path: P
     assert list(tmp_path.iterdir()) == []
 
 
+def test_full_verification_rejects_existing_networks_without_teardown(tmp_path: Path) -> None:
+    """Verify existing Docker networks for COMPOSE_PROJECT_NAME fail closed."""
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        if cmd[:3] in (["docker", "ps", "-aq"], ["docker", "volume", "ls"]):
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        if cmd[:3] == ["docker", "network", "ls"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="existing-network\n", stderr="")
+        raise AssertionError(f"unexpected command after network collision: {cmd}")
+
+    with pytest.raises(SystemExit, match="existing networks found"):
+        full_verification.run_full_verification(
+            repo_root=REPO_ROOT,
+            lock_root=tmp_path,
+            run_fn=fake_run,
+            env={"COMPOSE_PROJECT_NAME": "existing-network-proj", "FULL_TELEMETRY": "true"},
+        )
+
+    assert not any("down" in cmd for cmd in calls)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_full_verification_rejects_concurrent_lock_without_touching_project(
     tmp_path: Path,
 ) -> None:
@@ -234,7 +258,11 @@ def test_full_verification_tears_down_only_owned_project_on_failure(tmp_path: Pa
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append(cmd)
-        if cmd[:3] == ["docker", "ps", "-aq"] or cmd[:3] == ["docker", "volume", "ls"]:
+        if cmd[:3] in (
+            ["docker", "ps", "-aq"],
+            ["docker", "volume", "ls"],
+            ["docker", "network", "ls"],
+        ):
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if "config" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout=config_payload, stderr="")
@@ -260,6 +288,34 @@ def test_full_verification_tears_down_only_owned_project_on_failure(tmp_path: Pa
     assert list(tmp_path.iterdir()) == []
 
 
+def test_full_verification_reports_teardown_failure(tmp_path: Path) -> None:
+    """Verify a non-zero teardown command is surfaced instead of ignored."""
+    config_payload = json.dumps({"services": {"gateway-service": {"build": {}}}})
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] in (
+            ["docker", "ps", "-aq"],
+            ["docker", "volume", "ls"],
+            ["docker", "network", "ls"],
+        ):
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        if "config" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout=config_payload, stderr="")
+        if "down" in cmd:
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="teardown boom")
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="verification boom")
+
+    with pytest.raises(RuntimeError, match=r"docker compose .* down --volumes --remove-orphans"):
+        full_verification.run_full_verification(
+            repo_root=REPO_ROOT,
+            lock_root=tmp_path,
+            run_fn=fake_run,
+            env={"COMPOSE_PROJECT_NAME": "teardown-fail-proj", "FULL_TELEMETRY": "false"},
+        )
+
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_full_verification_tears_down_owned_project_on_sigterm(tmp_path: Path) -> None:
     """Verify SIGTERM tears down only the owned project and releases the lock."""
     calls: list[list[str]] = []
@@ -267,7 +323,11 @@ def test_full_verification_tears_down_owned_project_on_sigterm(tmp_path: Path) -
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append(cmd)
-        if cmd[:3] == ["docker", "ps", "-aq"] or cmd[:3] == ["docker", "volume", "ls"]:
+        if cmd[:3] in (
+            ["docker", "ps", "-aq"],
+            ["docker", "volume", "ls"],
+            ["docker", "network", "ls"],
+        ):
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if "config" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout=config_payload, stderr="")
@@ -309,7 +369,11 @@ def test_full_verification_accepts_explicit_fresh_project_name(
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append(cmd)
-        if cmd[:3] == ["docker", "ps", "-aq"] or cmd[:3] == ["docker", "volume", "ls"]:
+        if cmd[:3] in (
+            ["docker", "ps", "-aq"],
+            ["docker", "volume", "ls"],
+            ["docker", "network", "ls"],
+        ):
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if "config" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout=config_payload, stderr="")

@@ -13,6 +13,8 @@ COPY services/audit-service/build/install/audit-service/lib /build/libs/audit-se
 COPY services/communication-service/build/install/communication-service/lib /build/libs/communication-service
 COPY services/document-service/build/install/document-service/lib /build/libs/document-service
 COPY services/finance-service/build/install/finance-service/lib /build/libs/finance-service
+COPY services/gateway-service/build/install/gateway-service/lib /build/libs/gateway-service
+COPY services/platform-access-service/build/install/platform-access-service/lib /build/libs/platform-access-service
 RUN mkdir -p /app/lib && cp -r "/build/libs/${SERVICE}/." /app/lib
 
 # ── Stage 2: jlink ────────────────────────────────────────────────────────────

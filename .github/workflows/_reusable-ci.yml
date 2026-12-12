@@ -202,7 +202,7 @@ jobs:
             docker compose -p ci-oci -f compose.yaml --profile app build "$svc"
           done
           for svc in "${MIGRATION_SERVICES[@]}"; do
-            docker compose -p ci-oci -f compose.yaml --profile app build "$svc" || true
+            docker compose -p ci-oci -f compose.yaml --profile app build "$svc"
           done
       - name: Verify OCI artifacts
         run: |

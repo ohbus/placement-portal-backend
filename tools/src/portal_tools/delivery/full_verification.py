@@ -105,6 +105,27 @@ def _inspect_existing_project_resources(project: str, run_fn: CommandRunner) -> 
             f"refusing to reuse Compose project '{project}': existing volumes found"
         )
 
+    networks = run_fn(
+        [
+            "docker",
+            "network",
+            "ls",
+            "--filter",
+            f"label=com.docker.compose.project={project}",
+            "-q",
+        ],
+        capture_output=True,
+    )
+    if networks.returncode != 0:
+        raise SystemExit(
+            f"failed to inspect existing Docker networks for project '{project}': "
+            f"{(networks.stderr or '').strip()}"
+        )
+    if (networks.stdout or "").strip():
+        raise SystemExit(
+            f"refusing to reuse Compose project '{project}': existing networks found"
+        )
+
 
 def run_full_verification(
     *,
@@ -140,6 +161,7 @@ def run_full_verification(
 
     lock_acquired = False
     teardown_armed = False
+    teardown_error: RuntimeError | None = None
 
     def _handle_signal(signum: int, _frame: Any) -> None:
         raise SystemExit(128 + signum)
@@ -253,11 +275,14 @@ def run_full_verification(
         signal.signal(signal.SIGTERM, prev_sigterm)
         if teardown_armed:
             try:
-                run_fn(
+                _run_checked(
+                    run_fn,
                     [*compose_base, *profile_args, "down", "--volumes", "--remove-orphans"],
                     env=active_env,
                     capture_output=True,
                 )
+            except RuntimeError as exc:
+                teardown_error = exc
             except (OSError, subprocess.SubprocessError) as exc:
                 print(f"teardown warning for project '{project}': {exc}", file=sys.stderr)
         if lock_acquired:
@@ -265,6 +290,8 @@ def run_full_verification(
                 lock_dir.rmdir()
             except OSError:
                 pass
+        if teardown_error is not None:
+            raise teardown_error
 
 
 def main(argv: list[str] | None = None) -> int:
