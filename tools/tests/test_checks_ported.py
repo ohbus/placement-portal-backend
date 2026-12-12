@@ -223,6 +223,32 @@ def test_ci_delivery_matrix_rejects_missing_native_verification_steps(tmp_path: 
         ci_delivery_matrix.run(tmp_path)
 
 
+def test_ci_delivery_matrix_rejects_jvm_oci_build_set_drift(tmp_path: Path) -> None:
+    """Verify JVM OCI packaging builds every Compose buildable service in ci-oci."""
+    _copy_files(
+        REPO_ROOT,
+        tmp_path,
+        [
+            ".github/workflows/_reusable-ci.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/ci-pr.yml",
+            ".github/workflows/ci-branch.yml",
+            "infra/compose/docker-compose.yml",
+            "infra/docker/native-service.Dockerfile",
+        ],
+    )
+    reusable = tmp_path / ".github/workflows/_reusable-ci.yml"
+    original = reusable.read_text(encoding="utf-8")
+
+    reusable.write_text(original.replace("INFRA_SERVICES=(postgres kafka-init minio-init)", "INFRA_SERVICES=(kafka-init minio-init)"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="postgres"):
+        ci_delivery_matrix.run(tmp_path)
+
+    reusable.write_text(original.replace("COMPOSE_PROJECT_NAME: ci-oci", "COMPOSE_PROJECT_NAME: wrong-project"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="COMPOSE_PROJECT_NAME=ci-oci"):
+        ci_delivery_matrix.run(tmp_path)
+
+
 def test_error_catalog_rejects_mismatch_duplicate_and_missing_runbook(tmp_path: Path) -> None:
     """Verify error_catalog fails closed on runtime mismatch, duplicates, and missing runbooks."""
     _copy_files(

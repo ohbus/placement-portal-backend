@@ -31,6 +31,17 @@ def run(repo_root: Path) -> None:
     workflow_data = load_yaml_strict(reusable)
     compose_data = load_yaml_strict(compose)
 
+    jvm_build_start = "      - name: Build all JVM Distroless OCI images"
+    jvm_build_end = "      - name: Verify OCI artifacts"
+    try:
+        jvm_build_step = workflow_text.split(jvm_build_start, 1)[1].split(jvm_build_end, 1)[0]
+    except IndexError:
+        raise SystemExit("JVM OCI workflow is missing the bounded Compose build step") from None
+    if 'docker compose -p ci-oci -f compose.yaml --profile app build "$svc"' not in jvm_build_step:
+        raise SystemExit("JVM OCI workflow must build services in the ci-oci Compose project")
+    if "COMPOSE_PROJECT_NAME: ci-oci" not in workflow_text:
+        raise SystemExit("JVM OCI package verification must set COMPOSE_PROJECT_NAME=ci-oci")
+
     if "actions/setup-node@v4" not in workflow_text:
         raise SystemExit("CI contract gate is missing Node setup for OpenSpec")
     if not re.search(
@@ -125,6 +136,20 @@ def run(repo_root: Path) -> None:
     if missing_compose:
         raise SystemExit(
             f"Compose is missing services expected by CI: {', '.join(missing_compose)}"
+        )
+
+    buildable_services = {
+        str(name)
+        for name, definition in compose_services_raw.items()
+        if isinstance(definition, dict) and "build" in definition
+    } if isinstance(compose_services_raw, dict) else set()
+    missing_jvm_builds = sorted(
+        service for service in buildable_services if re.search(rf"\b{re.escape(service)}\b", jvm_build_step) is None
+    )
+    if missing_jvm_builds:
+        raise SystemExit(
+            "JVM OCI build set is missing Compose buildable services: "
+            + ", ".join(missing_jvm_builds)
         )
 
     # Distroless Dockerfile invariants
