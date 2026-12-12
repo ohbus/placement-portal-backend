@@ -1,4 +1,4 @@
-FROM postgres:18.1
+FROM postgres:19.0
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
