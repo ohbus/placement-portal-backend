@@ -25,6 +25,12 @@ jobs:
   ci:
     needs: dependency-review
     uses: ./.github/workflows/_reusable-ci.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+      attestations: write
     with:
       publish_ghcr: false
       run_sonar: ${{ github.event.pull_request.head.repo.fork == false }}

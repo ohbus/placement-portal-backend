@@ -29,10 +29,13 @@ def run(repo_root: Path) -> None:
     """Validate CI workflow delivery/native matrices against Compose and Dockerfile."""
     # _reusable-ci.yml holds all job implementations; ci.yml/ci-pr.yml/ci-branch.yml are callers
     reusable = repo_root / ".github/workflows/_reusable-ci.yml"
+    ci_pr = repo_root / ".github/workflows/ci-pr.yml"
     compose = repo_root / "infra/compose/docker-compose.yml"
     native_dockerfile = repo_root / "infra/docker/native-service.Dockerfile"
 
     workflow_text = _require_non_empty(reusable)
+    _require_non_empty(ci_pr)
+    ci_pr_data = load_yaml_strict(ci_pr)
     _require_non_empty(compose)
     native_dockerfile_text = _require_non_empty(native_dockerfile)
 
@@ -139,6 +142,19 @@ def run(repo_root: Path) -> None:
         caller_text = _require_non_empty(repo_root / ".github/workflows" / caller)
         if "FORCE_JAVASCRIPT_ACTIONS_TO_NODE24" not in caller_text:
             raise SystemExit(f"CI workflow {caller} is missing FORCE_JAVASCRIPT_ACTIONS_TO_NODE24")
+
+    ci_pr_permissions = dig(ci_pr_data, "jobs", "ci", "permissions")
+    if not isinstance(ci_pr_permissions, dict) or ci_pr_permissions.get("packages") != "write":
+        raise SystemExit(
+            "CI Pull Request reusable workflow job must grant packages: write"
+        )
+    ci_pr_inputs = dig(ci_pr_data, "jobs", "ci", "with")
+    if not isinstance(ci_pr_inputs, dict) or ci_pr_inputs.get("publish_ghcr") is not False:
+        raise SystemExit("CI Pull Request must keep publish_ghcr=false")
+    if ci_pr_inputs.get("enable_attestations") != (
+        "${{ github.event.pull_request.head.repo.fork == false }}"
+    ):
+        raise SystemExit("CI Pull Request must disable attestations for fork heads")
 
     # Verify native matrix has all 11 APP_SERVICES
     native_services_raw = dig(

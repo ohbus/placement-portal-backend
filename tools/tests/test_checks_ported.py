@@ -281,6 +281,27 @@ def test_ci_delivery_matrix_rejects_jvm_oci_build_set_drift(tmp_path: Path) -> N
         ci_delivery_matrix.run(tmp_path)
 
 
+def test_ci_delivery_matrix_rejects_missing_pr_reusable_package_permission(tmp_path: Path) -> None:
+    """Verify PR callers grant the reusable native OCI job its package scope."""
+    _copy_files(
+        REPO_ROOT,
+        tmp_path,
+        [
+            ".github/workflows/_reusable-ci.yml",
+            ".github/workflows/ci.yml",
+            ".github/workflows/ci-pr.yml",
+            ".github/workflows/ci-branch.yml",
+            "infra/compose/docker-compose.yml",
+            "infra/docker/native-service.Dockerfile",
+        ],
+    )
+    ci_pr = tmp_path / ".github/workflows/ci-pr.yml"
+    original = ci_pr.read_text(encoding="utf-8")
+    ci_pr.write_text(original.replace("      packages: write\n", "", 1), encoding="utf-8")
+    with pytest.raises(SystemExit, match="packages: write"):
+        ci_delivery_matrix.run(tmp_path)
+
+
 def test_error_catalog_rejects_mismatch_duplicate_and_missing_runbook(tmp_path: Path) -> None:
     """Verify error_catalog fails closed on runtime mismatch, duplicates, and missing runbooks."""
     _copy_files(

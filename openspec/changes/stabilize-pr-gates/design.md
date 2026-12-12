@@ -13,3 +13,9 @@ amd64 and arm64 images successfully.
 The full-verification job builds JVM `installDist` outputs immediately before
 running the Compose verification so its Dockerfiles have the required local
 artifacts after a clean checkout.
+
+The pull-request caller grants the reusable workflow's native OCI job
+`packages: write` at the invocation-job scope, while keeping
+`publish_ghcr: false` and disabling attestations for fork heads. This supplies
+the permission ceiling required for workflow initialization without granting
+package write access to the dependency-review job.
