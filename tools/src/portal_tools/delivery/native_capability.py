@@ -13,7 +13,9 @@ from pathlib import Path
 from portal_tools.checks._common import default_repo_root
 from portal_tools.delivery._common import APP_SERVICES, fail
 
-NATIVE_PLUGIN_RE = re.compile(r"org\.graalvm\.buildtools:native-gradle-plugin:0\.11\.1")
+NATIVE_PLUGIN_RE = re.compile(
+    r"org\.graalvm\.buildtools:native-gradle-plugin:1\.1\.20(?=[\"'\s)])"
+)
 CONVENTION_APPLY_RE = re.compile(r'pluginManager\.apply\("org\.graalvm\.buildtools\.native"\)')
 
 

@@ -26,3 +26,6 @@ the image pin creates a fresh volume instead of attaching an older data
 directory. The previous volume remains available for an operator-led,
 backup-backed `pg_dump`/`pg_restore` or `pg_upgrade` migration; no command
 silently deletes or upgrades it.
+
+The native capability verifier accepts only the pinned
+`native-gradle-plugin:1.1.20` version and fails closed for other versions.

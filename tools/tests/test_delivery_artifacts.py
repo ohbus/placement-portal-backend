@@ -452,7 +452,7 @@ def _setup_native_capability_repo(tmp_path: Path) -> Path:
     conventions = build_logic / "src" / "main" / "kotlin"
     conventions.mkdir(parents=True)
     (build_logic / "build.gradle.kts").write_text(
-        'implementation("org.graalvm.buildtools:native-gradle-plugin:0.11.1")\n',
+        'implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.20")\n',
         encoding="utf-8",
     )
     (conventions / "erp.service-conventions.gradle.kts").write_text(
@@ -472,6 +472,20 @@ def test_native_capability_passes_when_configured(tmp_path: Path) -> None:
     fake_bin = tmp_path / "native-image"
     _write_executable(fake_bin, b"#!/bin/sh\necho 'native-image 25'\n")
     native_capability.check_native_capability(repo_root=repo, native_image_bin=str(fake_bin))
+
+
+def test_native_capability_exits_2_when_plugin_version_is_unsupported(tmp_path: Path) -> None:
+    """Unsupported native Gradle plugin versions fail closed."""
+    repo = _setup_native_capability_repo(tmp_path)
+    (repo / "build-logic" / "build.gradle.kts").write_text(
+        'implementation("org.graalvm.buildtools:native-gradle-plugin:0.11.1")\n',
+        encoding="utf-8",
+    )
+    fake_bin = tmp_path / "native-image"
+    _write_executable(fake_bin, b"#!/bin/sh\necho 'native-image 25'\n")
+    with pytest.raises(SystemExit) as exc:
+        native_capability.check_native_capability(repo_root=repo, native_image_bin=str(fake_bin))
+    assert exc.value.code == 2
 
 
 def test_native_capability_exits_2_when_binary_missing(tmp_path: Path, monkeypatch: Any) -> None:
