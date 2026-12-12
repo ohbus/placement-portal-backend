@@ -100,7 +100,7 @@ jobs:
               "${SRC}"
           done
       - name: Download originating CycloneDX SBOMs
-        uses: dawidd6/action-download-artifact@v9
+        uses: dawidd6/action-download-artifact@v28
         with:
           commit: ${{ env.COMMIT_SHA }}
           name: gradle-build-artifacts
