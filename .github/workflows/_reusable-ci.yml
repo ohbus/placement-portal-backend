@@ -217,6 +217,8 @@ jobs:
               "ci-oci-${svc}" "${svc}"
           done
       - name: Verify Docker package artifacts
+        env:
+          COMPOSE_PROJECT_NAME: ci-oci
         run: uv run --project tools --locked python -m portal_tools.delivery.docker_package
       - name: Trivy OCI scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
