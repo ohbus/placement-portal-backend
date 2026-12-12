@@ -11,6 +11,14 @@ from portal_tools.delivery._common import APP_SERVICES
 EXPECTED_SERVICES = frozenset(APP_SERVICES)
 
 
+def _parse_shell_arrays(step_text: str) -> dict[str, set[str]]:
+    arrays: dict[str, set[str]] = {}
+    pattern = re.compile(r"(?ms)^\s*(APP_SERVICES|MIGRATION_SERVICES|INFRA_SERVICES)\s*=\(\s*(.*?)\s*\)")
+    for name, contents in pattern.findall(step_text):
+        arrays[name] = set(contents.split())
+    return arrays
+
+
 def _require_non_empty(path: Path) -> str:
     if not path.is_file() or path.stat().st_size == 0:
         raise SystemExit(f"missing or empty required file: {path}")
@@ -39,7 +47,13 @@ def run(repo_root: Path) -> None:
         raise SystemExit("JVM OCI workflow is missing the bounded Compose build step") from None
     if 'docker compose -p ci-oci -f compose.yaml --profile app build "$svc"' not in jvm_build_step:
         raise SystemExit("JVM OCI workflow must build services in the ci-oci Compose project")
-    if "COMPOSE_PROJECT_NAME: ci-oci" not in workflow_text:
+    package_step_start = "      - name: Verify Docker package artifacts"
+    package_step_end = "      - name: Trivy OCI scan"
+    try:
+        package_step = workflow_text.split(package_step_start, 1)[1].split(package_step_end, 1)[0]
+    except IndexError:
+        raise SystemExit("JVM OCI workflow is missing the bounded Docker package verification step") from None
+    if "COMPOSE_PROJECT_NAME: ci-oci" not in package_step:
         raise SystemExit("JVM OCI package verification must set COMPOSE_PROJECT_NAME=ci-oci")
 
     if "actions/setup-node@v4" not in workflow_text:
@@ -143,14 +157,19 @@ def run(repo_root: Path) -> None:
         for name, definition in compose_services_raw.items()
         if isinstance(definition, dict) and "build" in definition
     } if isinstance(compose_services_raw, dict) else set()
-    missing_jvm_builds = sorted(
-        service for service in buildable_services if re.search(rf"\b{re.escape(service)}\b", jvm_build_step) is None
-    )
-    if missing_jvm_builds:
-        raise SystemExit(
-            "JVM OCI build set is missing Compose buildable services: "
-            + ", ".join(missing_jvm_builds)
-        )
+    jvm_arrays = _parse_shell_arrays(jvm_build_step)
+    if set(jvm_arrays) != {"APP_SERVICES", "MIGRATION_SERVICES", "INFRA_SERVICES"}:
+        raise SystemExit("JVM OCI workflow is missing one or more service arrays")
+    jvm_build_services = set().union(*jvm_arrays.values())
+    missing_jvm_builds = sorted(buildable_services - jvm_build_services)
+    unexpected_jvm_builds = sorted(jvm_build_services - buildable_services)
+    if missing_jvm_builds or unexpected_jvm_builds:
+        details = []
+        if missing_jvm_builds:
+            details.append("missing: " + ", ".join(missing_jvm_builds))
+        if unexpected_jvm_builds:
+            details.append("unexpected: " + ", ".join(unexpected_jvm_builds))
+        raise SystemExit("JVM OCI build set differs from Compose buildable services (" + "; ".join(details) + ")")
 
     # Distroless Dockerfile invariants
     infra_docker_dir = repo_root / "infra/docker"

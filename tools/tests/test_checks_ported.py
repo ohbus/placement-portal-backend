@@ -244,7 +244,23 @@ def test_ci_delivery_matrix_rejects_jvm_oci_build_set_drift(tmp_path: Path) -> N
     with pytest.raises(SystemExit, match="postgres"):
         ci_delivery_matrix.run(tmp_path)
 
-    reusable.write_text(original.replace("COMPOSE_PROJECT_NAME: ci-oci", "COMPOSE_PROJECT_NAME: wrong-project"), encoding="utf-8")
+    reusable.write_text(
+        original.replace("            admin-service\n          )", "            admin-service-extra\n          )", 1),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="admin-service"):
+        ci_delivery_matrix.run(tmp_path)
+
+    reusable.write_text(
+        original.replace(
+            "      - name: Verify Docker package artifacts\n        env:\n          COMPOSE_PROJECT_NAME: ci-oci",
+            "      - name: Verify Docker package artifacts\n        env:\n          COMPOSE_PROJECT_NAME: wrong-project",
+        ).replace(
+            "      - name: Build all JVM installDist\n        run:",
+            "      - name: Build all JVM installDist\n        env:\n          COMPOSE_PROJECT_NAME: ci-oci\n        run:",
+        ),
+        encoding="utf-8",
+    )
     with pytest.raises(SystemExit, match="COMPOSE_PROJECT_NAME=ci-oci"):
         ci_delivery_matrix.run(tmp_path)
 
