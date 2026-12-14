@@ -29,3 +29,8 @@ silently deletes or upgrades it.
 
 The native capability verifier accepts only the pinned
 `native-gradle-plugin:1.1.20` version and fails closed for other versions.
+
+The native capability verifier requires exactly one active
+`implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.20")` declaration.
+Ignore line and block comments. Missing, unsupported, duplicate or conflicting
+declarations must exit with code 2.

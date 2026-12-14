@@ -13,8 +13,12 @@ from pathlib import Path
 from portal_tools.checks._common import default_repo_root
 from portal_tools.delivery._common import APP_SERVICES, fail
 
+# Skip comments and unrelated strings before collecting literal plugin versions.
 NATIVE_PLUGIN_RE = re.compile(
-    r"org\.graalvm\.buildtools:native-gradle-plugin:1\.1\.20(?=[\"'\s)])"
+    r'//[^\n]*|/\*.*?\*/|""".*?"""'
+    r'|\bimplementation\s*\(\s*"org\.graalvm\.buildtools:native-gradle-plugin:([^"\n]*)"\s*\)'
+    r'|"(?:\\.|[^"\\])*"',
+    re.DOTALL,
 )
 CONVENTION_APPLY_RE = re.compile(r'pluginManager\.apply\("org\.graalvm\.buildtools\.native"\)')
 
@@ -57,7 +61,11 @@ def check_native_capability(
     if (
         not build_logic.is_file()
         or not conventions.is_file()
-        or not NATIVE_PLUGIN_RE.search(build_logic.read_text(encoding="utf-8"))
+        or [
+            match[1]
+            for match in NATIVE_PLUGIN_RE.finditer(build_logic.read_text(encoding="utf-8"))
+            if match[1] is not None
+        ] != ["1.1.20"]
         or not CONVENTION_APPLY_RE.search(conventions.read_text(encoding="utf-8"))
     ):
         fail(
