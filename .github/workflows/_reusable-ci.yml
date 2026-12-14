@@ -369,10 +369,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push per-arch digest to GHCR
         if: inputs.publish_ghcr
-        id: push-digest
         run: |
           GHCR_IMAGE="ghcr.io/ohbus/placement-portal-${{ matrix.service }}:${{ matrix.arch }}"
-          DIGEST=$(docker push "$GHCR_IMAGE" | sed -n 's/^digest: //p' | awk '{print $1; exit}')
+          DIGEST=$(docker push "$GHCR_IMAGE" \
+            | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' \
+            | tail -n 1)
           if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "FAIL: docker push did not return a valid digest for $GHCR_IMAGE"
             exit 1
@@ -380,7 +381,6 @@ jobs:
           printf '{"service":"%s","arch":"%s","digest":"%s"}\n' \
             "${{ matrix.service }}" "${{ matrix.arch }}" "$DIGEST" \
             > "native-archives/${{ matrix.service }}-${{ matrix.arch }}-digest.json"
-          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
       - name: Upload ghcr-digest artifact
         if: inputs.publish_ghcr
         uses: actions/upload-artifact@v4
