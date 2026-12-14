@@ -69,3 +69,23 @@ GHCR publication at ghcr.io/ohbus/placement-portal-<service> SHALL be restricted
 - **THEN** each service uses its saved digest and exactly one matching CycloneDX JSON SBOM with nonempty components from the same run to publish provenance and SBOM attestations to GHCR for the same index
 - **AND** missing, invalid or ambiguous inputs or incorrect manifest service coverage fail the affected job without resolving a tag again or using another run
 - **AND** QA deployment requires successful publication and both attestations for every service
+
+### Requirement: Gradle mirror fallback preserves dependency integrity
+
+Gradle dependency resolution SHALL try the HTTPS Google-hosted Maven Central
+mirror before Maven Central when the mirror is unavailable, and SHALL verify
+repository metadata and every resolved plugin/dependency artifact with the
+checked-in `gradle/verification-metadata.xml` SHA-256 entries in strict mode.
+The repository SHALL set `org.gradle.dependency.verification=strict` in
+`gradle.properties` so CI enforces that mode explicitly.
+The fallback SHALL NOT permit an unverified artifact to replace a verified one.
+
+#### Scenario: Mirror communication failure falls back only to matching content
+
+- **WHEN** the Google-hosted Maven Central mirror is disabled after a
+  communication failure and Gradle resolves a pinned plugin or dependency from
+  Maven Central
+- **THEN** Gradle continues to Maven Central because the repository block opts
+  into fallback
+- **AND** the build fails if the artifact or its repository metadata does not
+  match the checked-in SHA-256 verification metadata

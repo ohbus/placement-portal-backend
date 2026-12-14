@@ -7,6 +7,10 @@
 - [ ] Verify both attestations use the saved same-run digest and matching service SBOM. Test tag movement, incomplete manifests and missing, invalid or ambiguous SBOMs.
 - [ ] Record workflow lint, delivery contract tests, repository checks and master-run evidence for all 11 published indexes and both GHCR attestations per index.
 
+## Gradle dependency mirror fallback
+
+- [x] Keep the HTTPS mirror fallback deliberate and verify all resolved plugin/dependency metadata and artifacts with checked-in SHA-256 metadata; verify with focused repository-contract tests and strict Gradle resolution. Evidence: `./gradlew --write-verification-metadata sha256 test --no-daemon` generated the reviewed 1,020-artifact baseline, `uv run --project tools --locked pytest tools/tests/test_gradle_repository_mirror.py` passed 2 tests, `./gradlew --dependency-verification=strict help --no-daemon` passed, and `make check` passed.
+
 ## Earlier PR gate work
 
 - [x] Record baseline PR, review-thread, and check inventory. Evidence: 21 open Dependabot PRs (#8-#28), zero unresolved review threads, and failures in #8, #22, #23, #25, #26, and #27.

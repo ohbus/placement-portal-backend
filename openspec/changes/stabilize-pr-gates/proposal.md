@@ -20,6 +20,8 @@ inspection reports, blocking GHCR promotion (#29).
 - Require exactly one active implementation dependency on the pinned native plugin.
 - Validate all 22 native push results before index assembly and bind both
   GHCR attestations to each saved index digest and the same run's build evidence.
+- Keep the HTTPS Maven mirror fallback available while enforcing checked-in
+  SHA-256 dependency verification for all resolved plugins and artifacts.
 - Record verification evidence and the disposition of each open PR.
 
 ## Impact
