@@ -185,7 +185,7 @@ infra-health: ## Verify core health and started telemetry readiness.
 infra-logs: ## Show recent local infrastructure logs.
 	$(COMPOSE) $(COMPOSE_ARGS) logs --tail="$(TAIL)"
 
-# `infra-down` mutates all local Docker containers across core and telemetry profiles but deliberately preserves named volumes; it needs Docker Compose and is not a CI validation target. Success means the project stack was stopped and removed.
+# `infra-down` mutates all local Docker containers across core and telemetry profiles but deliberately preserves versioned named volumes; it needs Docker Compose and is not a CI validation target. Success means the project stack was stopped and removed.
 infra-down: ## Stop and remove the local stack while preserving named volumes.
 	$(COMPOSE) $(COMPOSE_ARGS) --profile app --profile telemetry down
 

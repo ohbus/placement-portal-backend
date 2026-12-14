@@ -28,4 +28,11 @@ Bitnami MinIO client because the upstream public images were withdrawn; both
 are replaceable through the single image metadata file.
 
 Health checks and named volumes keep the environment reproducible without
-committed credentials.
+committed credentials. PostgreSQL data is stored in the versioned
+`${COMPOSE_PROJECT_NAME:-placement-portal-local}_postgres-data-v19` volume.
+`make infra-down` preserves it, while the previous unversioned
+`${COMPOSE_PROJECT_NAME:-placement-portal-local}_postgres-data` volume is left
+untouched when upgrading from PostgreSQL 18. Do not point PostgreSQL 19 at that
+old data directory; use a PostgreSQL-supported `pg_dump`/`pg_restore` or
+`pg_upgrade` migration with a backup, then remove the old volume only after the
+new data has been verified.

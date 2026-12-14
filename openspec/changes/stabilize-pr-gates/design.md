@@ -19,3 +19,10 @@ The pull-request caller grants the reusable workflow's native OCI job
 `publish_ghcr: false` and disabling attestations for fork heads. This supplies
 the permission ceiling required for workflow initialization without granting
 package write access to the dependency-review job.
+
+Local PostgreSQL data volumes are named by server major version
+(`postgres-data-v19`). `make infra-down` preserves these volumes, and changing
+the image pin creates a fresh volume instead of attaching an older data
+directory. The previous volume remains available for an operator-led,
+backup-backed `pg_dump`/`pg_restore` or `pg_upgrade` migration; no command
+silently deletes or upgrades it.
