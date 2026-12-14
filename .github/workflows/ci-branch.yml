@@ -5,7 +5,7 @@ on:
     branches: [master, main]
 
 concurrency:
-  group: ci-branch-${{ github.sha }}
+  group: ci-branch-publish
   cancel-in-progress: false
 
 env:
