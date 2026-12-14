@@ -53,7 +53,7 @@ jobs:
           pattern: ghcr-digest-*
           path: ghcr-digests
           merge-multiple: true
-      - name: Verify all 22 per-arch digests present
+      - name: Verify all 22 per-arch digest payloads
         run: |
           APP_SERVICES=(
             gateway-service platform-access-service admissions-student-service
@@ -61,20 +61,44 @@ jobs:
             communication-service document-service audit-service analytics-service
             admin-service
           )
-          MISSING=()
+          EXPECTED=()
           for svc in "${APP_SERVICES[@]}"; do
             for arch in amd64 arm64; do
-              artifact="ghcr-digest-${svc}-${arch}"
-              if ! find "ghcr-digests" -name "${artifact}*" -quit | grep -q .; then
-                MISSING+=("${artifact}")
-              fi
+              EXPECTED+=("${svc}-${arch}-digest.json")
             done
           done
+          MISSING=()
+          for payload in "${EXPECTED[@]}"; do
+            payload_path="ghcr-digests/${payload}"
+            if [ ! -f "$payload_path" ]; then
+              MISSING+=("$payload")
+              continue
+            fi
+            if ! python3 - "$payload_path" "${payload%-digest.json}" <<'PY'
+          import json
+          import re
+          import sys
+
+          payload_path, expected = sys.argv[1:]
+          service, arch = expected.rsplit("-", 1)
+          with open(payload_path, encoding="utf-8") as payload_file:
+              data = json.load(payload_file)
+          if not isinstance(data, dict) or set(data) != {"service", "arch", "digest"}:
+              raise SystemExit(f"unexpected fields in {payload_path}")
+          if data["service"] != service or data["arch"] != arch:
+              raise SystemExit(f"payload identity mismatch in {payload_path}")
+          if not re.fullmatch(r"sha256:[0-9a-f]{64}", data["digest"]):
+              raise SystemExit(f"invalid digest in {payload_path}")
+          PY
+            then
+              MISSING+=("${payload}: invalid payload")
+            fi
+          done
           if [ ${#MISSING[@]} -gt 0 ]; then
-            echo "FAIL: missing ghcr-digest artifacts: ${MISSING[*]}"
+            echo "FAIL: invalid or missing ghcr-digest payloads: ${MISSING[*]}"
             exit 1
           fi
-          echo "All 22 per-arch digest artifacts present"
+          echo "All 22 per-arch digest payloads verified"
       - name: Assemble multi-arch OCI indexes
         run: |
           APP_SERVICES=(
@@ -86,22 +110,15 @@ jobs:
           declare -A DIGESTS
           for svc in "${APP_SERVICES[@]}"; do
             for arch in amd64 arm64; do
-              inspect_file=$(find "ghcr-digests" -name "${svc}-${arch}-inspect.json" -print -quit)
-              if [ -z "$inspect_file" ]; then
-                echo "FAIL: missing inspect JSON for ${svc}/${arch}"
-                exit 1
-              fi
-              DIGEST=$(python3 -c "
-          import json, sys
-          data = json.load(open('${inspect_file}'))
-          if isinstance(data, list): data = data[0]
-          rd = data.get('RepoDigests', [])
-          print(rd[0].split('@')[1] if rd else '')
-          ")
-              if [ -z "$DIGEST" ]; then
-                echo "FAIL: could not extract digest for ${svc}/${arch}"
-                exit 1
-              fi
+              payload="ghcr-digests/${svc}-${arch}-digest.json"
+              DIGEST=$(python3 - "$payload" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as payload_file:
+              print(json.load(payload_file)["digest"])
+          PY
+              )
               DIGESTS["${svc}-${arch}"]="$DIGEST"
             done
           done
