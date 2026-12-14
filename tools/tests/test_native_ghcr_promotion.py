@@ -65,6 +65,32 @@ def test_tag_prefixed_push(tmp_path, run_step, digest):
         assert not payload.exists()
 
 
+@pytest.mark.parametrize(
+    "push_output",
+    [
+        "denied: requested access to the resource is denied",
+        f"amd64: digest: {DIGEST} size: 123\namd64: digest: {DIGEST} size: 123",
+        "amd64: digest: sha256:not-a-digest size: 123",
+        f"amd64: digest: {DIGEST} size: 123\namd64: digest: sha256:not-a-digest size: 123",
+    ],
+    ids=["failed-push", "duplicate-digest", "malformed-digest", "mixed-output"],
+)
+def test_invalid_push_output_is_rejected(tmp_path, run_step, push_output):
+    archives = tmp_path / "native-archives"
+    archives.mkdir()
+    docker = tmp_path / "docker"
+    lines = "\n".join(f"printf '%s\\n' {line!r}" for line in push_output.splitlines())
+    docker.write_text(f"#!/bin/bash\n[[ $1 == push ]] || exit 1\n{lines}\n")
+    docker.chmod(0o755)
+
+    result = run_step(
+        NATIVE, "Push per-arch digest to GHCR", service="gateway-service", arch="amd64"
+    )
+
+    assert result.returncode != 0
+    assert not (archives / "gateway-service-amd64-digest.json").exists()
+
+
 def test_verify_all_payload_identities(tmp_path, run_step):
     directory = tmp_path / "ghcr-digests"
     directory.mkdir()
