@@ -13,14 +13,78 @@ from pathlib import Path
 from portal_tools.checks._common import default_repo_root
 from portal_tools.delivery._common import APP_SERVICES, fail
 
-# Skip comments and unrelated strings before collecting literal plugin versions.
-NATIVE_PLUGIN_RE = re.compile(
-    r'//[^\n]*|/\*.*?\*/|""".*?"""'
-    r'|\bimplementation\s*\(\s*"org\.graalvm\.buildtools:native-gradle-plugin:([^"\n]*)"\s*\)'
-    r'|"(?:\\.|[^"\\])*"',
-    re.DOTALL,
-)
 CONVENTION_APPLY_RE = re.compile(r'pluginManager\.apply\("org\.graalvm\.buildtools\.native"\)')
+
+
+def _native_plugin_versions(source: str) -> list[str]:
+    """Collect active native plugin versions from Kotlin source."""
+    tokens: list[tuple[str, str]] = []
+    index = 0
+    while index < len(source):
+        if source.startswith("//", index):
+            newline = source.find("\n", index + 2)
+            index = len(source) if newline == -1 else newline + 1
+        elif source.startswith("/*", index):
+            depth = 1
+            index += 2
+            while index < len(source) and depth:
+                if source.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif source.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+        elif source.startswith('"""', index):
+            end = source.find('"""', index + 3)
+            content = source[index + 3 : end] if end != -1 else ""
+            tokens.append(("string", content))
+            index = len(source) if end == -1 else end + 3
+        elif source[index] == '"':
+            end = index + 1
+            escaped = False
+            while end < len(source):
+                char = source[end]
+                if char == '"' and not escaped:
+                    break
+                escaped = char == "\\" and not escaped
+                if char != "\\":
+                    escaped = False
+                end += 1
+            content = source[index + 1 : end] if end < len(source) else ""
+            tokens.append(("string", content))
+            index = end + 1 if end < len(source) else len(source)
+        elif source[index].isspace():
+            index += 1
+        elif source[index].isidentifier() or source[index] == "_":
+            end = index + 1
+            while end < len(source) and (source[end].isalnum() or source[end] == "_"):
+                end += 1
+            tokens.append(("identifier", source[index:end]))
+            index = end
+        else:
+            tokens.append(("symbol", source[index]))
+            index += 1
+
+    versions: list[str] = []
+    prefix = "org.graalvm.buildtools:native-gradle-plugin:"
+    for position in range(len(tokens) - 2):
+        if (
+            tokens[position][0] == "identifier"
+            and tokens[position][1] in {"implementation", "testImplementation"}
+            and tokens[position + 1] == ("symbol", "(")
+            and tokens[position + 2][0] == "string"
+        ):
+            value = tokens[position + 2][1]
+            if value.startswith(prefix):
+                is_closed_implementation = (
+                    tokens[position][1] == "implementation"
+                    and position + 3 < len(tokens)
+                    and tokens[position + 3] == ("symbol", ")")
+                )
+                versions.append(value[len(prefix) :] if is_closed_implementation else "")
+    return versions
 
 
 def resolve_native_image_binary() -> str | None:
@@ -61,11 +125,7 @@ def check_native_capability(
     if (
         not build_logic.is_file()
         or not conventions.is_file()
-        or [
-            match[1]
-            for match in NATIVE_PLUGIN_RE.finditer(build_logic.read_text(encoding="utf-8"))
-            if match[1] is not None
-        ] != ["1.1.20"]
+        or _native_plugin_versions(build_logic.read_text(encoding="utf-8")) != ["1.1.20"]
         or not CONVENTION_APPLY_RE.search(conventions.read_text(encoding="utf-8"))
     ):
         fail(
