@@ -75,7 +75,7 @@ def run(repo_root: Path) -> None:
             "full-verification job must build JVM install distributions before make full-verification"
         )
 
-    if "actions/setup-node@v4" not in workflow_text:
+    if not re.search(r"(?m)^\s*-\s+uses:\s+actions/setup-node@v[0-9]+\s*$", workflow_text):
         raise SystemExit("CI contract gate is missing Node setup for OpenSpec")
     if not re.search(
         r"npm install --global --no-fund --no-audit @fission-ai/openspec@1\.15\.0",
