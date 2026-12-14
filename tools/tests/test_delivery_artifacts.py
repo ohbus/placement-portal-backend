@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from portal_tools.checks._common import default_repo_root
+from portal_tools.checks._common import default_repo_root, load_yaml_strict
 from portal_tools.delivery import (
     compose_config,
     docker_package,
@@ -121,6 +121,16 @@ def test_compose_config_passes_on_repo_compose_yaml() -> None:
     )
     assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     assert "compose configuration passed" in result.stdout
+
+
+def test_postgres_major_upgrade_uses_a_versioned_persistent_volume() -> None:
+    """Keep PostgreSQL 19 from opening the unversioned PostgreSQL 18 volume."""
+    compose = load_yaml_strict(REPO_ROOT / "infra/compose/docker-compose.yml")
+    postgres_volumes = compose["services"]["postgres"]["volumes"]
+
+    assert "postgres-data-v19:/var/lib/postgresql" in postgres_volumes
+    assert "postgres-data-v19" in compose["volumes"]
+    assert "postgres-data:/var/lib/postgresql" not in postgres_volumes
 
 
 def test_compose_config_rejects_missing_healthcheck() -> None:

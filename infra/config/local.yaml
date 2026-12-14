@@ -3,7 +3,7 @@ installationRegion: IN
 # These are pinned image mirrors for local development only. Replace through
 # this metadata when a host platform cannot run one of the declared images.
 images:
-  postgres: postgres:18.1
+  postgres: postgres:19.0
   kafka: apache/kafka:4.4.0
   keycloak: quay.io/keycloak/keycloak:26.4.2
   minio: dappros/minio:RELEASE.2025-09-07T16-13-09Z

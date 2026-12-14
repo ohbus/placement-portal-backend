@@ -584,7 +584,7 @@ services:
       ANALYTICS_RUNTIME_DB_PASSWORD: ${ANALYTICS_RUNTIME_DB_PASSWORD:-example-only-change-me}
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top"]
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - postgres-data-v19:/var/lib/postgresql
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -789,8 +789,9 @@ services:
       retries: 20
 
 volumes:
-  # Project-private named volumes persist across `make infra-down`.
-  postgres-data:
+  # PostgreSQL major-version volumes persist across `make infra-down`; never
+  # reuse an older major version's data directory without an explicit upgrade.
+  postgres-data-v19:
   kafka-data:
   minio-data:
   clamav-data:

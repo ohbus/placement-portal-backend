@@ -32,7 +32,9 @@ the configured Compose project. `make core-verification` and
 `make full-verification` own isolated rebuilds, one-shot migration checks,
 health-gated E2E, and volume-scoped teardown; the latter also runs telemetry
 smoke. `make infra-down` removes
-containers but preserves named volumes. `make package-smoke` emits local
+containers but preserves versioned named volumes. PostgreSQL major-version
+upgrades use a new volume; follow `infra/README.md` for the explicit
+dump/restore or `pg_upgrade` path before removing the old volume. `make package-smoke` emits local
 checksum and CycloneDX evidence.
 
 The OpenSpec change remains the source of truth for domain and UI acceptance;
