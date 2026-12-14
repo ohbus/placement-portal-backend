@@ -1,5 +1,14 @@
 # Tasks
 
+## Native GHCR promotion (#29)
+
+- [ ] Verify exact tag and push identity, plain and tag-prefixed summaries, failed pushes, and missing, duplicate, malformed or mixed digest lines with synthetic workflow tests.
+- [ ] Verify 22 matching payloads produce 11 indexes from immutable sources and missing or mismatched payloads block all assembly.
+- [ ] Verify both attestations use the saved same-run digest and matching service SBOM. Test tag movement, incomplete manifests and missing, invalid or ambiguous SBOMs.
+- [ ] Record workflow lint, delivery contract tests, repository checks and master-run evidence for all 11 published indexes and both GHCR attestations per index.
+
+## Earlier PR gate work
+
 - [x] Record baseline PR, review-thread, and check inventory. Evidence: 21 open Dependabot PRs (#8-#28), zero unresolved review threads, and failures in #8, #22, #23, #25, #26, and #27.
 - [x] Adapt CycloneDX configuration and verify the build-logic path. Evidence: `./gradlew :build-logic:compileKotlin --no-daemon --rerun-tasks` and `./gradlew :build-logic:test --no-daemon` passed in commit `e334792`.
 - [x] Fix shared image packaging and delivery teardown verification. Evidence: scoped Docker/CI checks passed; lifecycle tests passed (29 tests), including network collision and teardown failure cases. Native GraalVM binaries now use `--static-nolibc` to avoid a `libz.so.1` dependency in the pinned Distroless runtime; the pushed CI matrix is the required amd64/arm64 startup evidence.

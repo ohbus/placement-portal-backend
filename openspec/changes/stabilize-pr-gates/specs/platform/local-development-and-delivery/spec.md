@@ -29,3 +29,43 @@ conflicting active declarations SHALL fail verification.
   duplicated, or contain conflicting native plugin versions
 - **THEN** the verifier exits unsuccessfully with an actionable diagnostic and
   never reports the capability as present
+## MODIFIED Requirements
+
+### Requirement: GHCR publishes exclusively attested multi-arch Native Distroless images for application services
+
+GHCR publication at ghcr.io/ohbus/placement-portal-<service> SHALL be restricted exclusively to attested multi-arch linux/amd64 and linux/arm64 Native Distroless OCI images for the 11 application services, pushing immutable sha-<short> and rolling qa tags only on master pushes while keeping pull requests read-only.
+
+#### Scenario: Master push publishes attested multi-arch Native Distroless images for all 11 services
+
+- **WHEN** `ci-branch.yml` executes on a push to `master` with `fetch-depth: 0`
+- **THEN** it builds `linux/amd64` on `ubuntu-24.04` and `linux/arm64` on `ubuntu-24.04-arm` across the 22 native matrix legs, pushes each tagged native image and captures its registry manifest digest and uploads a per-leg digest artifact (`ghcr-digest-<service>-<arch>`), assembles the multi-arch OCI index from the 22 downloaded per-leg digest artifacts with `docker buildx imagetools create` for `gateway-service`, `platform-access-service`, `admissions-student-service`, `academics-attendance-service`, `finance-service`, `assessment-result-service`, `communication-service`, `document-service`, `audit-service`, `analytics-service`, and `admin-service` at `ghcr.io/ohbus/placement-portal-<service>`, tags the standardized 12-character `sha-<short>` (`${COMMIT_SHA:0:12}`) and `qa`, and attaches provenance and CycloneDX SBOM attestations
+
+#### Scenario: JVM, migration, and admin-ui artifacts are never pushed to GHCR
+
+- **WHEN** any CI or release workflow runs
+- **THEN** JVM Distroless application images, database migration runner images, and `admin-ui` assets are retained only as GitHub Actions run artifacts and are never pushed to `ghcr.io`
+
+#### Scenario: Pull request workflows remain read-only toward GHCR and deployment secrets
+
+- **WHEN** `ci-pr.yml` executes for a same-repository or fork pull request
+- **THEN** it does not authenticate to `ghcr.io`, push container manifests, or access deployment environment secrets
+
+#### Scenario: Capture one digest from a successful native push
+
+- **WHEN** a publishing leg tags and pushes the same GHCR reference
+- **THEN** it accepts exactly one Docker summary with an optional tag prefix, `digest:`, a digest matching `^sha256:[0-9a-f]{64}$` and an optional numeric size field
+- **AND** a failed push or missing, malformed or repeated digest summary fails the leg before digest upload
+
+#### Scenario: Verify the full matrix before creating any index
+
+- **WHEN** the publisher downloads the current run's 22 digest artifacts
+- **THEN** it requires one `<service>-<arch>-digest.json` for each expected pair containing exactly `service`, `arch` and `digest` with matching identity and a valid lowercase SHA-256 digest
+- **AND** any missing, ambiguous or invalid pair blocks all assembly
+- **AND** each index uses only its two verified `ghcr.io/ohbus/placement-portal-<service>@sha256:<hex>` sources
+
+#### Scenario: Bind both attestations to the saved index
+
+- **WHEN** the publisher resolves each newly assembled commit tag and saves all 11 validated index digests in `ghcr-native-digests.json`
+- **THEN** each service uses its saved digest and exactly one matching CycloneDX JSON SBOM with nonempty components from the same run to publish provenance and SBOM attestations to GHCR for the same index
+- **AND** missing, invalid or ambiguous inputs or incorrect manifest service coverage fail the affected job without resolving a tag again or using another run
+- **AND** QA deployment requires successful publication and both attestations for every service
