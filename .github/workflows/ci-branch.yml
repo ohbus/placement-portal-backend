@@ -170,6 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: publish-native-multiarch
     permissions:
+      actions: read
       contents: read
       packages: write
       id-token: write
@@ -190,30 +191,96 @@ jobs:
           - analytics-service
           - admin-service
     steps:
+      - name: Download current run multi-arch digest manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: ghcr-native-digests
+          path: ghcr-native-digests
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Download current run CycloneDX SBOMs
+        uses: actions/download-artifact@v4
+        with:
+          name: gradle-build-artifacts
+          path: gradle-build-artifacts
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-      - name: Resolve multi-arch index digest
+      - name: Resolve saved multi-arch index digest and service SBOM
         id: index-digest
         run: |
-          IMAGE="ghcr.io/ohbus/placement-portal-${{ matrix.service }}:sha-${GITHUB_SHA:0:12}"
-          DIGEST=$(docker buildx imagetools inspect "$IMAGE" \
-            --format '{{json .Manifest.Digest}}' | tr -d '"')
-          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "FAIL: could not resolve a valid digest for $IMAGE"
+          manifest="ghcr-native-digests/ghcr-native-digests.json"
+          sbom_root="gradle-build-artifacts"
+          service="${{ matrix.service }}"
+          if [[ ! -f "$manifest" ]]; then
+            echo "FAIL: current run digest manifest is missing: $manifest"
             exit 1
           fi
+          DIGEST=$(python3 - "$manifest" "$service" <<'PY'
+          import json
+          import re
+          import sys
+
+          manifest_path, service = sys.argv[1:]
+          with open(manifest_path, encoding="utf-8") as manifest_file:
+              manifest = json.load(manifest_file)
+          if not isinstance(manifest, dict) or set(manifest) != {
+              "gateway-service",
+              "platform-access-service",
+              "admissions-student-service",
+              "academics-attendance-service",
+              "finance-service",
+              "assessment-result-service",
+              "communication-service",
+              "document-service",
+              "audit-service",
+              "analytics-service",
+              "admin-service",
+          }:
+              raise SystemExit("current run digest manifest has unexpected service coverage")
+          digest = manifest.get(service)
+          if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+              raise SystemExit(f"missing or invalid saved digest for {service}")
+          print(digest)
+          PY
+          )
+          sbom_candidates=()
+          while IFS= read -r -d '' candidate; do
+            sbom_candidates+=("$candidate")
+          done < <(find "$sbom_root" -type f \
+            -path "*/services/${service}/build/reports/cyclonedx/bom.json" -print0)
+          if [[ "${#sbom_candidates[@]}" -ne 1 ]]; then
+            echo "FAIL: expected exactly one CycloneDX SBOM for ${service}, found ${#sbom_candidates[@]}"
+            exit 1
+          fi
+          python3 - "${sbom_candidates[0]}" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as sbom_file:
+              sbom = json.load(sbom_file)
+          if sbom.get("bomFormat") != "CycloneDX" or not sbom.get("components"):
+              raise SystemExit("downloaded SBOM is not a non-empty CycloneDX document")
+          PY
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "sbom_path=${GITHUB_WORKSPACE}/${sbom_candidates[0]}" >> "$GITHUB_OUTPUT"
       - name: Attest multi-arch index in GHCR
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ghcr.io/ohbus/placement-portal-${{ matrix.service }}
           subject-digest: ${{ steps.index-digest.outputs.digest }}
+          push-to-registry: true
+      - name: Attest CycloneDX SBOM to multi-arch index
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/ohbus/placement-portal-${{ matrix.service }}
+          subject-digest: ${{ steps.index-digest.outputs.digest }}
+          sbom-path: ${{ steps.index-digest.outputs.sbom_path }}
           push-to-registry: true
 
   deploy-qa:

@@ -135,7 +135,7 @@ jobs:
           if-no-files-found: warn
       - name: Attest JARs
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "**/build/libs/*.jar"
       - name: Upload JARs and SBOMs
@@ -251,7 +251,7 @@ jobs:
           done
       - name: Attest JVM OCI images
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "oci-archives/*.tar.zst"
       - name: Upload OCI archives
@@ -390,7 +390,7 @@ jobs:
           if-no-files-found: error
       - name: Attest native OCI image
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "native-archives/${{ matrix.service }}-${{ matrix.arch }}.tar.zst"
       - name: Upload native run artifacts
