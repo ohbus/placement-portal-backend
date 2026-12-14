@@ -1,6 +1,6 @@
 # platform/local-development-and-delivery Specification
 
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Native capability declarations are validated fail closed
 
