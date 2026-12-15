@@ -1,7 +1,7 @@
 ARG JAVA_BASE_DISTROLESS=gcr.io/distroless/java-base-debian12:nonroot@sha256:a9930cad62d02853d7f3dede7281c4b916cbf74493c2d8d38564121aad92bf6c
 
 # ── Stage 1: build ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS build
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS build
 ARG SERVICE
 # shortcut: pre-built on host; run ./gradlew installDist before docker build
 COPY services/academics-attendance-service/build/install/academics-attendance-service/lib /build/libs/academics-attendance-service
@@ -19,7 +19,7 @@ COPY infra/migration-runner/build/install/migration-runner/lib /app/migration-li
 RUN mkdir -p /app/lib && cp -r "/build/libs/${SERVICE}/." /app/lib
 
 # ── Stage 2: jlink ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS jlink
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS jlink
 COPY --from=build /app/lib /app/lib
 COPY --from=build /app/migration-lib /app/migration-lib
 RUN jlink \
