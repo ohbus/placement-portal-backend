@@ -40,7 +40,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -76,7 +76,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Cache SonarCloud packages
         uses: actions/cache@v4
         with:
@@ -169,7 +169,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
@@ -415,7 +415,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Run recovery evidence
         run: TESTCONTAINERS_ENABLED=true make recovery-evidence
 
@@ -433,7 +433,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build JVM install distributions
         run: ./gradlew installDist --no-daemon
       - name: Run full verification
