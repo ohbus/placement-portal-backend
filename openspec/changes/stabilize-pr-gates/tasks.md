@@ -9,7 +9,7 @@
 
 ## Gradle dependency mirror fallback
 
-- [x] Keep the HTTPS mirror fallback deliberate and verify all resolved plugin/dependency metadata and artifacts with checked-in SHA-256 metadata; verify with focused repository-contract tests and strict Gradle resolution. Evidence: `./gradlew --write-verification-metadata sha256 help --refresh-dependencies --no-daemon` generated the refreshed 1,168-artifact baseline, `uv run --project tools --locked pytest tools/tests/test_gradle_repository_mirror.py` passed 2 tests, `./gradlew --dependency-verification=strict help --refresh-dependencies --no-daemon` passed, and `make check` passed.
+- [x] Keep the HTTPS mirror fallback deliberate and verify all resolved plugin/dependency metadata and artifacts with checked-in SHA-256 metadata; verify with focused repository-contract tests and strict Gradle resolution. Evidence: `./gradlew --write-verification-metadata sha256 test --refresh-dependencies --no-daemon` generated the refreshed 1,191-artifact baseline after rebasing onto `ef980db`, `uv run --project tools --locked pytest tools/tests/test_gradle_repository_mirror.py` passed 2 tests, `./gradlew --dependency-verification=strict help --refresh-dependencies --no-daemon` passed, and `make check` passed.
 
 ## Earlier PR gate work
 
