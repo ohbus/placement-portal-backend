@@ -15,6 +15,8 @@ failure. Shared CI also has packaging and teardown paths that can hide failures.
 - Version the local PostgreSQL data volume by major version so an image upgrade
   cannot reuse an incompatible data directory; document explicit data migration
   steps without deleting the previous volume.
+
+- Require exactly one active implementation dependency on the pinned native plugin.
 - Record verification evidence and the disposition of each open PR.
 
 ## Impact

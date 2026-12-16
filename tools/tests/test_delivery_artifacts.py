@@ -447,12 +447,16 @@ def test_native_artifact_fat_macho_valid_and_invalid(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+PINNED_PLUGIN = 'implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.20")'
+OLD_PLUGIN = PINNED_PLUGIN.replace("1.1.20", "0.11.1")
+
+
 def _setup_native_capability_repo(tmp_path: Path) -> Path:
     build_logic = tmp_path / "build-logic"
     conventions = build_logic / "src" / "main" / "kotlin"
     conventions.mkdir(parents=True)
     (build_logic / "build.gradle.kts").write_text(
-        'implementation("org.graalvm.buildtools:native-gradle-plugin:0.11.1")\n',
+        f"/* {OLD_PLUGIN} */\n{PINNED_PLUGIN} // {OLD_PLUGIN}\n",
         encoding="utf-8",
     )
     (conventions / "erp.service-conventions.gradle.kts").write_text(
@@ -472,6 +476,34 @@ def test_native_capability_passes_when_configured(tmp_path: Path) -> None:
     fake_bin = tmp_path / "native-image"
     _write_executable(fake_bin, b"#!/bin/sh\necho 'native-image 25'\n")
     native_capability.check_native_capability(repo_root=repo, native_image_bin=str(fake_bin))
+
+
+@pytest.mark.parametrize(
+    "declarations",
+    [
+        OLD_PLUGIN,
+        f"// {PINNED_PLUGIN}\n{OLD_PLUGIN}",
+        f"/*\n{PINNED_PLUGIN}\n*/\n{OLD_PLUGIN}",
+        f"/* {PINNED_PLUGIN} */",
+        f"/* outer /* nested {PINNED_PLUGIN} */ still commented */",
+        f'"/* {PINNED_PLUGIN} */"',
+        f"{PINNED_PLUGIN}\n{OLD_PLUGIN}",
+        f"{PINNED_PLUGIN}\n{PINNED_PLUGIN}",
+        f'{PINNED_PLUGIN}\n{PINNED_PLUGIN[:-1]}',
+        f"{PINNED_PLUGIN}\n{PINNED_PLUGIN.replace('implementation', 'testImplementation')}",
+        PINNED_PLUGIN.replace("implementation", "testImplementation"),
+        PINNED_PLUGIN.replace("1.1.20", "1.1.200"),
+    ],
+)
+def test_native_capability_rejects_invalid_plugin(tmp_path: Path, declarations: str) -> None:
+    """Only one active pinned implementation dependency is supported."""
+    repo = _setup_native_capability_repo(tmp_path)
+    (repo / "build-logic" / "build.gradle.kts").write_text(declarations, encoding="utf-8")
+    fake_bin = tmp_path / "native-image"
+    _write_executable(fake_bin, b"#!/bin/sh\necho 'native-image 25'\n")
+    with pytest.raises(SystemExit) as exc:
+        native_capability.check_native_capability(repo_root=repo, native_image_bin=str(fake_bin))
+    assert exc.value.code == 2
 
 
 def test_native_capability_exits_2_when_binary_missing(tmp_path: Path, monkeypatch: Any) -> None:
