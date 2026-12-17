@@ -32,6 +32,8 @@ These rules are mandatory for every change in this repository.
   connected implementation and specs are re-reviewed. Repeat that critical
   review/fix/review loop until Ponytail reports no valid Must/Should fixes and
   the result is ship-ready; never treat an unresolved valid finding as waived.
+- Agents MUST NEVER resolve pull request review threads or comments (e.g., via
+  `gh`, the GitHub API, or the GitHub UI).
 - Security boundaries fail closed. Never fall back to email identity, a
   default tenant, an unscoped principal, cached allow decisions, anonymous
   access, permissive configuration, or a successful prior authorization when

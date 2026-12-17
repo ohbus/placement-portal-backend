@@ -34,3 +34,33 @@ The native capability verifier requires exactly one active
 `implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.20")` declaration.
 Ignore line and block comments. Missing, unsupported, duplicate or conflicting
 declarations must exit with code 2.
+
+## Native GHCR promotion (#29)
+
+Tag the tested image with the exact push reference. Preserve push failures and
+reject duplicate or malformed digest lines even alongside a valid summary.
+Upload the registry digest with its service and architecture in the named
+JSON payload. Validate the entire 11 × 2 matrix before passing immutable
+repository digest references to Buildx.
+
+Resolve each commit tag once after assembly and upload the service map as
+`ghcr-native-digests`. Attestation jobs download that map and the current
+run's `gradle-build-artifacts`. Using the saved digest for both subjects
+prevents tag movement between jobs from redirecting either attestation.
+Require all 11 jobs to succeed before QA deployment.
+
+## CI dependency mirror tradeoff
+
+Gradle keeps the HTTPS Google-hosted Maven Central mirror ahead of Maven
+Central so a transient endpoint failure, including a `429`, can fall through
+to the other repository. `allowInsecureContinueWhenDisabled.set(true)` is a
+deliberate availability setting: it permits repository fallback after
+communication errors, but it is not an integrity control. The checked-in
+`gradle/verification-metadata.xml` verifies repository metadata and every
+resolved plugin/dependency artifact with SHA-256 in Gradle's default strict
+mode. `gradle.properties` also sets
+`org.gradle.dependency.verification=strict` so CI keeps that mode explicit
+even if Gradle's default changes. A mirror and Maven Central therefore cannot
+silently provide different content.
+Both endpoints remain HTTPS; signatures are not enabled, so this protects
+artifact integrity rather than proving publisher identity.

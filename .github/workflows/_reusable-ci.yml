@@ -135,7 +135,7 @@ jobs:
           if-no-files-found: warn
       - name: Attest JARs
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "**/build/libs/*.jar"
       - name: Upload JARs and SBOMs
@@ -251,7 +251,7 @@ jobs:
           done
       - name: Attest JVM OCI images
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "oci-archives/*.tar.zst"
       - name: Upload OCI archives
@@ -310,7 +310,7 @@ jobs:
           java-version: "25"
           distribution: graalvm-community
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build native executable
         run: ./gradlew ":services:${{ matrix.service }}:nativeCompile" --no-daemon
       - name: Verify native artifact
@@ -332,6 +332,7 @@ jobs:
           --build-arg PORT="${{ matrix.port }}"
           --build-arg NATIVE_BINARY="native-staging/${{ matrix.service }}/${{ matrix.service }}"
           --tag "ci-native-${{ matrix.service }}:${{ matrix.arch }}"
+          --tag "ghcr.io/ohbus/placement-portal-${{ matrix.service }}:${{ matrix.arch }}"
           .
       - name: Verify native OCI metadata
         run: >-
@@ -368,22 +369,32 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push per-arch digest to GHCR
         if: inputs.publish_ghcr
-        id: push-digest
         run: |
-          DIGEST=$(docker push \
-            "ghcr.io/ohbus/placement-portal-${{ matrix.service }}:${{ matrix.arch }}" \
-            | grep "digest:" | awk '{print $3}')
-          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          GHCR_IMAGE="ghcr.io/ohbus/placement-portal-${{ matrix.service }}:${{ matrix.arch }}"
+          set -eo pipefail
+          # Keep malformed and duplicate digest lines so validation rejects the whole result.
+          DIGEST=$(docker push "$GHCR_IMAGE" | sed -nE '
+            /digest:/ {
+              s/^[[:space:]]*([[:alnum:]_][[:alnum:]_.-]*:[[:space:]]+)?digest:[[:space:]]+(sha256:[0-9a-f]{64})([[:space:]]+size:[[:space:]]+[0-9]+)?[[:space:]]*$/\2/
+              p
+            }')
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "FAIL: docker push did not return a valid digest for $GHCR_IMAGE"
+            exit 1
+          fi
+          printf '{"service":"%s","arch":"%s","digest":"%s"}\n' \
+            "${{ matrix.service }}" "${{ matrix.arch }}" "$DIGEST" \
+            > "native-archives/${{ matrix.service }}-${{ matrix.arch }}-digest.json"
       - name: Upload ghcr-digest artifact
         if: inputs.publish_ghcr
         uses: actions/upload-artifact@v4
         with:
           name: ghcr-digest-${{ matrix.service }}-${{ matrix.arch }}
-          path: native-archives/${{ matrix.service }}-${{ matrix.arch }}-inspect.json
+          path: native-archives/${{ matrix.service }}-${{ matrix.arch }}-digest.json
           if-no-files-found: error
       - name: Attest native OCI image
         if: inputs.enable_attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "native-archives/${{ matrix.service }}-${{ matrix.arch }}.tar.zst"
       - name: Upload native run artifacts
