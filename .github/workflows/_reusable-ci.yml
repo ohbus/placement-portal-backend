@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
           enable-cache: true
@@ -67,7 +67,7 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
           enable-cache: true
@@ -160,7 +160,7 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
           enable-cache: true
@@ -300,7 +300,7 @@ jobs:
             port: 8080
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
           enable-cache: true
@@ -406,7 +406,7 @@ jobs:
     needs: [jvm-distroless-oci, native-distroless-oci]
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
           enable-cache: true
@@ -424,7 +424,7 @@ jobs:
     needs: [contract-and-structure, jvm-distroless-oci, native-distroless-oci, recovery-evidence]
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.17"
           enable-cache: true
