@@ -78,7 +78,7 @@ jobs:
           java-version: "25"
       - uses: gradle/actions/setup-gradle@v6
       - name: Cache SonarCloud packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.sonar/cache
           key: sonar-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -176,7 +176,7 @@ jobs:
           driver-opts: |
             image=moby/buildkit:latest
       - name: Set up GHA Docker cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/.buildx-cache
           key: buildx-jvm-${{ runner.os }}-${{ github.sha }}
