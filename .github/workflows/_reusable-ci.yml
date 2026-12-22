@@ -99,7 +99,7 @@ jobs:
           format: sarif
           output: trivy-fs.sarif
       - name: Upload Trivy SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: inputs.enable_attestations == true
         with:
           sarif_file: trivy-fs.sarif
@@ -232,7 +232,7 @@ jobs:
           format: sarif
           output: trivy-jvm-oci.sarif
       - name: Upload Trivy OCI SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: inputs.enable_attestations == true
         with:
           sarif_file: trivy-jvm-oci.sarif

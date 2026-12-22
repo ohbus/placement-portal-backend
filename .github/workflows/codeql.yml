@@ -31,13 +31,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         if: matrix.language == 'java-kotlin'
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
       - name: Build (java-kotlin only)
         if: matrix.language == 'java-kotlin'
         run: ./gradlew assemble --no-daemon
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
