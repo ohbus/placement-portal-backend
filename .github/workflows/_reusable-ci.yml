@@ -310,7 +310,7 @@ jobs:
           java-version: "25"
           distribution: graalvm-community
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build native executable
         run: ./gradlew ":services:${{ matrix.service }}:nativeCompile" --no-daemon
       - name: Verify native artifact
