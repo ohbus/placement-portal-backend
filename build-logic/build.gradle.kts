@@ -21,7 +21,7 @@ dependencies {
             because("Keep the SonarQube scanner transitive provider past its critical and high advisories")
         }
     }
-    implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.20")
+    implementation("org.graalvm.buildtools:native-gradle-plugin:1.1.21")
     implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
     implementation("org.jetbrains.kotlin:kotlin-allopen:2.4.21")
     implementation("org.jetbrains.kotlin:kotlin-serialization:2.4.21")
